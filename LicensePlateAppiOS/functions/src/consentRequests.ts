@@ -57,6 +57,7 @@ import {
 import {
   AUDIT_PARENTAL_CONSENT_GRANTED,
   CONSENT_NOTICE_TEXT_VERSION,
+  CONSENT_SCOPE_CATALOG,
   CONSENT_POLICY_VERSIONS,
   buildConsentGrantedMetadata,
   consentMetadataPiiViolations,
@@ -1221,12 +1222,47 @@ export interface ConsentReconcileResult {
   plusNoticeAbandoned: string[];
   /** Consent-request ids confirmed long ago with no plus notice sent — the delivery job is broken. */
   plusNoticeOverdue: string[];
+  /**
+   * F-21: child uids (isChildAccount + activeFamilyId) whose guardianship record is
+   * missing, ended, for another family, or lacks `consentScopes.core.state == "granted"`,
+   * and who are NOT inside the member_flag pending window.
+   */
+  missingCoreScope: string[];
+  /**
+   * F-21: child uids with a frozen scope in any state other than `unavailable`, on their
+   * guardianship record or on any GRANTED row. At launch a frozen scope has one legal state.
+   */
+  frozenScopeGranted: string[];
+}
+
+/** Firestore `getAll` batch size for the reconcile's per-child document reads. */
+const RECONCILE_GET_ALL_BATCH_SIZE = 100;
+
+async function getAllInBatches(
+  db: Firestore,
+  refs: admin.firestore.DocumentReference[]
+): Promise<admin.firestore.DocumentSnapshot[]> {
+  const snapshots: admin.firestore.DocumentSnapshot[] = [];
+  for (let start = 0; start < refs.length; start += RECONCILE_GET_ALL_BATCH_SIZE) {
+    const batch = refs.slice(start, start + RECONCILE_GET_ALL_BATCH_SIZE);
+    snapshots.push(...(await db.getAll(...batch)));
+  }
+  return snapshots;
+}
+
+/** True when a stored vector carries a frozen scope in any state but `unavailable`. */
+function hasNonUnavailableFrozenScope(consentScopes: unknown): boolean {
+  if (typeof consentScopes !== "object" || consentScopes === null) return false;
+  const vector = consentScopes as Record<string, { state?: unknown } | undefined>;
+  return CONSENT_SCOPE_CATALOG.some(
+    (entry) => entry.availability === "frozen" && vector[entry.id]?.state !== "unavailable"
+  );
 }
 
 /**
  * FR-64's guarantee is transactional at grant time; this pass re-derives it nightly
  * from stored state, so a bug anywhere upstream becomes a loud finding instead of
- * silent unlawful collection. Three checks:
+ * silent unlawful collection. Five checks:
  *
  *  1. Every consented child has a GRANTED consent row (the rows are retained forever,
  *     so absence is a defect, never retention).
@@ -1237,6 +1273,14 @@ export interface ConsentReconcileResult {
  *     revoke→readmit sequencing is FR-104's problem; this pass reads grant rows only.
  *  3. Every confirmed email_plus request got its plus notice: abandoned deliveries and
  *     overdue-unsent ones (CONSENT_PLUS_NOTICE_OVERDUE_MS) both flag.
+ *  4. F-21 `missingCoreScope`: every child with an activeFamilyId holds a live
+ *     guardianship for that family with core granted — unless inside the member_flag
+ *     pending window (member doc `consentPending == true` AND a live pending member_flag
+ *     request for that family carrying stored evidence the commit accepts), where collection runs on
+ *     the captain's in-app acknowledgment until the parent confirms or the request
+ *     expires. A consentPending child with no such request IS flagged.
+ *  5. F-21 `frozenScopeGranted`: no guardianship record or GRANTED row holds a frozen
+ *     scope in any state but `unavailable`.
  *
  * Detection only — nothing is halted or deleted here (FR-104 owns enforcement).
  * Findings are uid/request-id only, safe for Cloud Logging.
@@ -1251,7 +1295,10 @@ export async function reconcileConsentRecords(
     belowRequiredLevel: [],
     plusNoticeAbandoned: [],
     plusNoticeOverdue: [],
+    missingCoreScope: [],
+    frozenScopeGranted: [],
   };
+  const frozenScopeChildren = new Set<string>();
 
   // One pass over the permanently-retained grant rows → best level per child.
   const grantedRows = await db
@@ -1268,6 +1315,9 @@ export async function reconcileConsentRecords(
     if (previous === undefined || numeric > previous) {
       bestLevelByChild.set(data.subjectId, numeric);
     }
+    if (hasNonUnavailableFrozenScope(data.metadata?.consentScopes)) {
+      frozenScopeChildren.add(data.subjectId);
+    }
   }
 
   // Owner ruling 2026-08-28: a member_flag child is IN the family (activeFamilyId set)
@@ -1279,6 +1329,10 @@ export async function reconcileConsentRecords(
     .where("status", "==", CONSENT_REQUEST_STATUS.pending)
     .get();
   const pendingMemberFlagChildUids = new Set<string>();
+  // F-21: the stricter window for missingCoreScope — unexpired, and carrying evidence
+  // (vector, text versions, policy versions) the FR-64 commit would accept. Keyed child
+  // uid → the request's familyId(s).
+  const liveVectorRequestFamiliesByChild = new Map<string, Set<string>>();
   for (const doc of pendingRequests.docs) {
     const data = doc.data();
     if (
@@ -1286,6 +1340,17 @@ export async function reconcileConsentRecords(
       typeof data.childUserId === "string"
     ) {
       pendingMemberFlagChildUids.add(data.childUserId);
+      if (
+        typeof data.familyId === "string" &&
+        typeof data.expiresAtMillis === "number" &&
+        data.expiresAtMillis > input.nowMillis &&
+        validateStoredConsentEvidence(data) !== null
+      ) {
+        const families =
+          liveVectorRequestFamiliesByChild.get(data.childUserId) ?? new Set<string>();
+        families.add(data.familyId);
+        liveVectorRequestFamiliesByChild.set(data.childUserId, families);
+      }
     }
   }
 
@@ -1293,9 +1358,11 @@ export async function reconcileConsentRecords(
     .collection("users")
     .where("isChildAccount", "==", true)
     .get();
+  const activeChildren: Array<{ uid: string; familyId: string }> = [];
   for (const doc of children.docs) {
     const activeFamilyId = doc.data().activeFamilyId;
     if (typeof activeFamilyId !== "string" || activeFamilyId.length === 0) continue;
+    activeChildren.push({ uid: doc.id, familyId: activeFamilyId });
     if (pendingMemberFlagChildUids.has(doc.id)) continue;
     result.consentedChildren += 1;
     const best = bestLevelByChild.get(doc.id);
@@ -1305,6 +1372,47 @@ export async function reconcileConsentRecords(
       result.belowRequiredLevel.push(doc.id);
     }
   }
+
+  // F-21 checks 4 and 5: one guardianship read per active child, batched.
+  const guardianships = await getAllInBatches(
+    db,
+    activeChildren.map(({ uid }) =>
+      db.collection("users").doc(uid).collection("private").doc("guardianship")
+    )
+  );
+  const missingCandidates: Array<{ uid: string; familyId: string }> = [];
+  activeChildren.forEach((child, index) => {
+    const guardianship = guardianships[index].data();
+    if (hasNonUnavailableFrozenScope(guardianship?.consentScopes)) {
+      frozenScopeChildren.add(child.uid);
+    }
+    const coreLive =
+      guardianship !== undefined &&
+      guardianship.endedAtMillis === undefined &&
+      guardianship.familyId === child.familyId &&
+      guardianship.consentScopes?.core?.state === "granted";
+    if (!coreLive) missingCandidates.push(child);
+  });
+
+  // The pending-window skip needs the member doc only for a candidate that has a live
+  // vector-carrying request for this family; everyone else is flagged without a read.
+  const windowCandidates = missingCandidates.filter((child) =>
+    liveVectorRequestFamiliesByChild.get(child.uid)?.has(child.familyId)
+  );
+  const memberDocs = await getAllInBatches(
+    db,
+    windowCandidates.map(({ uid, familyId }) =>
+      db.collection(`families/${familyId}/members`).doc(uid)
+    )
+  );
+  const inPendingWindow = new Set<string>();
+  windowCandidates.forEach((child, index) => {
+    if (memberDocs[index].data()?.consentPending === true) inPendingWindow.add(child.uid);
+  });
+  for (const child of missingCandidates) {
+    if (!inPendingWindow.has(child.uid)) result.missingCoreScope.push(child.uid);
+  }
+  result.frozenScopeGranted = [...frozenScopeChildren];
 
   const confirmed = await db
     .collection(CONSENT_REQUESTS_COLLECTION)

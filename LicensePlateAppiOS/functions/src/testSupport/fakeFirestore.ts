@@ -80,6 +80,15 @@ export class FakeFirestore {
     return new FakeWriteBatch(this);
   }
 
+  /** Sizes of each `getAll` call, in order, for asserting reads are batched. */
+  getAllCallSizes: number[] = [];
+
+  /** `getAll`: snapshots in the order the refs were passed, like the admin SDK. */
+  async getAll(...refs: FakeDocumentRef[]): Promise<FakeDocumentSnapshot[]> {
+    this.getAllCallSizes.push(refs.length);
+    return Promise.all(refs.map((ref) => ref.get()));
+  }
+
   /**
    * Single-threaded stand-in for `runTransaction`. Reads see committed state; writes are
    * queued and applied together when the callback resolves, matching Firestore's

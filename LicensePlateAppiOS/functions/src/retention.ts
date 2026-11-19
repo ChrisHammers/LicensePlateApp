@@ -235,8 +235,10 @@ export const expireLapsedConsentRequests = functions
 
 /**
  * §3.1.2 step 8 / FR-64 + FR-108(f)4: nightly reconcile. Re-derives FR-64's guarantee
- * from stored state — every consented child holds a sufficient consent record, every
- * confirmed email_plus grant got its plus notice. Detection only; a finding is a loud
+ * from stored state — every consented child holds a sufficient consent record and (F-21)
+ * a live core-granted guardianship outside the member_flag pending window, no frozen
+ * scope is recorded as anything but unavailable, every confirmed email_plus grant got
+ * its plus notice. Detection only; a finding is a loud
  * error log with uid/request-id-only payload, and FR-104 owns any enforcement.
  */
 export const reconcileParentalConsentRecords = functions
@@ -249,10 +251,12 @@ export const reconcileParentalConsentRecords = functions
       result.missingRecord.length +
       result.belowRequiredLevel.length +
       result.plusNoticeAbandoned.length +
-      result.plusNoticeOverdue.length;
+      result.plusNoticeOverdue.length +
+      result.missingCoreScope.length +
+      result.frozenScopeGranted.length;
     if (findingCount > 0) {
       functions.logger.error(
-        "FR-64 reconcile FINDINGS: consented children without sufficient consent records, or plus notices that never sent",
+        "FR-64 reconcile FINDINGS: consented children without sufficient consent records or a live core-granted guardianship, frozen scopes not unavailable, or plus notices that never sent",
         { result }
       );
     } else {

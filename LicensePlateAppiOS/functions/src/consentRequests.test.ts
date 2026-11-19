@@ -1148,6 +1148,9 @@ describe("the FR-64 reconcile re-derives the grant-time guarantee from stored st
     expect(result.belowRequiredLevel).toEqual([]);
     expect(result.plusNoticeAbandoned).toEqual([]);
     expect(result.plusNoticeOverdue).toEqual([]);
+    // F-21: the real commit wrote a live, core-granted guardianship with frozen scopes unavailable.
+    expect(result.missingCoreScope).toEqual([]);
+    expect(result.frozenScopeGranted).toEqual([]);
   });
 
   it("a consented child with NO grant row anywhere is a missing-record finding", async () => {
@@ -1220,6 +1223,229 @@ describe("the FR-64 reconcile re-derives the grant-time guarantee from stored st
     });
     expect(abandoned.plusNoticeAbandoned).toEqual([requestId]);
     expect(abandoned.plusNoticeOverdue).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7b. F-21 slice 5 — the reconcile reads the scope record (missingCoreScope with the
+//     member_flag pending-window skip; frozenScopeGranted). Detection only.
+// ---------------------------------------------------------------------------
+
+describe("F-21: the reconcile understands the guardianship scope record", () => {
+  const NOW = 1_800_000_000_000;
+
+  function seedActiveChild(uid: string, familyId = "famR"): void {
+    db().seed(`users/${uid}`, { isChildAccount: true, activeFamilyId: familyId });
+  }
+
+  function seedGuardianship(uid: string, overrides: Record<string, unknown> = {}): void {
+    db().seed(`users/${uid}/private/guardianship`, {
+      guardianUid: "captain",
+      familyId: "famR",
+      method: "email_plus",
+      assuranceLevel: 1,
+      grantedAtMillis: NOW - 1_000,
+      consentScopes: buildScopeVector(["core"]),
+      consentTextVersion: CONSENT_TEXT_VERSION,
+      noticeTextVersion: CONSENT_NOTICE_TEXT_VERSION,
+      policyVersions: { ...CONSENT_POLICY_VERSIONS },
+      consentScopesUpdatedAtMillis: NOW - 1_000,
+      consentRequestId: "req0",
+      ...overrides,
+    });
+  }
+
+  function seedPendingMember(uid: string, consentPending = true, familyId = "famR"): void {
+    db().seed(`families/${familyId}/members/${uid}`, {
+      role: "scout",
+      isChild: true,
+      ...(consentPending ? { consentPending: true } : {}),
+    });
+  }
+
+  function seedMemberFlagRequest(
+    id: string,
+    uid: string,
+    overrides: Record<string, unknown> = {}
+  ): void {
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/${id}`, {
+      kind: "member_flag",
+      familyId: "famR",
+      childUserId: uid,
+      guardianUid: "captain",
+      status: "pending",
+      requestedAtMillis: NOW - 1_000,
+      expiresAtMillis: NOW + 60_000,
+      method: "email_plus",
+      assuranceLevel: 1,
+      ...launchEvidence(),
+      ...overrides,
+    });
+  }
+
+  async function reconcile() {
+    return reconcileConsentRecords(db() as never, { nowMillis: NOW });
+  }
+
+  it("a healthy child (live guardianship, this family, core granted) produces nothing", async () => {
+    seedActiveChild("healthy");
+    seedGuardianship("healthy");
+
+    const result = await reconcile();
+
+    expect(result.missingCoreScope).toEqual([]);
+    expect(result.frozenScopeGranted).toEqual([]);
+  });
+
+  it("a member_flag child in the pending window is skipped", async () => {
+    seedActiveChild("pendingKid");
+    seedPendingMember("pendingKid");
+    seedMemberFlagRequest("mfLive", "pendingKid");
+
+    const result = await reconcile();
+
+    expect(result.missingCoreScope).toEqual([]);
+  });
+
+  it("a consentPending child with NO live vector-carrying request is flagged", async () => {
+    // No request at all.
+    seedActiveChild("noRequest");
+    seedPendingMember("noRequest");
+    // Request lapsed by time (the expiry sweep has not run yet).
+    seedActiveChild("lapsed");
+    seedPendingMember("lapsed");
+    seedMemberFlagRequest("mfLapsed", "lapsed", { expiresAtMillis: NOW });
+    // Request carries no vector (a dev request from before slice 2).
+    seedActiveChild("noVector");
+    seedPendingMember("noVector");
+    seedMemberFlagRequest("mfNoVector", "noVector", { scopeVector: undefined });
+    // Request carries a valid vector but no text versions: the FR-64 commit would refuse it.
+    seedActiveChild("noTextVersions");
+    seedPendingMember("noTextVersions");
+    seedMemberFlagRequest("mfNoText", "noTextVersions", {
+      consentTextVersion: undefined,
+      noticeTextVersion: undefined,
+    });
+    // Request carries a vector the FR-64 commit would refuse (frozen scope granted).
+    const badVector = buildScopeVector(["core"]);
+    badVector.analytics_internal = { state: "granted", practiceVersion: 1 };
+    seedActiveChild("badVector");
+    seedPendingMember("badVector");
+    seedMemberFlagRequest("mfBadVector", "badVector", { scopeVector: badVector });
+    // Live request, but for another family than the child's active one.
+    seedActiveChild("otherFamilyRequest");
+    seedPendingMember("otherFamilyRequest");
+    seedMemberFlagRequest("mfOther", "otherFamilyRequest", { familyId: "famElse" });
+    // Request no longer pending (confirmed requests clear consentPending; this one did not).
+    seedActiveChild("notPending");
+    seedPendingMember("notPending");
+    seedMemberFlagRequest("mfConfirmed", "notPending", { status: "confirmed" });
+
+    const result = await reconcile();
+
+    expect([...result.missingCoreScope].sort()).toEqual(
+      [
+        "badVector",
+        "lapsed",
+        "noRequest",
+        "noTextVersions",
+        "noVector",
+        "notPending",
+        "otherFamilyRequest",
+      ].sort()
+    );
+  });
+
+  it("a live request alone does not open the window: the member doc must be consentPending", async () => {
+    seedActiveChild("clearedKid");
+    seedPendingMember("clearedKid", false);
+    seedMemberFlagRequest("mfStray", "clearedKid");
+
+    const result = await reconcile();
+
+    expect(result.missingCoreScope).toEqual(["clearedKid"]);
+  });
+
+  it("a consented child with no, ended, or other-family guardianship is flagged", async () => {
+    seedActiveChild("noGuardianship");
+    seedActiveChild("ended");
+    seedGuardianship("ended", { endedAtMillis: NOW - 500, endedReason: "removed" });
+    seedActiveChild("otherFamily");
+    seedGuardianship("otherFamily", { familyId: "famOld" });
+
+    const result = await reconcile();
+
+    expect([...result.missingCoreScope].sort()).toEqual(
+      ["ended", "noGuardianship", "otherFamily"].sort()
+    );
+    expect(result.frozenScopeGranted).toEqual([]);
+  });
+
+  it("a guardianship without consentScopes (a dev record from before slice 2) is missingCoreScope", async () => {
+    seedActiveChild("preSlice2");
+    seedGuardianship("preSlice2", {
+      consentScopes: undefined,
+      consentTextVersion: undefined,
+      noticeTextVersion: undefined,
+      policyVersions: undefined,
+      consentScopesUpdatedAtMillis: undefined,
+      consentRequestId: undefined,
+    });
+    seedActiveChild("coreDeclined");
+    const declined = buildScopeVector(["core"]);
+    declined.core = { state: "declined", practiceVersion: 1 };
+    seedGuardianship("coreDeclined", { consentScopes: declined });
+
+    const result = await reconcile();
+
+    expect([...result.missingCoreScope].sort()).toEqual(["coreDeclined", "preSlice2"]);
+    expect(result.frozenScopeGranted).toEqual([]);
+  });
+
+  it("a frozen scope granted on a guardianship or a GRANTED row is flagged", async () => {
+    const frozenGranted = buildScopeVector(["core"]);
+    frozenGranted.location_family_shared = { state: "granted", practiceVersion: 1 };
+    seedActiveChild("frozenOnGuardianship");
+    seedGuardianship("frozenOnGuardianship", { consentScopes: frozenGranted });
+    // The row alone is enough — even for a child no longer in a family.
+    db().seed("users/frozenOnRow", { isChildAccount: true });
+    db().seed("audit_logs/frozenRow", {
+      eventType: "AUDIT_PARENTAL_CONSENT_GRANTED",
+      subjectId: "frozenOnRow",
+      metadata: { method: "email_plus", assuranceLevel: 1, consentScopes: frozenGranted },
+    });
+
+    // Any state but `unavailable` is a finding — a declined frozen scope too.
+    const frozenDeclined = buildScopeVector(["core"]);
+    frozenDeclined.location_family_shared = { state: "declined", practiceVersion: 1 };
+    seedActiveChild("frozenDeclined");
+    seedGuardianship("frozenDeclined", { consentScopes: frozenDeclined });
+
+    const result = await reconcile();
+
+    expect([...result.frozenScopeGranted].sort()).toEqual(
+      ["frozenDeclined", "frozenOnGuardianship", "frozenOnRow"].sort()
+    );
+    // Core is still granted and live on the guardianship: not a missing-core finding.
+    expect(result.missingCoreScope).toEqual([]);
+  });
+
+  it("reads guardianships with getAll in batches of 100, and changes no data", async () => {
+    for (let i = 0; i < 150; i += 1) {
+      const uid = `kid${String(i).padStart(3, "0")}`;
+      seedActiveChild(uid);
+      seedGuardianship(uid);
+    }
+    db().getAllCallSizes = [];
+    const before = JSON.stringify([...db().store.entries()]);
+    const writesBefore = db().writeCount;
+
+    const result = await reconcile();
+
+    expect(db().getAllCallSizes).toEqual([100, 50]); // no member reads: nobody is a candidate
+    expect(result.missingCoreScope).toEqual([]);
+    expect(db().writeCount).toBe(writesBefore);
+    expect(JSON.stringify([...db().store.entries()])).toBe(before);
   });
 });
 
