@@ -155,35 +155,89 @@ struct PendingApprovalRow: View {
         isDisabled || !canApprove
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                if let user = displayUser {
-                    UserIdentityRowView(user: user, subtitle: nil, avatarSize: 50)
-                } else {
-                    HStack(spacing: 12) {
-                        // Unknown/absent id falls back to the standard placeholder icon
-                        // — same catalog lookup roster rows use (AvatarImageView(avatarId:)).
-                        AvatarImageView(avatarId: stampedAvatarId, size: 50)
-                        Text(stampedDisplayName ?? "User".localized)
-                            .font(.system(.body, design: .rounded))
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color.Theme.primaryBlue)
+    @ViewBuilder
+    private var identity: some View {
+        if let user = displayUser {
+            UserIdentityRowView(user: user, subtitle: nil, avatarSize: 50)
+        } else {
+            HStack(spacing: 12) {
+                // Unknown/absent id falls back to the standard placeholder icon
+                // — same catalog lookup roster rows use (AvatarImageView(avatarId:)).
+                AvatarImageView(avatarId: stampedAvatarId, size: 50)
+                Text(stampedDisplayName ?? "User".localized)
+                    .font(.system(.body, design: .rounded))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+            }
+        }
+    }
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Width the identity must keep for the header to stay side by side. Up to the default
+    /// text size it is the avatar alone, as before (the name may wrap beside the buttons).
+    /// Above it the name also needs a usable column, or a 390-point phone at xxxLarge wraps
+    /// it one fragment per line ("pe / nd- / in-…"); short of that, the header stacks.
+    private var sideBySideIdentityFloor: CGFloat {
+        dynamicTypeSize > .large ? 160 : 50
+    }
+
+    /// Who is asking, then the actions. Side by side as before at standard text sizes, as long
+    /// as the identity (see `sideBySideIdentityFloor`) and the buttons fit on one line;
+    /// otherwise, and always at accessibility sizes, the buttons go below the name, and
+    /// below each other when the pair is wider than the row. Side by side regardless, the
+    /// buttons' fixed widths pushed the whole row wider than the screen, and every line of the
+    /// row, consent block included, was cut off at both edges.
+    @ViewBuilder
+    private var header: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            stackedHeader
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    // The fit test measures the identity at `sideBySideIdentityFloor`, not its
+                    // full width: in the real layout the name wraps to make room for the buttons.
+                    identity
+                        .frame(idealWidth: sideBySideIdentityFloor, alignment: .leading)
+
+                    Spacer(minLength: 8)
+
+                    if isAwaitingGuardian {
+                        awaitingGuardianButtons
+                            .layoutPriority(1)
+                    } else {
+                        approvalButtons
+                            .layoutPriority(1)
                     }
                 }
 
-                Spacer(minLength: 8)
+                stackedHeader
+            }
+        }
+    }
 
-                if isAwaitingGuardian {
-                    awaitingGuardianButtons
-                        .layoutPriority(1)
-                } else {
+    private var stackedHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            identity
+            if isAwaitingGuardian {
+                awaitingGuardianButtons
+            } else {
+                ViewThatFits(in: .horizontal) {
                     approvalButtons
-                        .layoutPriority(1)
+                    VStack(alignment: .leading, spacing: 12) {
+                        approveButton
+                        declineButton
+                    }
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(pendingApprovalAccessibilityLabel)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(pendingApprovalAccessibilityLabel)
 
             if isAwaitingGuardian {
                 awaitingGuardianLine
@@ -267,50 +321,57 @@ struct PendingApprovalRow: View {
 
     private var approvalButtons: some View {
         HStack(spacing: 12) {
-            Button {
-                Task {
-                    guard !isApproveDisabled else { return }
-                    _ = await onApprove()
-                }
-            } label: {
-                InviteActionLabel(
-                    title: "Approve".localized,
-                    isBusy: isApproveBusy,
-                    busyKind: .approve
-                )
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.Theme.primaryBlue)
-            .disabled(isApproveDisabled)
-            .accessibleButton(
-                label: isApproveBusy
-                    ? InviteBusyKind.approve.localizedBusyTitle
-                    : "family.a11y.approve_join".localized,
-                hint: canApprove ? nil : "family.child.approve_blocked_hint".localized
-            )
-
-            Button {
-                Task {
-                    guard !isDisabled else { return }
-                    _ = await onDecline()
-                }
-            } label: {
-                InviteActionLabel(
-                    title: "Decline".localized,
-                    isBusy: isDeclineBusy,
-                    busyKind: .decline
-                )
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.bordered)
-            .disabled(isDisabled)
-            .accessibleButton(
-                label: isDeclineBusy
-                    ? InviteBusyKind.decline.localizedBusyTitle
-                    : "family.a11y.decline_join".localized
-            )
+            approveButton
+            declineButton
         }
+    }
+
+    private var approveButton: some View {
+        Button {
+            Task {
+                guard !isApproveDisabled else { return }
+                _ = await onApprove()
+            }
+        } label: {
+            InviteActionLabel(
+                title: "Approve".localized,
+                isBusy: isApproveBusy,
+                busyKind: .approve
+            )
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color.Theme.primaryBlue)
+        .disabled(isApproveDisabled)
+        .accessibleButton(
+            label: isApproveBusy
+                ? InviteBusyKind.approve.localizedBusyTitle
+                : "family.a11y.approve_join".localized,
+            hint: canApprove ? nil : "family.child.approve_blocked_hint".localized
+        )
+    }
+
+    private var declineButton: some View {
+        Button {
+            Task {
+                guard !isDisabled else { return }
+                _ = await onDecline()
+            }
+        } label: {
+            InviteActionLabel(
+                title: "Decline".localized,
+                isBusy: isDeclineBusy,
+                busyKind: .decline
+            )
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .disabled(isDisabled)
+        .accessibleButton(
+            label: isDeclineBusy
+                ? InviteBusyKind.decline.localizedBusyTitle
+                : "family.a11y.decline_join".localized
+        )
     }
 
     /// FR-1: the child toggle and its consent block. FR-25: when the target is already

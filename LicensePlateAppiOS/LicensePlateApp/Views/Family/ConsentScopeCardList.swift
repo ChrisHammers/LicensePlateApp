@@ -130,26 +130,53 @@ private struct ConsentScopeCard: View {
         AccessibilityCustomContentKey(Text(card.nameKey.localized), id: id)
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     /// Icon AND text for the state, never color alone. Frozen cards add a disabled, off
-    /// switch; the core card at approval shows a lock and has no switch at all.
+    /// switch; the core card at approval shows a lock and has no switch at all. At
+    /// accessibility text sizes the switch moves below the label so the label keeps the
+    /// card's full width.
+    @ViewBuilder
     private var stateRow: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: card.state.systemImage)
-                .foregroundStyle(Color.Theme.primaryBlue)
-                .accessibilityHidden(true)
-            Text(card.stateKey.localized)
-                .font(.system(.subheadline, design: .rounded))
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.Theme.primaryBlue)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            if card.showsDisabledSwitch {
-                Toggle(isOn: .constant(false)) {
-                    Text(card.nameKey.localized)
-                }
-                .labelsHidden()
-                .disabled(true)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                stateLabel
+                disabledSwitch
             }
+        } else {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: card.state.systemImage)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+                    .accessibilityHidden(true)
+                Text(card.stateKey.localized)
+                    .font(.system(.subheadline, design: .rounded))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                disabledSwitch
+            }
+        }
+    }
+
+    /// At accessibility sizes the icon flows inline with the words, so it never takes a
+    /// column of its own away from "Not available yet".
+    private var stateLabel: some View {
+        Text("\(Image(systemName: card.state.systemImage)) \(Text(verbatim: card.stateKey.localized))")
+            .font(.system(.subheadline, design: .rounded))
+            .fontWeight(.semibold)
+            .foregroundStyle(Color.Theme.primaryBlue)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var disabledSwitch: some View {
+        if card.showsDisabledSwitch {
+            Toggle(isOn: .constant(false)) {
+                Text(card.nameKey.localized)
+            }
+            .labelsHidden()
+            .disabled(true)
         }
     }
 }
@@ -176,6 +203,14 @@ private struct ConsentScopeCard: View {
             .padding()
     }
     .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Approval — Mark as a child, accessibility text size, 320pt", traits: .fixedLayout(width: 320, height: 1400)) {
+    ScrollView {
+        ConsentScopeCardList(mode: .approval(kind: .memberFlag))
+            .padding()
+    }
+    .environment(\.dynamicTypeSize, .accessibility1)
 }
 
 #Preview("Approval — dark") {

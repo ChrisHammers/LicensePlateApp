@@ -54,6 +54,8 @@ struct FamilyChildConsentBlock: View {
     @State private var selectedMonth: Int?
     @State private var selectedYear: Int?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var monthSelection: Binding<Int?> {
         Binding(
             get: { selectedMonth },
@@ -88,6 +90,90 @@ struct FamilyChildConsentBlock: View {
             markdown: raw,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         )) ?? AttributedString(raw)
+    }
+
+    /// Up to the default text size, side by side exactly as before. Above it, side by side
+    /// only when both pickers fit on one line at their natural width; stacked otherwise. A
+    /// menu picker whose value wraps keeps one line's height and draws over the caption
+    /// below, so the choice is made on fit, not only on the text size.
+    @ViewBuilder private var agePickers: some View {
+        let stacked = VStack(alignment: .leading, spacing: 4) {
+            monthPicker
+            yearPicker
+        }
+        if dynamicTypeSize <= .large {
+            HStack(spacing: 12) {
+                monthPicker
+                yearPicker
+            }
+        } else if dynamicTypeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    monthPicker.fixedSize()
+                    yearPicker.fixedSize()
+                }
+                stacked
+            }
+        }
+    }
+
+    private var monthPicker: some View {
+        agePicker(
+            selection: monthSelection,
+            valueText: selectedMonth.map { LocalizationHelper.monthName($0) }
+                ?? "family.child.age_out_none".localized
+        ) {
+            ForEach(ExpectedAgeOutYearOptions.monthOptions, id: \.self) { month in
+                Text(verbatim: LocalizationHelper.monthName(month))
+                    .tag(Int?.some(month))
+            }
+        }
+    }
+
+    private var yearPicker: some View {
+        agePicker(
+            selection: yearSelection,
+            valueText: selectedYear.map { String($0) } ?? "family.child.age_out_none".localized
+        ) {
+            ForEach(yearOptions, id: \.self) { year in
+                Text(verbatim: String(year)).tag(Int?.some(year))
+            }
+        }
+    }
+
+    /// One half of the turns-13 pick. At accessibility text sizes the system menu picker
+    /// draws its value on a single line and clips it, so the same picker is hosted in a
+    /// `Menu` whose label wraps with the text (the chevron flows inline, taking no column).
+    private func agePicker<Options: View>(
+        selection: Binding<Int?>,
+        valueText: String,
+        @ViewBuilder options: () -> Options
+    ) -> some View {
+        let picker = Picker(ageOutLabelKey.localized, selection: selection) {
+            Text("family.child.age_out_none".localized).tag(Int?.none)
+            options()
+        }
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Menu {
+                    picker
+                } label: {
+                    Text("\(Text(verbatim: valueText)) \(Image(systemName: "chevron.up.chevron.down"))")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+            } else {
+                picker
+            }
+        }
+        .font(.system(.footnote, design: .rounded))
+        .accessibilityLabel(ageOutLabelKey.localized)
+        .accessibilityValue(valueText)
+        .accessibilityHint("family.child.age_out_hint".localized)
     }
 
     var body: some View {
@@ -141,41 +227,9 @@ struct FamilyChildConsentBlock: View {
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.primaryBlue)
 
-                HStack(spacing: 12) {
-                    Picker(
-                        ageOutLabelKey.localized,
-                        selection: monthSelection
-                    ) {
-                        Text("family.child.age_out_none".localized).tag(Int?.none)
-                        ForEach(ExpectedAgeOutYearOptions.monthOptions, id: \.self) { month in
-                            Text(verbatim: LocalizationHelper.monthName(month))
-                                .tag(Int?.some(month))
-                        }
-                    }
-                    .font(.system(.footnote, design: .rounded))
-                    .accessibilityLabel(ageOutLabelKey.localized)
-                    .accessibilityValue(
-                        selectedMonth.map { LocalizationHelper.monthName($0) }
-                            ?? "family.child.age_out_none".localized
-                    )
-                    .accessibilityHint("family.child.age_out_hint".localized)
-
-                    Picker(
-                        ageOutLabelKey.localized,
-                        selection: yearSelection
-                    ) {
-                        Text("family.child.age_out_none".localized).tag(Int?.none)
-                        ForEach(yearOptions, id: \.self) { year in
-                            Text(verbatim: String(year)).tag(Int?.some(year))
-                        }
-                    }
-                    .font(.system(.footnote, design: .rounded))
-                    .accessibilityLabel(ageOutLabelKey.localized)
-                    .accessibilityValue(
-                        selectedYear.map { String($0) } ?? "family.child.age_out_none".localized
-                    )
-                    .accessibilityHint("family.child.age_out_hint".localized)
-                }
+                // Side by side when they fit; stacked otherwise, where two menus in one row
+                // would squeeze "Not specified" into fragments that overrun the caption below.
+                agePickers
 
                 Text("family.child.age_out_hint".localized)
                     .font(.system(.caption2, design: .rounded))
@@ -184,6 +238,11 @@ struct FamilyChildConsentBlock: View {
                     .accessibilityHidden(true)
             }
         }
+        // Always our full natural height. Both hosts put this whole block in ONE List row;
+        // at large text sizes the row offered it less height than it needs, and the stack
+        // absorbed the shortfall by squeezing the Family play card, whose text then drew
+        // over its own policy button and out past the card (T5, 2026-11-19).
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .contain)
         .onAppear {
             selectedMonth = ExpectedAgeOutYearOptions.month(of: draft.expectedAgeOutYearMonth)
@@ -241,13 +300,16 @@ private struct ChildConsentCheckbox: View {
     let accessibilityHint: String
     let onChange: (Bool) -> Void
 
+    /// 18pt at the default text size, growing with the text beside it.
+    @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 18
+
     var body: some View {
         Button {
             onChange(!isOn)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 18))
+                    .font(.system(size: glyphSize))
                     .foregroundStyle(isOn ? Color.Theme.primaryBlue : Color.Theme.softBrown)
                 Text(title)
                     .font(.system(.footnote, design: .rounded))
@@ -440,4 +502,34 @@ struct FamilyChildCorrectionBlock: View {
         .padding()
     }
     .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Consent block — accessibility text size, 320pt", traits: .fixedLayout(width: 320, height: 1400)) {
+    ScrollView {
+        FamilyChildConsentBlock(
+            kind: .join,
+            draft: ChildConsentDraft(),
+            yearOptions: Array(2026...2039),
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in }
+        )
+        .padding()
+    }
+    .environment(\.dynamicTypeSize, .accessibility1)
+}
+
+#Preview("Consent block — largest standard text size, 320pt", traits: .fixedLayout(width: 320, height: 1400)) {
+    ScrollView {
+        FamilyChildConsentBlock(
+            kind: .join,
+            draft: ChildConsentDraft(),
+            yearOptions: Array(2026...2039),
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in }
+        )
+        .padding()
+    }
+    .environment(\.dynamicTypeSize, .xxxLarge)
 }
