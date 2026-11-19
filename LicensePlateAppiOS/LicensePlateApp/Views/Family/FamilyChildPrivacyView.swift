@@ -5,7 +5,8 @@
 //  COPPA F-8 (FR-29 → FR-61): parent review surface for one flagged child — current
 //  status, the LIVE data inventory from `getChildDataInventory` (guardianship-gated;
 //  supersedes the old static category list), a share-sheet export, and consent history
-//  from `getParentalConsentStatus`.
+//  from `getParentalConsentStatus`. F-21 (FR-103): the same call's scope record shows
+//  under "What a parent agreed to" as read-only manage-mode cards, or a status line.
 //
 //  Read-only by design: every mutation lives back in Family Settings so a review
 //  screen can never become an accidental action screen. The export is parent-initiated
@@ -19,6 +20,8 @@ struct FamilyChildPrivacyView: View {
     let isChild: Bool
     @StateObject private var viewModel: FamilyChildPrivacyViewModel
     @Environment(\.dismiss) private var dismiss
+    /// A scope card's "Read this part of the Privacy Policy" target.
+    @State private var presentedPolicyAnchor: PresentedPolicyAnchor?
 
     init(
         target: FamilyChildMemberTarget,
@@ -49,10 +52,17 @@ struct FamilyChildPrivacyView: View {
                 List {
                     statusSection
                     inventorySections
+                    consentScopeSection
                     consentHistorySection
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
+                .sheet(item: $presentedPolicyAnchor) { presented in
+                    // The Privacy Policy owns its own Done button and dismisses itself.
+                    NavigationStack {
+                        PrivacyView(scrollToAnchor: presented.anchor)
+                    }
+                }
             }
             .navigationTitle("family.child.privacy_title".localized)
             .navigationBarTitleDisplayMode(.inline)
@@ -141,31 +151,7 @@ struct FamilyChildPrivacyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // Owner finding 2026-08-29: a process-level callable wedge otherwise
                 // leaves reinstalling as the only visible way out — retry in place.
-                Button {
-                    Task {
-                        await viewModel.retry(
-                            childUserId: target.memberUserId,
-                            displayName: target.displayName
-                        )
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 13))
-                            .accessibleDecorative()
-                        Text("family.child.inventory.retry".localized)
-                            .font(.system(.footnote, design: .rounded))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(Color.Theme.primaryBlue)
-                    .frame(minHeight: 44, alignment: .center)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibleButton(
-                    label: "family.child.inventory.retry".localized,
-                    hint: "family.child.inventory.retry_hint".localized
-                )
+                retryButton
             } header: {
                 Text("family.child.privacy_data_title".localized)
             }
@@ -176,6 +162,35 @@ struct FamilyChildPrivacyView: View {
             progressSection(inventory)
             vendorsSection
         }
+    }
+
+    /// Resets and reloads both halves (`FamilyChildPrivacyViewModel.retry`).
+    private var retryButton: some View {
+        Button {
+            Task {
+                await viewModel.retry(
+                    childUserId: target.memberUserId,
+                    displayName: target.displayName
+                )
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 13))
+                    .accessibleDecorative()
+                Text("family.child.inventory.retry".localized)
+                    .font(.system(.footnote, design: .rounded))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.Theme.primaryBlue)
+            .frame(minHeight: 44, alignment: .center)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibleButton(
+            label: "family.child.inventory.retry".localized,
+            hint: "family.child.inventory.retry_hint".localized
+        )
     }
 
     private func inventoryRow(_ labelKey: String, _ value: String) -> some View {
@@ -310,6 +325,48 @@ struct FamilyChildPrivacyView: View {
         .listRowBackground(Color.Theme.cardBackground)
     }
 
+    // MARK: - What a parent agreed to (F-21 / FR-103)
+
+    /// Hidden while the status call is in flight (the consent history row below shows
+    /// the loading state for the same call).
+    @ViewBuilder
+    private var consentScopeSection: some View {
+        if let section = viewModel.scopeSection {
+            Section {
+                if let mode = section.mode, !section.cards.isEmpty {
+                    ConsentScopeCardList(mode: mode)
+                        // As one List row the stack can be laid out shorter than its
+                        // natural height at large text, drawing a card's text over its
+                        // policy button; keep it at its natural height.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 4)
+                        // Card policy links open the Privacy Policy at that subsection;
+                        // anything else goes to the system unchanged.
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard let anchor = ConsentScopePolicyAnchor.from(url: url) else {
+                                return .systemAction
+                            }
+                            presentedPolicyAnchor = PresentedPolicyAnchor(anchor: anchor)
+                            return .handled
+                        })
+                } else {
+                    Text(section.lineKey.localized)
+                        .font(.system(.footnote, design: .rounded))
+                        .foregroundStyle(Color.Theme.softBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text(ConsentScopeCardPolicy.manageTitleKey.localized)
+            } footer: {
+                if !section.cards.isEmpty {
+                    Text(section.lineKey.localized)
+                        .font(.system(.caption, design: .rounded))
+                }
+            }
+            .listRowBackground(Color.Theme.cardBackground)
+        }
+    }
+
     // MARK: - Consent history (FR-29 SHOULD half)
 
     @ViewBuilder
@@ -330,7 +387,12 @@ struct FamilyChildPrivacyView: View {
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
                     .fixedSize(horizontal: false, vertical: true)
-            case .loaded(let records) where records.isEmpty:
+                // The inventory row carries the retry when it failed too; otherwise
+                // this status call (history + scope section) needs its own way back.
+                if viewModel.inventoryState != .unavailable {
+                    retryButton
+                }
+            case .loaded(let status) where status.records.isEmpty:
                 Text("family.child.privacy_consent_empty".localized)
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
@@ -383,7 +445,52 @@ struct FamilyChildPrivacyView: View {
     }
 }
 
-#Preview("Child privacy — inventory + history loaded") {
+/// `ConsentScopePolicyAnchor` wrapped for `.sheet(item:)`.
+private struct PresentedPolicyAnchor: Identifiable {
+    let anchor: ConsentScopePolicyAnchor
+    var id: String { anchor.rawValue }
+}
+
+// MARK: - Previews
+
+private func previewInventory() -> ChildDataInventory {
+    var inventory = ChildDataInventory(
+        accountExists: true,
+        viaGuardianship: false,
+        generatedAt: Date(timeIntervalSince1970: 1_787_000_000)
+    )
+    inventory.profile = .init(userName: "KidRacer", avatarId: "fox", ageOutYearMonth: 203107)
+    inventory.privateData = .init(pushTokenPresent: true)
+    inventory.searchIndexes = .init()
+    return inventory
+}
+
+private func previewScopeStatusView(
+    _ scopeStatus: ConsentScopeStatus
+) -> FamilyChildPrivacyView {
+    FamilyChildPrivacyView(
+        target: FamilyChildMemberTarget(memberUserId: "child-1", displayName: "Sam"),
+        isChild: true,
+        loadConsentHistory: { _ in ParentalConsentStatus(records: [], scopeStatus: scopeStatus) },
+        loadInventory: { _ in previewInventory() }
+    )
+}
+
+#Preview("Child privacy — scopes pending, dark") {
+    previewScopeStatusView(.pending)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Child privacy — scopes ended, largest text") {
+    previewScopeStatusView(.ended)
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Child privacy — no scope record, iPad", traits: .fixedLayout(width: 820, height: 1180)) {
+    previewScopeStatusView(.noRecord)
+}
+
+#Preview("Child privacy — inventory + history loaded, scopes live") {
     FamilyChildPrivacyView(
         target: FamilyChildMemberTarget(memberUserId: "child-1", displayName: "Sam"),
         isChild: true,
@@ -398,6 +505,12 @@ struct FamilyChildPrivacyView: View {
                     guardianAffirmed: true,
                     expectedAgeOutYearMonth: 203107
                 )
+            ], scopeStatus: .live, currentScopes: [
+                "core": .granted,
+                "analytics_internal": .unavailable,
+                "ads_child_directed": .unavailable,
+                "location_family_shared": .unavailable,
+                "cross_family_visibility": .unavailable
             ])
         },
         loadInventory: { _ in
@@ -431,7 +544,7 @@ struct FamilyChildPrivacyView: View {
     )
 }
 
-#Preview("Child privacy — inventory unavailable, dark") {
+#Preview("Child privacy — inventory and scopes unavailable, dark") {
     FamilyChildPrivacyView(
         target: FamilyChildMemberTarget(memberUserId: "child-1", displayName: "Sam"),
         isChild: true,

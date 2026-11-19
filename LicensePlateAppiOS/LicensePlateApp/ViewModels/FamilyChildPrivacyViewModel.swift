@@ -10,6 +10,9 @@
 //  degrades to an explanatory row — the parent's review right is never blocked on the
 //  other half.
 //
+//  F-21 (FR-103): the same consent-status call also says what a parent agreed to; the
+//  read-only scope section is derived from it here (`scopeSection`).
+//
 
 import Foundation
 import Combine
@@ -19,7 +22,8 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
     enum HistoryState: Equatable {
         case idle
         case loading
-        case loaded([ParentalConsentRecord])
+        /// The whole response: the history rows and the scope record.
+        case loaded(ParentalConsentStatus)
         case unavailable
     }
 
@@ -72,7 +76,7 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
     private func loadHistory(childUserId: String) async {
         do {
             let status = try await loadConsentHistory(childUserId)
-            historyState = .loaded(status.records)
+            historyState = .loaded(status)
         } catch {
             historyState = .unavailable
         }
@@ -92,9 +96,25 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
 
     /// Newest first — the current consent state is what a parent looks for.
     var recordsNewestFirst: [ParentalConsentRecord] {
-        guard case .loaded(let records) = historyState else { return [] }
-        return records.sorted { lhs, rhs in
+        guard case .loaded(let status) = historyState else { return [] }
+        return status.records.sorted { lhs, rhs in
             (lhs.createdAt ?? .distantPast) > (rhs.createdAt ?? .distantPast)
+        }
+    }
+
+    /// F-21: the "What a parent agreed to" section. nil while the status call is in
+    /// flight; a failed call gives the unavailable line.
+    var scopeSection: ChildConsentScopeSection? {
+        switch historyState {
+        case .idle, .loading:
+            return nil
+        case .unavailable:
+            return ChildConsentScopeSection(status: nil, currentScopes: [:])
+        case .loaded(let status):
+            return ChildConsentScopeSection(
+                status: status.scopeStatus,
+                currentScopes: status.currentScopes
+            )
         }
     }
 
@@ -103,13 +123,14 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
         return inventory
     }
 
-    /// FR-61 export: available once the inventory loaded (parent-initiated share, so
-    /// FR-79's child share-gating does not apply).
+    /// FR-61 export: available once the inventory loaded and the status call settled
+    /// (parent-initiated share, so FR-79's child share-gating does not apply).
     func exportText(childDisplayName: String) -> String? {
-        guard let inventory = loadedInventory else { return nil }
+        guard let inventory = loadedInventory, scopeSection != nil else { return nil }
         return ChildDataInventoryExportBuilder.text(
             childDisplayName: childDisplayName,
             inventory: inventory,
+            scopeSection: scopeSection,
             consentRecords: recordsNewestFirst
         )
     }
@@ -132,6 +153,32 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
         } catch {
             exportFileURL = nil
         }
+    }
+}
+
+/// F-21 (FR-103): what the Child privacy screen shows under "What a parent agreed to".
+/// Read-only: the cards are `ConsentScopeCardPolicy`'s manage mode, so nothing here can
+/// offer a change.
+struct ChildConsentScopeSection: Equatable {
+    /// nil when the status could not be loaded or was not understood.
+    let status: ConsentScopeStatus?
+    /// Raw scope id → recorded state; only meaningful when `status` is `live`.
+    let currentScopes: [String: ConsentScopeGrantState]
+
+    /// The card mode for `ConsentScopeCardList`; nil when unavailable.
+    var mode: ConsentScopeCardPolicy.Mode? {
+        status.map { .manage(status: $0, currentScopes: currentScopes) }
+    }
+
+    /// Non-empty only when the record is live.
+    var cards: [ConsentScopeCardModel] {
+        mode.map { ConsentScopeCardPolicy.cards(mode: $0) } ?? []
+    }
+
+    /// The footer when live; otherwise the line shown in place of the cards.
+    var lineKey: String {
+        status.map { ConsentScopeCardPolicy.statusLineKey(for: $0) }
+            ?? ConsentScopeCardPolicy.manageUnavailableKey
     }
 }
 
@@ -166,6 +213,7 @@ enum ChildDataInventoryExportBuilder {
     static func text(
         childDisplayName: String,
         inventory: ChildDataInventory,
+        scopeSection: ChildConsentScopeSection?,
         consentRecords: [ParentalConsentRecord]
     ) -> String {
         var lines: [String] = []
@@ -225,6 +273,20 @@ enum ChildDataInventoryExportBuilder {
         lines.append("family.child.inventory.vendor_revenuecat".localized)
         lines.append("family.child.inventory.vendor_analytics".localized)
         lines.append("")
+
+        // F-21: one "name: state" line per card when live, otherwise the status line.
+        if let scopeSection {
+            lines.append(ConsentScopeCardPolicy.manageTitleKey.localized)
+            let cards = scopeSection.cards
+            if cards.isEmpty {
+                lines.append(scopeSection.lineKey.localized)
+            } else {
+                for card in cards {
+                    lines.append(line(card.nameKey, card.stateKey.localized))
+                }
+            }
+            lines.append("")
+        }
 
         if !consentRecords.isEmpty {
             lines.append("family.child.privacy_consent_title".localized)

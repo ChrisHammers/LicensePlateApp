@@ -677,6 +677,69 @@ struct ParentalConsentStatusParsingTests {
         #expect(ParentalConsentStatus.parse("nope").records.isEmpty)
         #expect(ParentalConsentStatus.parse(["records": "nope"]).records.isEmpty)
     }
+
+    // MARK: F-21 (FR-103): scopeStatus + currentScopes
+
+    @Test func liveParsesTheVectorAndDropsUnknownIdsAndBadEntries() {
+        let status = ParentalConsentStatus.parse([
+            "records": [],
+            "scopeStatus": "live",
+            "currentScopes": [
+                "core": ["state": "granted", "practiceVersion": 1],
+                "analytics_internal": ["state": "unavailable", "practiceVersion": 1],
+                "ads_child_directed": ["state": "maybe", "practiceVersion": 1],
+                "location_family_shared": "unavailable",
+                "cross_family_visibility": ["state": "unavailable", "practiceVersion": 1],
+                "legacy_scope": ["state": "granted", "practiceVersion": 1],
+            ],
+        ])
+        #expect(status.scopeStatus == .live)
+        #expect(status.currentScopes == [
+            "core": .granted,
+            "analytics_internal": .unavailable,
+            "cross_family_visibility": .unavailable,
+        ])
+    }
+
+    @Test func nonLiveStatusesParseWithoutScopes() {
+        let cases: [(String, ConsentScopeStatus)] = [
+            ("pending", .pending), ("ended", .ended), ("none", .noRecord),
+        ]
+        for (raw, expected) in cases {
+            // Scopes sent beside a non-live status are ignored.
+            let status = ParentalConsentStatus.parse([
+                "records": [],
+                "scopeStatus": raw,
+                "currentScopes": ["core": ["state": "granted", "practiceVersion": 1]],
+            ])
+            #expect(status.scopeStatus == expected)
+            #expect(status.currentScopes.isEmpty)
+        }
+    }
+
+    @Test func unknownMissingOrUnusableScopeStatusParsesAsUnavailable() {
+        // An older server: no scope fields at all.
+        #expect(ParentalConsentStatus.parse(["records": []]).scopeStatus == nil)
+        // A status this build does not know.
+        #expect(ParentalConsentStatus.parse(["scopeStatus": "paused"]).scopeStatus == nil)
+        #expect(ParentalConsentStatus.parse(["scopeStatus": 3]).scopeStatus == nil)
+        // Live without a vector, or without a granted core, is a bad shape.
+        #expect(ParentalConsentStatus.parse(["scopeStatus": "live"]).scopeStatus == nil)
+        let noCore = ParentalConsentStatus.parse([
+            "scopeStatus": "live",
+            "currentScopes": ["analytics_internal": ["state": "unavailable", "practiceVersion": 1]],
+        ])
+        #expect(noCore.scopeStatus == nil)
+        #expect(noCore.currentScopes.isEmpty)
+        // The history still parses beside a bad scope shape.
+        let rowsKept = ParentalConsentStatus.parse([
+            "scopeStatus": "live",
+            "currentScopes": "nope",
+            "records": [["eventType": "AUDIT_PARENTAL_CONSENT_GRANTED"]],
+        ])
+        #expect(rowsKept.scopeStatus == nil)
+        #expect(rowsKept.records.count == 1)
+    }
 }
 
 // MARK: - Manage-control gating (mirrors the server's target rules)

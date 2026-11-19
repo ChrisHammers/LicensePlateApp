@@ -501,13 +501,27 @@ struct ParentalConsentRecord: Identifiable, Equatable, Sendable {
 /// Parsed `getParentalConsentStatus` response.
 struct ParentalConsentStatus: Equatable, Sendable {
     var records: [ParentalConsentRecord]
+    /// F-21 (FR-103): where the child's scope record stands. nil when the server sent no
+    /// status, one this build does not know, or a `live` status without a usable vector —
+    /// the screen then shows the "can't be loaded" line rather than guessing.
+    var scopeStatus: ConsentScopeStatus? = nil
+    /// The recorded state per scope, keyed by raw scope id. Filled only when
+    /// `scopeStatus` is `live`; unknown ids and malformed entries are dropped.
+    var currentScopes: [String: ConsentScopeGrantState] = [:]
 
     /// Tolerant parser: an unexpected shape yields an empty history rather than an
     /// error, because consent history is a SHOULD (FR-29) layered on the MUST surface.
     static func parse(_ data: Any?) -> ParentalConsentStatus {
-        guard let dict = data as? [String: Any],
-              let rows = dict["records"] as? [[String: Any]] else {
+        guard let dict = data as? [String: Any] else {
             return ParentalConsentStatus(records: [])
+        }
+        let scopes = parseScopeRecord(dict)
+        guard let rows = dict["records"] as? [[String: Any]] else {
+            return ParentalConsentStatus(
+                records: [],
+                scopeStatus: scopes.status,
+                currentScopes: scopes.currentScopes
+            )
         }
         let records = rows.enumerated().compactMap { index, row -> ParentalConsentRecord? in
             guard let rawEventType = row["eventType"] as? String, !rawEventType.isEmpty else {
@@ -524,7 +538,33 @@ struct ParentalConsentStatus: Equatable, Sendable {
                 expectedAgeOutYearMonth: (row["expectedAgeOutYearMonth"] as? NSNumber)?.intValue
             )
         }
-        return ParentalConsentStatus(records: records)
+        return ParentalConsentStatus(
+            records: records,
+            scopeStatus: scopes.status,
+            currentScopes: scopes.currentScopes
+        )
+    }
+
+    /// `scopeStatus` + `currentScopes`. A live record must carry a granted core (the
+    /// server never commits one without it); anything less parses as unavailable.
+    private static func parseScopeRecord(
+        _ dict: [String: Any]
+    ) -> (status: ConsentScopeStatus?, currentScopes: [String: ConsentScopeGrantState]) {
+        guard let raw = dict["scopeStatus"] as? String,
+              let status = ConsentScopeStatus(rawValue: raw) else {
+            return (nil, [:])
+        }
+        guard status == .live else { return (status, [:]) }
+        guard let rawScopes = dict["currentScopes"] as? [String: Any] else { return (nil, [:]) }
+        var currentScopes: [String: ConsentScopeGrantState] = [:]
+        for scope in ConsentScopeId.allCases {
+            guard let entry = rawScopes[scope.rawValue] as? [String: Any],
+                  let rawState = entry["state"] as? String,
+                  let state = ConsentScopeGrantState(rawValue: rawState) else { continue }
+            currentScopes[scope.rawValue] = state
+        }
+        guard currentScopes[ConsentScopeId.core.rawValue] == .granted else { return (nil, [:]) }
+        return (.live, currentScopes)
     }
 }
 

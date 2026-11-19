@@ -626,7 +626,7 @@ struct FamilyChildPrivacyViewModelTests {
         )
 
         await viewModel.load(childUserId: "child-1", displayName: "Sam")
-        #expect(viewModel.historyState == .loaded([older, newer]))
+        #expect(viewModel.historyState == .loaded(ParentalConsentStatus(records: [older, newer])))
         #expect(viewModel.recordsNewestFirst.map(\.id) == ["2", "1"])
     }
 
@@ -725,6 +725,155 @@ struct FamilyChildPrivacyViewModelTests {
         await viewModel.retry(childUserId: "child-1", displayName: "Sam")
         #expect(viewModel.inventoryState == .loaded(inventory))
         #expect(viewModel.exportFileURL != nil)
+    }
+
+    // MARK: F-21 (FR-103): "What a parent agreed to"
+
+    private static let launchScopes: [String: ConsentScopeGrantState] = [
+        "core": .granted,
+        "analytics_internal": .unavailable,
+        "ads_child_directed": .unavailable,
+        "location_family_shared": .unavailable,
+        "cross_family_visibility": .unavailable,
+    ]
+
+    private func loadedViewModel(
+        _ status: ParentalConsentStatus,
+        inventory: ChildDataInventory? = nil
+    ) async -> FamilyChildPrivacyViewModel {
+        let viewModel = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in status },
+            loadInventory: { _ in inventory }
+        )
+        await viewModel.load(childUserId: "child-1", displayName: "Sam")
+        return viewModel
+    }
+
+    @Test func theScopeSectionIsHiddenUntilTheStatusCallSettles() {
+        let viewModel = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in ParentalConsentStatus(records: []) },
+            loadInventory: { _ in nil }
+        )
+        #expect(viewModel.scopeSection == nil)
+    }
+
+    @Test func theScopeSectionAndExportWaitWhileTheStatusCallIsInFlight() async throws {
+        let inventory = sampleInventory()
+        var releaseStatus: CheckedContinuation<Void, Never>?
+        let status = ParentalConsentStatus(
+            records: [], scopeStatus: .live, currentScopes: Self.launchScopes
+        )
+        let viewModel = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in
+                await withCheckedContinuation { continuation in releaseStatus = continuation }
+                return status
+            },
+            loadInventory: { _ in inventory }
+        )
+
+        let load = Task { @MainActor in
+            await viewModel.load(childUserId: "child-1", displayName: "Sam")
+        }
+        for _ in 0..<100 where releaseStatus == nil || viewModel.inventoryState != .loaded(inventory) {
+            await Task.yield()
+        }
+        #expect(viewModel.historyState == .loading)
+        #expect(viewModel.inventoryState == .loaded(inventory))
+        #expect(viewModel.scopeSection == nil)
+        #expect(viewModel.exportText(childDisplayName: "Sam") == nil)
+
+        try #require(releaseStatus).resume()
+        await load.value
+        #expect(viewModel.scopeSection?.status == .live)
+        #expect(viewModel.exportText(childDisplayName: "Sam") != nil)
+    }
+
+    @Test func liveKeepsTheWholeStatusAndShowsReadOnlyCards() async throws {
+        let status = ParentalConsentStatus(
+            records: [], scopeStatus: .live, currentScopes: Self.launchScopes
+        )
+        let viewModel = await loadedViewModel(status)
+        #expect(viewModel.historyState == .loaded(status))
+
+        let section = try #require(viewModel.scopeSection)
+        #expect(section.status == .live)
+        #expect(section.cards.map(\.scope) == ConsentScopeId.allCases)
+        #expect(section.cards.first?.state == .agreed)
+        #expect(section.cards.dropFirst().allSatisfy { $0.state == .unavailable })
+        // Nothing is switchable: no card is in the approval "required" state, and the
+        // frozen cards' switch is the disabled, off one.
+        #expect(section.cards.allSatisfy { $0.state != .required })
+        #expect(section.lineKey == "family.consent_scope.manage_footer")
+    }
+
+    @Test(arguments: [
+        (ConsentScopeStatus.pending, "family.consent_scope.manage_pending"),
+        (ConsentScopeStatus.ended, "family.consent_scope.manage_ended"),
+        (ConsentScopeStatus.noRecord, "family.consent_scope.manage_none"),
+    ])
+    func nonLiveStatusesShowNoCardsAndTheirLine(status: ConsentScopeStatus, key: String) async throws {
+        let viewModel = await loadedViewModel(
+            ParentalConsentStatus(records: [], scopeStatus: status)
+        )
+        let section = try #require(viewModel.scopeSection)
+        #expect(section.status == status)
+        #expect(section.cards.isEmpty)
+        #expect(section.lineKey == key)
+    }
+
+    @Test func aFailedOrUnknownStatusShowsTheUnavailableLine() async throws {
+        let failed = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in throw NSError(domain: "test", code: 7) },
+            loadInventory: { _ in nil }
+        )
+        await failed.load(childUserId: "child-1", displayName: "Sam")
+        let failedSection = try #require(failed.scopeSection)
+        #expect(failedSection.cards.isEmpty)
+        #expect(failedSection.lineKey == "family.consent_scope.manage_unavailable")
+
+        // A response this build did not understand parses to a nil status.
+        let unknown = await loadedViewModel(ParentalConsentStatus(records: []))
+        let unknownSection = try #require(unknown.scopeSection)
+        #expect(unknownSection.status == nil)
+        #expect(unknownSection.cards.isEmpty)
+        #expect(unknownSection.lineKey == "family.consent_scope.manage_unavailable")
+    }
+
+    @Test func theExportListsTheAgreedScopesWhenLive() async throws {
+        let viewModel = await loadedViewModel(
+            ParentalConsentStatus(records: [], scopeStatus: .live, currentScopes: Self.launchScopes),
+            inventory: sampleInventory()
+        )
+        let text = try #require(viewModel.exportText(childDisplayName: "Sam"))
+        #expect(text.contains("family.consent_scope.manage_title".localized))
+        #expect(text.contains(
+            "\("family.consent_scope.core.name".localized): \("family.consent_scope.state.agreed".localized)"
+        ))
+        for scope in ConsentScopeId.allCases where scope != .core {
+            #expect(text.contains(
+                "\(scope.nameKey.localized): \("family.consent_scope.state.unavailable".localized)"
+            ))
+        }
+        #expect(!text.contains("family.consent_scope.manage_footer".localized))
+    }
+
+    @Test func theExportCarriesTheStatusLineWhenNotLive() async throws {
+        let viewModel = await loadedViewModel(
+            ParentalConsentStatus(records: [], scopeStatus: .pending),
+            inventory: sampleInventory()
+        )
+        let text = try #require(viewModel.exportText(childDisplayName: "Sam"))
+        #expect(text.contains("family.consent_scope.manage_title".localized))
+        #expect(text.contains("family.consent_scope.manage_pending".localized))
+        #expect(!text.contains("family.consent_scope.core.name".localized))
+
+        let failed = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in throw NSError(domain: "test", code: 7) },
+            loadInventory: { _ in self.sampleInventory() }
+        )
+        await failed.load(childUserId: "child-1", displayName: "Sam")
+        let failedText = try #require(failed.exportText(childDisplayName: "Sam"))
+        #expect(failedText.contains("family.consent_scope.manage_unavailable".localized))
     }
 }
 

@@ -803,6 +803,183 @@ describe("getParentalConsentStatusFlow (FR-29)", () => {
   });
 });
 
+describe("getParentalConsentStatusFlow scope status (F-21 / FR-103)", () => {
+  const ATTESTED = (new Date().getUTCFullYear() + 3) * 100 + 7;
+  const flagInput = {
+    actorId: "parent",
+    familyId: "fam1",
+    targetUserId: "kid",
+    isChild: true as unknown,
+    consentAcknowledged: true as unknown,
+    guardianAffirmed: true as unknown,
+    expectedAgeOutYearMonth: ATTESTED as unknown,
+    ...LAUNCH_CONSENT_PAYLOAD,
+    clientMetadata: CLIENT_METADATA,
+  };
+  const statusInput = { actorId: "cap", familyId: "fam1", childUserId: "kid" };
+
+  /** Mark as a child, then the guardian confirms by email: the live shape, built by the real flows. */
+  async function flagAndConfirm(db: FakeFirestore): Promise<void> {
+    await setFamilyMemberChildStatusFlow(asFirestore(db), flagInput, stubDeps([]));
+    const outcome = await confirmGuardianConsent(db, { familyId: "fam1", childUserId: "kid" });
+    expect(outcome.committed).toBe(true);
+  }
+
+  it("live: returns the stored vector as currentScopes, to any captain", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    await flagAndConfirm(db);
+
+    const status = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(status.scopeStatus).toBe("live");
+    expect(status.currentScopes).toEqual(buildScopeVector(["core"]));
+
+    const byCreator = await getParentalConsentStatusFlow(asFirestore(db), {
+      ...statusInput,
+      actorId: "parent",
+    });
+    expect(byCreator.scopeStatus).toBe("live");
+    expect(byCreator.currentScopes).toEqual(status.currentScopes);
+  });
+
+  it("pending: the member_flag window before confirmation returns no scopes", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    await setFamilyMemberChildStatusFlow(asFirestore(db), flagInput, stubDeps([]));
+
+    const status = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(status.scopeStatus).toBe("pending");
+    expect(status).not.toHaveProperty("currentScopes");
+  });
+
+  it("pending: a correction then a re-flag, with the old guardianship unended, is pending with no scopes", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    await flagAndConfirm(db);
+
+    await setFamilyMemberChildStatusFlow(
+      asFirestore(db),
+      { ...flagInput, actorId: "cap", isChild: false, correctionReason: "child_turned_13" },
+      stubDeps([])
+    );
+    await setFamilyMemberChildStatusFlow(asFirestore(db), flagInput, stubDeps([]));
+
+    // The stale shape this guard exists for: the old record is still unended for fam1.
+    const guardianship = db.store.get("users/kid/private/guardianship")!;
+    expect(guardianship.endedAtMillis).toBeUndefined();
+    expect(guardianship.familyId).toBe("fam1");
+    expect(db.store.get("families/fam1/members/kid")!.consentPending).toBe(true);
+
+    const status = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(status.scopeStatus).toBe("pending");
+    expect(status).not.toHaveProperty("currentScopes");
+  });
+
+  it("ended: an ended guardianship, or one for another family, returns no scopes", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/kid", { activeFamilyId: "fam1", isChildAccount: true });
+    db.seed("families/fam1/members/kid", { role: "scout", isChild: true });
+    db.seed("users/kid/private/guardianship", {
+      guardianUid: "parent",
+      familyId: "fam1",
+      grantedAtMillis: 1_000,
+      endedAtMillis: 2_000,
+      consentScopes: buildScopeVector(["core"]),
+    });
+    const ended = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(ended.scopeStatus).toBe("ended");
+    expect(ended).not.toHaveProperty("currentScopes");
+
+    db.seed("users/kid/private/guardianship", {
+      guardianUid: "parent",
+      familyId: "fam2",
+      grantedAtMillis: 1_000,
+      consentScopes: buildScopeVector(["core"]),
+    });
+    const otherFamily = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(otherFamily.scopeStatus).toBe("ended");
+    expect(otherFamily).not.toHaveProperty("currentScopes");
+
+    // Same family on the record, but the child's activeFamilyId has moved on.
+    db.seed("users/kid", { activeFamilyId: "fam2", isChildAccount: true });
+    db.seed("users/kid/private/guardianship", {
+      guardianUid: "parent",
+      familyId: "fam1",
+      grantedAtMillis: 1_000,
+      consentScopes: buildScopeVector(["core"]),
+    });
+    const movedOn = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(movedOn.scopeStatus).toBe("ended");
+  });
+
+  it("none: a flagged child with no guardianship doc", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/kid", { activeFamilyId: "fam1", isChildAccount: true });
+    db.seed("families/fam1/members/kid", { role: "scout", isChild: true });
+
+    const status = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(status.scopeStatus).toBe("none");
+    expect(status).not.toHaveProperty("currentScopes");
+  });
+
+  it("live: unknown ids and malformed entries in the stored vector are not echoed", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/kid", { activeFamilyId: "fam1", isChildAccount: true });
+    db.seed("families/fam1/members/kid", { role: "scout", isChild: true });
+    db.seed("users/kid/private/guardianship", {
+      guardianUid: "parent",
+      familyId: "fam1",
+      grantedAtMillis: 1_000,
+      consentScopes: {
+        core: { state: "granted", practiceVersion: 1 },
+        analytics_internal: { state: "maybe", practiceVersion: 1 },
+        ads_child_directed: { state: "unavailable" },
+        location_family_shared: "unavailable",
+        legacy_scope: { state: "granted", practiceVersion: 1 },
+      },
+    });
+
+    const status = await getParentalConsentStatusFlow(asFirestore(db), statusInput);
+    expect(status.scopeStatus).toBe("live");
+    expect(status.currentScopes).toEqual({ core: { state: "granted", practiceVersion: 1 } });
+  });
+
+  it("authorization is unchanged: non-captain members and strangers are refused; the recorded guardian still reads", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("families/fam1/members/scout2", { role: "scout" });
+    db.seed("users/kid", { isChildAccount: true, wasEverInFamily: true });
+    db.seed("users/kid/private/guardianship", {
+      guardianUid: "formerCap",
+      familyId: "fam1",
+      grantedAtMillis: 1_000,
+      endedAtMillis: 2_000,
+      consentScopes: buildScopeVector(["core"]),
+    });
+
+    await expect(
+      getParentalConsentStatusFlow(asFirestore(db), { ...statusInput, actorId: "scout2" })
+    ).rejects.toMatchObject({ code: "permission-denied", message: "Only Captains can manage child status" });
+    await expect(
+      getParentalConsentStatusFlow(asFirestore(db), { ...statusInput, actorId: "stranger" })
+    ).rejects.toMatchObject({ code: "permission-denied", message: "Not a family member" });
+
+    // FR-62: the recorded guardian, no longer a member, keeps review — and sees "ended".
+    const guardian = await getParentalConsentStatusFlow(asFirestore(db), {
+      ...statusInput,
+      actorId: "formerCap",
+    });
+    expect(guardian.scopeStatus).toBe("ended");
+    expect(guardian).not.toHaveProperty("currentScopes");
+  });
+});
+
 describe("applyChildProtectionsAfterFlagSet purge failure (FR-4)", () => {
   it("propagates a purge failure so the callable retries — the syncer exclusion is the backstop", async () => {
     const db = new FakeFirestore();

@@ -25,11 +25,14 @@ import {
 import {
   CHILD_CONSENT_EVENT_TYPES,
   CHILD_STATUS_MANAGER_ROLES,
+  CONSENT_SCOPE_IDS,
   buildScopeVector,
   isChildAccountUserData,
   sanitizedChildLinkedPlatforms,
   validateSetChildStatusInput,
   type ChildStatusRejection,
+  type ConsentScopeId,
+  type ConsentScopeState,
 } from "./childAccountCore";
 import {
   writeChildConsentCorrected,
@@ -533,9 +536,49 @@ export interface ParentalConsentStatusRecord {
   expectedAgeOutYearMonth?: number;
 }
 
+/**
+ * F-21 (FR-103): where the child's scope record stands for the requested family.
+ * `live` — the guardianship is not ended, its familyId equals the child's
+ * activeFamilyId and the requested family, and the member is not consentPending;
+ * `pending` — the child's member doc in the requested family is consentPending (the
+ * member_flag window; it wins over an unended guardianship left by a correction to
+ * adult followed by a re-flag); `ended` — a guardianship exists but is ended, for
+ * another family, or the child's activeFamilyId has moved on; `none` — no
+ * guardianship doc.
+ */
+export type ParentalConsentScopeStatus = "live" | "pending" | "ended" | "none";
+
+export type ParentalConsentCurrentScopes = Partial<
+  Record<ConsentScopeId, { state: ConsentScopeState; practiceVersion: number }>
+>;
+
 export interface ParentalConsentStatusResult {
   isChildAccount: true;
   records: ParentalConsentStatusRecord[];
+  scopeStatus: ParentalConsentScopeStatus;
+  /** Present only when `scopeStatus` is `live`. */
+  currentScopes?: ParentalConsentCurrentScopes;
+}
+
+const SCOPE_STATES: readonly string[] = ["granted", "declined", "unavailable"];
+
+/**
+ * The stored vector, curated: catalog ids only, each with a known state and a numeric
+ * practiceVersion. Anything else is dropped rather than echoed to the client.
+ */
+function curatedCurrentScopes(consentScopes: unknown): ParentalConsentCurrentScopes {
+  const result: ParentalConsentCurrentScopes = {};
+  if (typeof consentScopes !== "object" || consentScopes === null) return result;
+  const vector = consentScopes as Record<string, unknown>;
+  for (const id of CONSENT_SCOPE_IDS) {
+    const entry = vector[id];
+    if (typeof entry !== "object" || entry === null) continue;
+    const { state, practiceVersion } = entry as Record<string, unknown>;
+    if (typeof state !== "string" || !SCOPE_STATES.includes(state)) continue;
+    if (typeof practiceVersion !== "number") continue;
+    result[id] = { state: state as ConsentScopeState, practiceVersion };
+  }
+  return result;
 }
 
 function millisFromTimestampLike(value: unknown): number | null {
@@ -555,6 +598,7 @@ function millisFromTimestampLike(value: unknown): number | null {
  * uid-free consent fields. Query is equality-only (subjectType + subjectId — served by
  * merged single-field indexes, no composite needed); event-type filtering and ordering
  * happen in memory because a single child has a handful of lifecycle rows.
+ * F-21: also returns `scopeStatus`, and `currentScopes` only when it is `live`.
  */
 export async function getParentalConsentStatusFlow(
   db: Firestore,
@@ -567,11 +611,32 @@ export async function getParentalConsentStatusFlow(
   await authorizeParentalRights(db, { actorId, familyId, childUserId });
 
   const childUserDoc = await db.collection("users").doc(childUserId).get();
-  if (!isChildAccountUserData(childUserDoc.data())) {
+  const childUserData = childUserDoc.data();
+  if (!isChildAccountUserData(childUserData)) {
     throw new functions.https.HttpsError(
       "failed-precondition",
       "This member is not marked as a child"
     );
+  }
+
+  const [guardianshipDoc, childMemberDoc] = await Promise.all([
+    db.collection("users").doc(childUserId).collection("private").doc("guardianship").get(),
+    db.collection(`families/${familyId}/members`).doc(childUserId).get(),
+  ]);
+  const guardianship = guardianshipDoc.exists ? guardianshipDoc.data() : undefined;
+  let scopeStatus: ParentalConsentScopeStatus;
+  if (childMemberDoc.data()?.consentPending === true) {
+    scopeStatus = "pending";
+  } else if (guardianship === undefined) {
+    scopeStatus = "none";
+  } else if (
+    guardianship.endedAtMillis === undefined &&
+    guardianship.familyId === familyId &&
+    childUserData?.activeFamilyId === familyId
+  ) {
+    scopeStatus = "live";
+  } else {
+    scopeStatus = "ended";
   }
 
   const auditSnap = await db
@@ -609,5 +674,13 @@ export async function getParentalConsentStatusFlow(
     })
     .sort((a, b) => (a.createdAtMillis ?? 0) - (b.createdAtMillis ?? 0));
 
-  return { isChildAccount: true, records };
+  if (scopeStatus === "live") {
+    return {
+      isChildAccount: true,
+      records,
+      scopeStatus,
+      currentScopes: curatedCurrentScopes(guardianship?.consentScopes),
+    };
+  }
+  return { isChildAccount: true, records, scopeStatus };
 }
