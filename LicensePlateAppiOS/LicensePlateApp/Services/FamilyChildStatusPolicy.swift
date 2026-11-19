@@ -223,10 +223,41 @@ enum FamilyChildStatusPayload {
     static let consentScopesField = "consentScopes"
     static let consentTextVersionField = "consentTextVersion"
 
-    private static func addingConsentScopeFields(to payload: [String: Any]) -> [String: Any] {
+    /// F-21 slice 6: the language the guardian's consent email, confirmation pages and
+    /// follow-up notice are written in. Sent beside the scopes, only with a child consent;
+    /// the server reads it leniently (anything but "es" / "fr" is English) and stores it on
+    /// the consent request.
+    static let noticeLanguageField = "noticeLanguage"
+
+    /// Maps an app localization ("es", "es-419", "fr-CA", …) to the notice languages the
+    /// server writes in: "en", "es" or "fr". Anything else, or none, is "en".
+    static func noticeLanguage(forLocalization localization: String?) -> String {
+        let base = localization?
+            .lowercased()
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .first
+            .map(String.init) ?? ""
+        switch base {
+        case "es": return "es"
+        case "fr": return "fr"
+        default: return "en"
+        }
+    }
+
+    /// The localization this build is showing the captain — the one the consent cards were
+    /// rendered in — so the guardian's notices match what the captain read.
+    static var appLocalization: String? {
+        Bundle.main.preferredLocalizations.first
+    }
+
+    private static func addingConsentScopeFields(
+        to payload: [String: Any],
+        appLocalization: String?
+    ) -> [String: Any] {
         var payload = payload
         payload[consentScopesField] = ConsentScopeCatalog.launchSelection.map(\.rawValue)
         payload[consentTextVersionField] = ConsentScopeCatalog.consentTextVersion
+        payload[noticeLanguageField] = noticeLanguage(forLocalization: appLocalization)
         return payload
     }
 
@@ -234,7 +265,8 @@ enum FamilyChildStatusPayload {
     static func setChild(
         familyId: String,
         memberUserId: String,
-        consent: ChildConsentDraft
+        consent: ChildConsentDraft,
+        appLocalization: String? = FamilyChildStatusPayload.appLocalization
     ) -> [String: Any] {
         var payload: [String: Any] = [
             "familyId": familyId,
@@ -246,7 +278,7 @@ enum FamilyChildStatusPayload {
         if let yearMonth = consent.expectedAgeOutYearMonth {
             payload["expectedAgeOutYearMonth"] = yearMonth
         }
-        return addingConsentScopeFields(to: payload)
+        return addingConsentScopeFields(to: payload, appLocalization: appLocalization)
     }
 
     /// `setFamilyMemberChildStatus` — clear branch (FR-5 correction only).
@@ -285,7 +317,8 @@ enum FamilyChildStatusPayload {
         familyId: String,
         requestId: String,
         approve: Bool,
-        declaration: ChildApprovalDraft?
+        declaration: ChildApprovalDraft?,
+        appLocalization: String? = FamilyChildStatusPayload.appLocalization
     ) -> [String: Any] {
         var payload: [String: Any] = [
             "familyId": familyId,
@@ -312,7 +345,7 @@ enum FamilyChildStatusPayload {
         if let yearMonth = declaration.consent.expectedAgeOutYearMonth {
             payload["expectedAgeOutYearMonth"] = yearMonth
         }
-        return addingConsentScopeFields(to: payload)
+        return addingConsentScopeFields(to: payload, appLocalization: appLocalization)
     }
 }
 

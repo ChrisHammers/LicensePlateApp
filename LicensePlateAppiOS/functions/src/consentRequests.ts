@@ -37,13 +37,16 @@ import {
   CONSENT_REQUEST_STATUS,
   CONSENT_REQUEST_TTL_MS,
   ConsentAssurancePolicy,
+  type ConsentRequestDecision,
   type ConsentRequestKind,
   JOIN_REQUEST_AWAITING_GUARDIAN_STATUS,
   buildConsentInterstitialPage,
   buildConsentPlusNoticeEmailContent,
   buildConsentRequestEmailContent,
+  buildStackedNoticePage,
   consentEndpointAction,
   escapeHtml,
+  escapeHtmlText,
   consentRequestKind,
   decideConsentConfirmation,
   formatConsentToken,
@@ -72,7 +75,13 @@ import {
   familyMembershipLeaveUserUpdate,
 } from "./wasEverInFamilyUserUpdates";
 import { writeChildMembershipRevocation } from "./childConsent";
-import { consentNoticeStrings } from "./consentNoticeStrings";
+import {
+  consentNoticeStrings,
+  resolveConsentNoticeLanguage,
+  type ConsentNoticeLanguage,
+  type ConsentNoticePage,
+  type ConsentNoticeStrings,
+} from "./consentNoticeStrings";
 import { CHILD_DECLARED_AT_FIELD, deleteProvisionalChildAccountIfNeverConsented } from "./provisionalChildAccounts";
 import { PENDING_FAMILY_REQUEST_FIELD, findLivePendingJoinRequestsInOtherFamilies } from "./familyJoinRequestIntegrity";
 import { stageJoinRequestRetirement } from "./pendingJoinRequestExpiry";
@@ -144,6 +153,11 @@ export interface CreateConsentRequestInput {
    */
   scopeVector: ConsentScopeVector;
   consentTextVersion: string;
+  /**
+   * F-21 slice 6: the language the request email, the POST pages and the plus notice are
+   * written in (the captain's app language, already resolved). English when absent.
+   */
+  noticeLanguage?: ConsentNoticeLanguage;
   nowMillis?: number;
 }
 
@@ -247,10 +261,9 @@ export async function createConsentRequestForApproval(
   // `admin.firestore()`): this creator now also runs under db-parameterized flows.
   const familyDoc = await db.collection("families").doc(input.familyId).get();
   const rawFamilyName = familyDoc.data()?.name;
-  const noticeFamilyName =
-    typeof rawFamilyName === "string" && rawFamilyName.trim().length > 0
-      ? rawFamilyName.trim()
-      : "your family";
+  // Blank when the family has no name: the notices then say "your family" in their own
+  // language (consentNoticeStrings `fallback`), not a stored English phrase.
+  const noticeFamilyName = typeof rawFamilyName === "string" ? rawFamilyName.trim() : "";
   const kind = input.kind ?? CONSENT_REQUEST_KIND.joinAdmission;
 
   const requestRef = db.collection(CONSENT_REQUESTS_COLLECTION).doc();
@@ -286,6 +299,10 @@ export async function createConsentRequestForApproval(
     consentTextVersion: evidence.consentTextVersion,
     noticeTextVersion: evidence.noticeTextVersion,
     policyVersions: evidence.policyVersions,
+    // F-21 slice 6: what the email, the POST pages and the plus notice are written in.
+    // Not evidence and not part of the reuse predicate: a re-approve from a device in
+    // another language reuses the live request (and its already-sent email) unchanged.
+    noticeLanguage: input.noticeLanguage ?? "en",
   };
   if (kind === CONSENT_REQUEST_KIND.joinAdmission) {
     requestDoc.joinRequestId = input.joinRequestId;
@@ -315,6 +332,7 @@ export async function createMemberFlagConsentRequest(
     expectedAgeOutYearMonth: number;
     scopeVector: ConsentScopeVector;
     consentTextVersion: string;
+    noticeLanguage?: ConsentNoticeLanguage;
     nowMillis?: number;
   }
 ): Promise<CreateConsentRequestResult> {
@@ -400,12 +418,9 @@ export const onConsentRequestCreatedSendEmail = functions
     }
 
     const content = buildConsentRequestEmailContent({
-      familyDisplayName:
-        typeof data.noticeFamilyName === "string" ? data.noticeFamilyName : "your family",
-      childUserName:
-        typeof data.childUserName === "string" && data.childUserName.length > 0
-          ? data.childUserName
-          : "your family's player",
+      // Blank or missing names render as the language's "your family" / "your family's player".
+      familyDisplayName: typeof data.noticeFamilyName === "string" ? data.noticeFamilyName : "",
+      childUserName: typeof data.childUserName === "string" ? data.childUserName : "",
       confirmUrl: `${confirmEndpointBaseUrl()}?t=${encodeURIComponent(
         formatConsentToken(requestId, claim.nonce)
       )}`,
@@ -413,6 +428,7 @@ export const onConsentRequestCreatedSendEmail = functions
       ttlHours: Math.round(CONSENT_REQUEST_TTL_MS / 3_600_000),
       kind: consentRequestKind(data.kind),
       scopeVector: claim.scopeVector,
+      language: resolveConsentNoticeLanguage(data.noticeLanguage),
     });
 
     try {
@@ -445,55 +461,74 @@ export const onConsentRequestCreatedSendEmail = functions
 // Step 3 — confirmation endpoint + the FR-64 single transaction
 // ---------------------------------------------------------------------------
 
-function htmlPage(title: string, body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:48px auto;padding:0 24px;color:#1c1c1e;"><h2 style="color:#1d4ed8;">${title}</h2><p>${body}</p></body></html>`;
+/** One result page in one language. `title` and `body` arrive already escaped. */
+function htmlPage(title: string, body: string, language: ConsentNoticeLanguage = "en"): string {
+  const lang = language === "en" ? "" : ` lang="${language}"`;
+  return `<!doctype html><html${lang}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:48px auto;padding:0 24px;color:#1c1c1e;"><h2 style="color:#1d4ed8;">${title}</h2><p>${body}</p></body></html>`;
 }
 
-const PAGES = {
-  alreadyConfirmed: htmlPage(
-    "Already confirmed",
-    "This consent was already confirmed — nothing more to do. You can manage it from Family settings in the app."
-  ),
-  expired: htmlPage(
-    "Link expired",
-    "This confirmation link has expired and the pending request has been closed. If you still want to add this player, approve their request again in the app and a fresh email will be sent."
-  ),
-  refused: htmlPage(
-    "Link not valid",
-    "This link is not valid. If you meant to confirm consent, use the most recent email, or approve the request again in the app to receive a fresh one."
-  ),
-  error: htmlPage(
-    "Something went wrong",
-    "We could not process this confirmation. Please try the link again in a moment."
-  ),
-} as const;
+/**
+ * F-21 slice 6: a result page in the request's noticeLanguage, or — when the language is
+ * not known because the link has not been verified — in English, Español and Français,
+ * stacked. The language is read only from a request whose link the POST verified, so an
+ * unverified link learns nothing from the page's language. `escape` keeps each page's
+ * pre-slice-6 escaping, so the English bytes are unchanged.
+ */
+function resultPage(
+  language: ConsentNoticeLanguage | undefined,
+  pick: (strings: ConsentNoticeStrings) => ConsentNoticePage,
+  escape: (value: string) => string = escapeHtmlText
+): string {
+  if (language) {
+    const page = pick(consentNoticeStrings(language));
+    return htmlPage(escape(page.title), escape(page.body), language);
+  }
+  return buildStackedNoticePage({
+    title: (strings) => pick(strings).title,
+    languageLinks: true,
+    section: (strings) =>
+      `<h2 style="color:#1d4ed8;">${escape(pick(strings).title)}</h2><p>${escape(pick(strings).body)}</p>`,
+  });
+}
+
+/** The endpoint's generic pages; no language means the trilingual stacked page. */
+export function consentEndpointPage(
+  page: keyof ConsentNoticeStrings["pages"],
+  language?: ConsentNoticeLanguage
+): string {
+  return resultPage(language, (strings) => strings.pages[page]);
+}
 
 /**
  * F-21: the POST success page restates what was agreed, per kind (consentNoticeStrings,
- * notice.confirmed.*). The text is fixed rather than built from the vector because it is
- * only ever served after a commit whose fresh read passed `validateStoredConsentEvidence`,
- * and at launch exactly one vector passes it: core granted, the four frozen scopes
- * unavailable — which is what this text says. When a scope becomes optional, this page
- * must be built from the committed vector instead.
+ * notice.confirmed.*), in the request's language. The text is fixed rather than built
+ * from the vector because it is only ever served after a commit whose fresh read passed
+ * `validateStoredConsentEvidence`, and at launch exactly one vector passes it: core
+ * granted, the four frozen scopes unavailable — which is what this text says. When a
+ * scope becomes optional, this page must be built from the committed vector instead.
  */
-export function consentConfirmedPage(kind: ConsentRequestKind): string {
-  const strings = consentNoticeStrings();
-  // htmlPage interpolates raw; notice strings are escaped here (slice 6 adds es/fr text).
-  return htmlPage(
-    escapeHtml(strings.confirmed.title),
-    escapeHtml(
-      kind === CONSENT_REQUEST_KIND.memberFlag
-        ? strings.confirmed.body.memberFlag
-        : strings.confirmed.body.join
-    )
+export function consentConfirmedPage(
+  kind: ConsentRequestKind,
+  language: ConsentNoticeLanguage = "en"
+): string {
+  return resultPage(
+    language,
+    (strings) => ({
+      title: strings.confirmed.title,
+      body:
+        kind === CONSENT_REQUEST_KIND.memberFlag
+          ? strings.confirmed.body.memberFlag
+          : strings.confirmed.body.join,
+    }),
+    escapeHtml
   );
 }
 
 /**
  * Reason-specific parent-facing copy for a `commitGuardianConfirmation` refusal
  * (`{ committed: false, reason }`). Audit finding 2026-09-07: every refusal reason used to
- * render the generic `PAGES.error` copy above ("try the link again in a moment"), which is
- * actively wrong for a reason that is PERMANENT for that link — a parent retrying
+ * render the generic error page ("try the link again in a moment"), which is actively
+ * wrong for a reason that is PERMANENT for that link — a parent retrying
  * `missing_age_out_marker` gets the identical refusal forever, no matter how many "moments"
  * they wait. Each reason below names an unrecoverable-via-retry state and gets its own
  * truthful line, in plain language (no field names, no internal jargon). A reason not
@@ -501,7 +536,7 @@ export function consentConfirmedPage(kind: ConsentRequestKind): string {
  * for the two reasons noted next:
  *
  *  - `already_member` never reaches this map: the endpoint special-cases it straight to
- *    `PAGES.alreadyConfirmed` (200) before a failure page would even be chosen — already
+ *    the already-confirmed page (200) before a failure page would even be chosen — already
  *    correct, left alone.
  *  - `request_not_pending` is omitted on purpose. By the time `commitGuardianConfirmation`
  *    runs, the endpoint's own gate (`decideConsentConfirmation`) has already required the
@@ -511,49 +546,39 @@ export function consentConfirmedPage(kind: ConsentRequestKind): string {
  *    admitted, or about to be, via the other attempt — "try the link again in a moment" is
  *    actually true here, since a retry lands on the already-confirmed page.
  *
- * Pages are English-only, matching every other page in this file (see the NP-1 email
- * builder in `consentRequestsCore.ts` for the same pre-existing, tracked-elsewhere
- * limitation) — this fix does not add localization infrastructure.
- *
- * F-21: `scope_selection_invalid` (the stored scope vector or its evidence fails the
- * commit's re-check) is permanent for that link too; its copy lives in
- * consentNoticeStrings under CONSENT_NOTICE_TEXT_VERSION.
+ * F-21 slice 6: the copy lives in consentNoticeStrings (`failure`) under
+ * CONSENT_NOTICE_TEXT_VERSION, in English, Spanish and French; the page renders in the
+ * request's noticeLanguage. `scope_selection_invalid` (the stored scope vector or its
+ * evidence fails the commit's re-check) is permanent for that link too.
  */
-const CONFIRMATION_FAILURE_PAGES: Record<string, string> = {
-  scope_selection_invalid: htmlPage(
-    escapeHtml(consentNoticeStrings().failure.scopeSelectionInvalid.title),
-    escapeHtml(consentNoticeStrings().failure.scopeSelectionInvalid.body)
-  ),
-  missing_age_out_marker: htmlPage(
-    "This link can't be completed",
-    "This player's account was set up before the app started saving a detail this step now needs, so this link can't go through — trying it again won't change that. The fix: have the player delete and reinstall RoadTrip Royale, then re-enter your family's share code. You'll get a new confirmation email, and that link will work."
-  ),
-  child_gone: htmlPage(
-    "This player's account no longer exists",
-    "The player this link was for has deleted their account, or it was removed, so there is nothing left to confirm — trying the link again won't change that. If they still want to join your family, they can set up the app again and send a new request, which will send you a fresh confirmation email."
-  ),
-  other_family: htmlPage(
-    "This player already joined a different family",
-    "Since this link was sent, this player joined a different family, so this request no longer applies — trying it again won't change that. If you still want them in your family, ask them to leave their current family and send a new request to join yours."
-  ),
-  row_gone: htmlPage(
-    "This request is no longer active",
-    "The original request to join your family is no longer active — it may have been cancelled or withdrawn — so this link can't be completed, and trying it again won't change that. If you still want to add this player, have them send a new request and approve it again; you'll get a fresh confirmation email."
-  ),
-  member_gone: htmlPage(
-    "This player is no longer in your family",
-    "The player this link was for is no longer part of your family — they may have left or been removed — so there's nothing left to confirm, and trying the link again won't change that. If you still want them in your family, they will need to rejoin, which will send you a new confirmation email."
-  ),
+const CONFIRMATION_FAILURE_PAGES: Record<
+  string,
+  { pick: (strings: ConsentNoticeStrings) => ConsentNoticePage; escape: (value: string) => string }
+> = {
+  scope_selection_invalid: { pick: (s) => s.failure.scopeSelectionInvalid, escape: escapeHtml },
+  missing_age_out_marker: { pick: (s) => s.failure.missingAgeOutMarker, escape: escapeHtmlText },
+  child_gone: { pick: (s) => s.failure.childGone, escape: escapeHtmlText },
+  other_family: { pick: (s) => s.failure.otherFamily, escape: escapeHtmlText },
+  row_gone: { pick: (s) => s.failure.rowGone, escape: escapeHtmlText },
+  member_gone: { pick: (s) => s.failure.memberGone, escape: escapeHtmlText },
 };
 
 /**
- * The parent-facing page for a `committed:false` outcome, keyed by `reason`. Falls back to
- * the generic `PAGES.error` copy for `request_not_pending`, for `already_member` (unreached
- * in practice — see the map's doc comment), and for any future reason this map has not
- * caught up with yet.
+ * The parent-facing page for a `committed:false` outcome, keyed by `reason`, in the
+ * request's language. Falls back to the generic error page for `request_not_pending`,
+ * for `already_member` (unreached in practice — see the map's doc comment), and for any
+ * future reason this map has not caught up with yet.
  */
-export function confirmationFailurePage(reason: string | undefined): string {
-  return CONFIRMATION_FAILURE_PAGES[reason ?? ""] ?? PAGES.error;
+export function confirmationFailurePage(
+  reason: string | undefined,
+  language: ConsentNoticeLanguage = "en"
+): string {
+  const entry = Object.prototype.hasOwnProperty.call(CONFIRMATION_FAILURE_PAGES, reason ?? "")
+    ? CONFIRMATION_FAILURE_PAGES[reason ?? ""]
+    : undefined;
+  return entry
+    ? resultPage(language, entry.pick, entry.escape)
+    : consentEndpointPage("error", language);
 }
 
 /**
@@ -956,6 +981,9 @@ export async function runPostConfirmationFollowUps(
  * uniform-refusal and attempt-bound rationale.
  */
 export const confirmParentalConsent = functions.https.onRequest(async (req, res) => {
+  // F-21 slice 6: known only once the POST has verified the link; until then every page
+  // is the trilingual stacked one.
+  let pageLanguage: ConsentNoticeLanguage | undefined;
   try {
     // Finding 2026-08-28: the commit lives on POST only. Mail scanners and preview
     // proxies follow the emailed GET link automatically (observed live: three
@@ -964,7 +992,7 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
     // touches NOTHING: no doc read, no attempt count, no state oracle.
     const action = consentEndpointAction(req.method);
     if (action === "method_not_allowed") {
-      res.set("Allow", "GET, POST").status(405).send(PAGES.refused);
+      res.set("Allow", "GET, POST").status(405).send(consentEndpointPage("refused"));
       return;
     }
 
@@ -974,7 +1002,7 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
       req.query.token;
     const parsed = parseConsentToken(rawToken);
     if (!parsed) {
-      res.status(400).send(PAGES.refused);
+      res.status(400).send(consentEndpointPage("refused"));
       return;
     }
 
@@ -993,9 +1021,16 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
     // Attempt accounting + decision in one transaction so brute force cannot race the
     // counter. The admission commit is a SECOND transaction; the request's `pending`
     // status is re-read there, so a double-confirm race resolves to one winner.
-    const decision = await db.runTransaction(async (tx) => {
+    //
+    // The request's noticeLanguage comes back only with a verdict that proved the nonce
+    // (already confirmed, expired, confirm): a refused link is answered in all three
+    // languages, so the page's language is never an oracle about someone else's request.
+    const { decision, noticeLanguage } = await db.runTransaction(async (tx): Promise<{
+      decision: ConsentRequestDecision;
+      noticeLanguage?: ConsentNoticeLanguage;
+    }> => {
       const doc = await tx.get(requestRef);
-      if (!doc.exists) return { kind: "refused" as const };
+      if (!doc.exists) return { decision: { kind: "refused" } };
       const data = doc.data()!;
       const verdict = decideConsentConfirmation({
         status: data.status,
@@ -1007,20 +1042,22 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
       });
       if (verdict.kind === "refused") {
         tx.update(requestRef, { attempts: admin.firestore.FieldValue.increment(1) });
+        return { decision: verdict };
       }
-      return verdict;
+      return { decision: verdict, noticeLanguage: resolveConsentNoticeLanguage(data.noticeLanguage) };
     });
+    pageLanguage = noticeLanguage;
 
     if (decision.kind === "already_confirmed") {
-      res.status(200).send(PAGES.alreadyConfirmed);
+      res.status(200).send(consentEndpointPage("alreadyConfirmed", pageLanguage));
       return;
     }
     if (decision.kind === "expired") {
-      res.status(410).send(PAGES.expired);
+      res.status(410).send(consentEndpointPage("expired", pageLanguage));
       return;
     }
     if (decision.kind !== "confirm") {
-      res.status(400).send(PAGES.refused);
+      res.status(400).send(consentEndpointPage("refused"));
       return;
     }
 
@@ -1045,24 +1082,24 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
     const outcome = await commitGuardianConfirmation(db, requestRef, request, Date.now());
     if (!outcome.committed) {
       if (outcome.reason === "already_member") {
-        res.status(200).send(PAGES.alreadyConfirmed);
+        res.status(200).send(consentEndpointPage("alreadyConfirmed", pageLanguage));
         return;
       }
       functions.logger.warn("consent confirmation could not commit", {
         requestId: parsed.requestId,
         reason: outcome.reason,
       });
-      res.status(409).send(confirmationFailurePage(outcome.reason));
+      res.status(409).send(confirmationFailurePage(outcome.reason, pageLanguage));
       return;
     }
 
     await runPostConfirmationFollowUps(db, request);
-    res.status(200).send(consentConfirmedPage(request.kind));
+    res.status(200).send(consentConfirmedPage(request.kind, pageLanguage));
   } catch (error) {
     functions.logger.error("confirmParentalConsent failed", {
       error: redactEmailAddresses(String(error)),
     });
-    res.status(500).send(PAGES.error);
+    res.status(500).send(consentEndpointPage("error", pageLanguage));
   }
 });
 
@@ -1128,15 +1165,12 @@ export async function sendDueConsentPlusNotices(
       if (!vector.ok) throw new Error(`no valid scope vector (${vector.reason})`);
 
       const content = buildConsentPlusNoticeEmailContent({
-        familyDisplayName:
-          typeof data.noticeFamilyName === "string" ? data.noticeFamilyName : "your family",
-        childUserName:
-          typeof data.childUserName === "string" && data.childUserName.length > 0
-            ? data.childUserName
-            : "your family's player",
+        familyDisplayName: typeof data.noticeFamilyName === "string" ? data.noticeFamilyName : "",
+        childUserName: typeof data.childUserName === "string" ? data.childUserName : "",
         envLabel: input.envLabel,
         kind: consentRequestKind(data.kind),
         scopeVector: vector.vector,
+        language: resolveConsentNoticeLanguage(data.noticeLanguage),
       });
       const delivery = await input.sendEmail({
         to,

@@ -55,6 +55,7 @@ import {
   deleteProvisionalChildAccountIfNeverConsented,
 } from "./provisionalChildAccounts";
 import { createConsentRequestForApproval, resolveGuardianEmailByUid } from "./consentRequests";
+import { resolveConsentNoticeLanguage } from "./consentNoticeStrings";
 import {
   CONSENT_REQUESTS_COLLECTION,
   JOIN_REQUEST_AWAITING_GUARDIAN_STATUS,
@@ -903,6 +904,9 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
           expectedAgeOutYearMonth: childDecision.expectedAgeOutYearMonth,
           scopeVector: buildScopeVector(childDecision.consentScopes),
           consentTextVersion: childDecision.consentTextVersion,
+          // F-21 slice 6: the captain's app language for the guardian's notices; read
+          // leniently (absent or unknown is English, never a refusal).
+          noticeLanguage: resolveConsentNoticeLanguage(data?.noticeLanguage),
         });
 
         const awaitingBatch = db.batch();

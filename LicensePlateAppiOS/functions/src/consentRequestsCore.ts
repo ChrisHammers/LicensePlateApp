@@ -28,9 +28,11 @@ import {
   type ConsentScopeVector,
 } from "./childAccountCore";
 import {
+  CONSENT_NOTICE_LANGUAGES,
   consentNoticeStrings,
   formatConsentNoticeList,
   type ConsentNoticeKindVariants,
+  type ConsentNoticeLanguage,
   type ConsentNoticeStrings,
 } from "./consentNoticeStrings";
 
@@ -298,12 +300,75 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Escapes only `&`, `<` and `>`: enough for text inside an element (never an attribute
+ * value). Used for the notice copy that the builders inserted verbatim before slice 6,
+ * so the English HTML stays byte-identical while the Spanish and French copy is still
+ * escaped; the copy that was `escapeHtml`-ed before keeps `escapeHtml`.
+ */
+export function escapeHtmlText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 // ---------------------------------------------------------------------------
-// F-21: the scope restatement (text in consentNoticeStrings.ts)
+// F-21: the scope restatement and the notice templates (text in consentNoticeStrings.ts)
 // ---------------------------------------------------------------------------
 
 function kindVariant(variants: ConsentNoticeKindVariants, kind: ConsentRequestKind | undefined): string {
   return kind === CONSENT_REQUEST_KIND.memberFlag ? variants.memberFlag : variants.join;
+}
+
+type NoticeTemplateValues = Partial<Record<"child" | "family" | "hours", string>>;
+
+/**
+ * Fills a notice template's `{child}`, `{family}` and `{hours}` placeholders in one pass
+ * (a value that itself contains a placeholder is never re-read). The template's own text
+ * goes through `escapeLiteral`; the values are inserted as given, so the caller decides
+ * how a name is presented (quoted in text, escaped and bold in HTML).
+ */
+function fillNoticeTemplate(
+  template: string,
+  values: NoticeTemplateValues,
+  escapeLiteral: (value: string) => string = (value) => value
+): string {
+  return template
+    .split(/(\{(?:child|family|hours)\})/)
+    .map((part, index) => {
+      if (index % 2 === 0) return escapeLiteral(part);
+      const value = values[part.slice(1, -1) as keyof NoticeTemplateValues];
+      if (value === undefined) {
+        throw new Error(`consent notice: no value for ${part}`);
+      }
+      return value;
+    })
+    .join("");
+}
+
+/** The names as plain text (the language's quotes) and as HTML (escaped, bold). */
+function noticeNames(
+  strings: ConsentNoticeStrings,
+  familyDisplayName: string,
+  childName: string
+): { text: NoticeTemplateValues; html: NoticeTemplateValues; bare: NoticeTemplateValues } {
+  const quote = (name: string) => `${strings.nameQuote.open}${name}${strings.nameQuote.close}`;
+  return {
+    text: { family: quote(familyDisplayName), child: quote(childName) },
+    html: {
+      family: `<strong>${escapeHtml(familyDisplayName)}</strong>`,
+      child: `<strong>${escapeHtml(childName)}</strong>`,
+    },
+    bare: { family: familyDisplayName, child: childName },
+  };
+}
+
+/** A stored name, or the language's fallback when the request carries none. */
+function nameOrFallback(value: string | undefined, fallback: string): string {
+  return typeof value === "string" && value.trim().length > 0 ? value : fallback;
+}
+
+/** ` lang="es"` on a non-English notice's root element; nothing on English (unchanged markup). */
+function langAttribute(language: ConsentNoticeLanguage): string {
+  return language === "en" ? "" : ` lang="${language}"`;
 }
 
 /**
@@ -337,8 +402,10 @@ function scopeRestatementLines(
 export interface ConsentRequestEmailInput {
   /** Named `familyDisplayName` deliberately: the auditRedaction lint bans `familyName:` keys
    * source-wide to keep family names out of audit rows; this one goes into the NP-1 notice
-   * email, which is meaningless without it, and never into an audit write. */
+   * email, which is meaningless without it, and never into an audit write. Blank renders
+   * as the language's "your family". */
   familyDisplayName: string;
+  /** Blank renders as the language's "your family's player". */
   childUserName: string;
   confirmUrl: string;
   envLabel: string;
@@ -347,72 +414,70 @@ export interface ConsentRequestEmailInput {
   kind?: ConsentRequestKind;
   /** F-21: the request's stored vector (validated at claim); the restatement is built from it alone. */
   scopeVector: ConsentScopeVector;
+  /** F-21 slice 6: the request's stored noticeLanguage (resolved); English when absent. */
+  language?: ConsentNoticeLanguage;
 }
 
 /**
  * NP-1 direct notice, verbatim obligations (§312.4(c)(1)): what is collected, that the
  * parent's consent is required for collection/use, how to grant it, and that the child's
- * information is deleted if consent is not obtained. English at MVP; the ×3 localization
- * rides the NP-2 notice wave and is tracked there. The F-21 scope restatement copy lives in
- * consentNoticeStrings.ts; the rest of this email's copy lives in this builder.
+ * information is deleted if consent is not obtained. Every word comes from
+ * consentNoticeStrings.ts in the request's language (en / es / fr); the text and HTML
+ * parts carry the same lines.
  */
 export function buildConsentRequestEmailContent(
   input: ConsentRequestEmailInput
 ): { subject: string; html: string; text: string } {
-  const family = escapeHtml(input.familyDisplayName);
-  const child = escapeHtml(input.childUserName);
+  const language = input.language ?? "en";
+  const strings = consentNoticeStrings(language);
+  const names = noticeNames(
+    strings,
+    nameOrFallback(input.familyDisplayName, strings.fallback.family),
+    nameOrFallback(input.childUserName, strings.fallback.child)
+  );
   const subjectPrefix = input.envLabel ? `[${input.envLabel}] ` : "";
-  const isMemberFlag = input.kind === CONSENT_REQUEST_KIND.memberFlag;
-  const subject = isMemberFlag
-    ? `${subjectPrefix}Confirm your consent for ${input.childUserName} to continue in ${input.familyDisplayName} on RoadTrip Royale`
-    : `${subjectPrefix}Confirm your consent for ${input.childUserName} to join ${input.familyDisplayName} on RoadTrip Royale`;
+  const subject = `${subjectPrefix}${fillNoticeTemplate(
+    kindVariant(strings.request.subject, input.kind),
+    names.bare
+  )}`;
 
-  const lede = isMemberFlag
-    ? `You (or another manager of the "${input.familyDisplayName}" family) marked the family member "${input.childUserName}" in RoadTrip Royale as under 13. Their account is already protected; U.S. law (COPPA) requires your verifiable consent for them to continue playing as part of your family.`
-    : `You (or another manager of the "${input.familyDisplayName}" family) approved a request from the player "${input.childUserName}" to join your family in RoadTrip Royale. Because this player indicated they are under 13, U.S. law (COPPA) requires your verifiable consent before their account becomes active.`;
-  const refusalConsequence = isMemberFlag
-    ? `If you do not consent, do nothing: the request expires and this player is removed from the family. Their account is kept, protected and paused, and they can rejoin later with your consent. You can withdraw consent at any time from Family settings in the app, which stops collection and lets you delete their data.`
-    : `If you do not consent, do nothing: the request expires and the player's pending account information is deleted. You can withdraw consent at any time from Family settings in the app, which stops collection and lets you delete their data.`;
-
-  const strings = consentNoticeStrings();
+  const lede = kindVariant(strings.request.lede, input.kind);
+  const refusalConsequence = kindVariant(strings.request.refusal, input.kind);
+  const hours = { hours: String(input.ttlHours) };
   const restatement = scopeRestatementLines(
     input.scopeVector,
     kindVariant(strings.request.scopeCore, input.kind),
     strings.scopesUnavailable,
     strings
   );
-  const notCollected = `We do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging.`;
+  const { notCollected, whoCanSee, howUsed } = strings.request;
 
   const noticeText = [
-    lede,
+    fillNoticeTemplate(lede, names.text),
     ``,
     strings.request.scopesHeading,
     ...restatement,
     notCollected,
-    `Who can see it: only members of your family group, which you control. Nothing is public, and children cannot be found or contacted by other users.`,
-    `How it is used: to run the game and sync your family's shared trips. It is never used for advertising and never sold.`,
+    `${whoCanSee.label} ${whoCanSee.body}`,
+    `${howUsed.label} ${howUsed.body}`,
     ``,
-    `To give your consent, open this link within ${input.ttlHours} hours:`,
+    fillNoticeTemplate(strings.request.linkIntro, hours),
     input.confirmUrl,
     ``,
     refusalConsequence,
   ].join("\n");
 
-  const ledeHtml = isMemberFlag
-    ? `<p>You (or another manager of the <strong>${family}</strong> family) marked the family member <strong>${child}</strong> in RoadTrip Royale as under 13. Their account is already protected; U.S. law (COPPA) requires your verifiable consent for them to continue playing as part of your family.</p>`
-    : `<p>You (or another manager of the <strong>${family}</strong> family) approved a request from the player <strong>${child}</strong> to join your family in RoadTrip Royale. Because this player indicated they are under 13, U.S. law (COPPA) requires your verifiable consent before their account becomes active.</p>`;
-
   const html = [
-    `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1c1c1e;">`,
-    `<h2 style="color:#1d4ed8;">Confirm your consent</h2>`,
-    ledeHtml,
+    `<div${langAttribute(language)} style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1c1c1e;">`,
+    `<h2 style="color:#1d4ed8;">${escapeHtmlText(strings.request.title)}</h2>`,
+    `<p>${fillNoticeTemplate(lede, names.html, escapeHtmlText)}</p>`,
     `<p><strong>${escapeHtml(strings.request.scopesHeading)}</strong></p>`,
     ...restatement.map((line) => `<p>${escapeHtml(line)}</p>`),
     `<p>${escapeHtml(notCollected)}</p>`,
-    `<p><strong>Who can see it:</strong> only members of your family group, which you control. Nothing is public, and children cannot be found or contacted by other users.</p>`,
-    `<p><strong>How it is used:</strong> to run the game and sync your family's shared trips. It is never used for advertising and never sold.</p>`,
-    `<p style="text-align:center;margin:32px 0;"><a href="${escapeHtml(input.confirmUrl)}" style="background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:600;">I consent — activate this account</a></p>`,
-    `<p style="font-size:13px;color:#6b7280;">This link works once and expires in ${input.ttlHours} hours. ${escapeHtml(refusalConsequence)}</p>`,
+    `<p><strong>${escapeHtmlText(whoCanSee.label)}</strong> ${escapeHtmlText(whoCanSee.body)}</p>`,
+    `<p><strong>${escapeHtmlText(howUsed.label)}</strong> ${escapeHtmlText(howUsed.body)}</p>`,
+    `<p style="text-align:center;margin:32px 0;"><a href="${escapeHtml(input.confirmUrl)}" style="background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:600;">${escapeHtmlText(strings.consentButton)}</a></p>`,
+    `<p style="font-size:13px;color:#6b7280;">${fillNoticeTemplate(strings.request.linkExpiry, hours, escapeHtmlText)} ${escapeHtml(refusalConsequence)}</p>`,
     `</div>`,
   ].join("");
 
@@ -445,6 +510,43 @@ export function consentEndpointAction(method: unknown): ConsentEndpointAction {
   }
 }
 
+const STACKED_SECTION_DIVIDER = `<hr style="border:none;border-top:1px solid #e5e7eb;margin:32px 0;">`;
+
+/**
+ * F-21 slice 6: a page whose language is not known — the pre-button page (it reads
+ * nothing about the request) and the endpoint pages served before a link is verified —
+ * shows its whole content in English, Español and Français, stacked, each section
+ * marked with its `lang` and labelled with its language's name. `languageLinks` adds
+ * one line of in-page links to the three sections at the top of the page.
+ */
+export function buildStackedNoticePage(input: {
+  /** The page title's text in one language; the three are joined with " · ". */
+  title: (strings: ConsentNoticeStrings) => string;
+  /** Already-escaped HTML for one language's section. */
+  section: (strings: ConsentNoticeStrings, language: ConsentNoticeLanguage) => string;
+  titlePrefix?: string;
+  languageLinks?: boolean;
+}): string {
+  const title = CONSENT_NOTICE_LANGUAGES.map((language) =>
+    escapeHtmlText(input.title(consentNoticeStrings(language)))
+  ).join(" · ");
+  const links = CONSENT_NOTICE_LANGUAGES.map(
+    (language) =>
+      `<a href="#${language}" lang="${language}">${escapeHtmlText(consentNoticeStrings(language).languageName)}</a>`
+  ).join(" · ");
+  const sections = CONSENT_NOTICE_LANGUAGES.map(
+    (language) =>
+      `<section id="${language}" lang="${language}"><p style="font-size:12px;font-weight:600;color:#6b7280;margin:0;">${escapeHtmlText(consentNoticeStrings(language).languageName)}</p>${input.section(consentNoticeStrings(language), language)}</section>`
+  );
+  return [
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${input.titlePrefix ?? ""}${title}</title></head>`,
+    `<body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:48px auto;padding:0 24px;color:#1c1c1e;">`,
+    input.languageLinks ? `<p style="font-size:14px;">${links}</p>` : ``,
+    sections.join(STACKED_SECTION_DIVIDER),
+    `</body></html>`,
+  ].join("");
+}
+
 /**
  * The interstitial is deliberately GENERIC: it is served for any shape-valid token
  * WITHOUT verifying the nonce (verification costs an attempt and answers questions —
@@ -457,37 +559,45 @@ export function consentEndpointAction(method: unknown): ConsentEndpointAction {
  * request carries at launch: required scopes granted, frozen ones unavailable), never
  * from the request. Once a scope becomes optional this needs a carrier that is not a
  * document read, for example a selection digest in the signed token.
+ *
+ * Slice 6: not reading the request also means not knowing its noticeLanguage, so the
+ * page is trilingual — English, Español, Français stacked — and each language's section
+ * restates the terms before its own button (all three post the same token).
  */
 export function buildConsentInterstitialPage(input: {
   token: string;
   envLabel: string;
 }): string {
   const prefix = input.envLabel ? `[${input.envLabel}] ` : "";
-  const strings = consentNoticeStrings();
   const catalogVector = buildScopeVector(
     CONSENT_SCOPE_CATALOG.filter((entry) => entry.availability === "required").map(
       (entry) => entry.id
     )
   );
-  const restatement = scopeRestatementLines(
-    catalogVector,
-    strings.interstitial.scopeCore,
-    strings.scopesUnavailable,
-    strings
-  );
-  return [
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${prefix}Confirm parental consent</title></head>`,
-    `<body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:48px auto;padding:0 24px;color:#1c1c1e;">`,
-    `<h2 style="color:#1d4ed8;">One more step</h2>`,
-    `<p>You followed a parental-consent link from a RoadTrip Royale email. To confirm your consent and activate the player's account, press the button below.</p>`,
-    `<p><strong>${escapeHtml(strings.interstitial.scopesHeading)}</strong></p>`,
-    ...restatement.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<form method="post"><input type="hidden" name="t" value="${escapeHtml(input.token)}">`,
-    `<button type="submit" style="background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;border:none;font-size:16px;font-weight:600;cursor:pointer;">I consent — activate this account</button>`,
-    `</form>`,
-    `<p style="font-size:13px;color:#6b7280;margin-top:24px;">Nothing happens without the button. If you did not expect this page, you can simply close it.</p>`,
-    `</body></html>`,
-  ].join("");
+  const token = escapeHtml(input.token);
+  return buildStackedNoticePage({
+    titlePrefix: prefix,
+    title: (strings) => strings.interstitial.pageTitle,
+    languageLinks: true,
+    section: (strings) => {
+      const restatement = scopeRestatementLines(
+        catalogVector,
+        strings.interstitial.scopeCore,
+        strings.scopesUnavailable,
+        strings
+      );
+      return [
+        `<h2 style="color:#1d4ed8;">${escapeHtmlText(strings.interstitial.title)}</h2>`,
+        `<p>${escapeHtmlText(strings.interstitial.intro)}</p>`,
+        `<p><strong>${escapeHtml(strings.interstitial.scopesHeading)}</strong></p>`,
+        ...restatement.map((line) => `<p>${escapeHtml(line)}</p>`),
+        `<form method="post"><input type="hidden" name="t" value="${token}">`,
+        `<button type="submit" style="background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;border:none;font-size:16px;font-weight:600;cursor:pointer;">${escapeHtmlText(strings.consentButton)}</button>`,
+        `</form>`,
+        `<p style="font-size:13px;color:#6b7280;margin-top:24px;">${escapeHtmlText(strings.interstitial.footer)}</p>`,
+      ].join("");
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -495,57 +605,66 @@ export function buildConsentInterstitialPage(input: {
 // ---------------------------------------------------------------------------
 
 export interface ConsentPlusNoticeEmailInput {
-  /** See `ConsentRequestEmailInput.familyDisplayName` for the naming rationale. */
+  /** See `ConsentRequestEmailInput.familyDisplayName` for the naming rationale. Blank
+   * renders as the language's "your family". */
   familyDisplayName: string;
+  /** Blank renders as the language's "your family's player". */
   childUserName: string;
   envLabel: string;
   /** Selects the kind-specific "What you agreed to" line. */
   kind?: ConsentRequestKind;
   /** F-21: the vector retained on the confirmed request; the restatement is built from it alone. */
   scopeVector: ConsentScopeVector;
+  /** F-21 slice 6: the request's stored noticeLanguage (resolved); English when absent. */
+  language?: ConsentNoticeLanguage;
 }
 
 /**
  * The §312.5(b)(2)(viii) delayed confirmatory notice: a record of the consent the
  * guardian gave, and the standing path to withdraw it (Family settings in the app).
  * Deliberately dateless — the guardian's local date can differ from any timestamp we
- * would print, and "recently" is the truthful framing at every delay setting. English
- * at MVP, same as the NP-1 builder; localization rides the NP-2 wave.
+ * would print, and "recently" is the truthful framing at every delay setting. Written
+ * in the request's language (en / es / fr), like the NP-1 email.
  */
 export function buildConsentPlusNoticeEmailContent(
   input: ConsentPlusNoticeEmailInput
 ): { subject: string; html: string; text: string } {
-  const family = escapeHtml(input.familyDisplayName);
-  const child = escapeHtml(input.childUserName);
+  const language = input.language ?? "en";
+  const strings = consentNoticeStrings(language);
+  const names = noticeNames(
+    strings,
+    nameOrFallback(input.familyDisplayName, strings.fallback.family),
+    nameOrFallback(input.childUserName, strings.fallback.child)
+  );
   const subjectPrefix = input.envLabel ? `[${input.envLabel}] ` : "";
-  const subject = `${subjectPrefix}Your consent for ${input.childUserName} on RoadTrip Royale — and how to withdraw it`;
-  const strings = consentNoticeStrings();
+  const subject = `${subjectPrefix}${fillNoticeTemplate(strings.plus.subject, names.bare)}`;
   const restatement = scopeRestatementLines(
     input.scopeVector,
     kindVariant(strings.plus.scopeCore, input.kind),
     strings.plus.scopesUnavailable,
     strings
   );
+  const { withdraw, notYou } = strings.plus;
 
   const text = [
-    `This is a follow-up to the consent you recently confirmed for the player "${input.childUserName}" in the "${input.familyDisplayName}" family on RoadTrip Royale. U.S. law (COPPA) requires this second notice so you have a record of that consent and a way to change your mind.`,
+    fillNoticeTemplate(strings.plus.intro, names.text),
     ``,
     strings.plus.scopesHeading,
     ...restatement,
     ``,
-    `To withdraw consent at any time: open RoadTrip Royale and go to Family settings. Withdrawing stops collection and lets you delete the player's data.`,
+    `${withdraw.label} ${withdraw.body}`,
     ``,
-    `If you did not confirm this consent, open Family settings and remove the player from your family — that withdraws the consent and stops collection immediately.`,
+    notYou,
   ].join("\n");
 
   const html = [
-    `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1c1c1e;">`,
-    `<h2 style="color:#1d4ed8;">A record of your consent</h2>`,
-    `<p>This is a follow-up to the consent you recently confirmed for the player <strong>${child}</strong> in the <strong>${family}</strong> family on RoadTrip Royale. U.S. law (COPPA) requires this second notice so you have a record of that consent and a way to change your mind.</p>`,
+    `<div${langAttribute(language)} style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1c1c1e;">`,
+    `<h2 style="color:#1d4ed8;">${escapeHtmlText(strings.plus.title)}</h2>`,
+    `<p>${fillNoticeTemplate(strings.plus.intro, names.html, escapeHtmlText)}</p>`,
     `<p><strong>${escapeHtml(strings.plus.scopesHeading)}</strong></p>`,
     ...restatement.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<p><strong>To withdraw consent at any time:</strong> open RoadTrip Royale and go to Family settings. Withdrawing stops collection and lets you delete the player's data.</p>`,
-    `<p style="font-size:13px;color:#6b7280;">If you did not confirm this consent, open Family settings and remove the player from your family — that withdraws the consent and stops collection immediately.</p>`,
+    `<p><strong>${escapeHtmlText(withdraw.label)}</strong> ${escapeHtmlText(withdraw.body)}</p>`,
+    `<p style="font-size:13px;color:#6b7280;">${escapeHtmlText(notYou)}</p>`,
     `</div>`,
   ].join("");
 

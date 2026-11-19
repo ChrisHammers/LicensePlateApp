@@ -455,6 +455,7 @@ struct FamilyChildStatusPayloadTests {
         for payload in payloads {
             #expect(payload["consentScopes"] == nil)
             #expect(payload["consentTextVersion"] == nil)
+            #expect(payload["noticeLanguage"] == nil)
         }
     }
 
@@ -486,6 +487,71 @@ struct FamilyChildStatusPayloadTests {
             #expect(metadata?["consentScopes"] == nil)
             #expect(metadata?["consentTextVersion"] == nil)
             #expect(payload["clientMetadata"] == nil)
+        }
+    }
+
+    // MARK: F-21 slice 6: the guardian's notice language
+
+    @Test func noticeLanguageIsLimitedToEnglishSpanishAndFrench() {
+        let cases: [(String?, String)] = [
+            ("en", "en"), ("en-US", "en"), ("Base", "en"),
+            ("es", "es"), ("es-419", "es"), ("es-MX", "es"), ("ES", "es"),
+            ("fr", "fr"), ("fr-CA", "fr"), ("fr_FR", "fr"),
+            ("de", "en"), ("pt-BR", "en"), ("", "en"), (nil, "en")
+        ]
+        for (localization, expected) in cases {
+            #expect(FamilyChildStatusPayload.noticeLanguage(forLocalization: localization) == expected)
+        }
+        // The live value is one of the three, whatever this test host runs in.
+        #expect(["en", "es", "fr"].contains(
+            FamilyChildStatusPayload.noticeLanguage(forLocalization: FamilyChildStatusPayload.appLocalization)
+        ))
+    }
+
+    @Test func childConsentPayloadsCarryTheNoticeLanguageBesideTheScopes() {
+        let consent = ChildConsentDraft(consentAcknowledged: true, guardianAffirmed: true)
+        for (localization, expected) in [("es-419", "es"), ("fr-CA", "fr"), ("de", "en"), (nil, "en")] as [(String?, String)] {
+            let setChild = FamilyChildStatusPayload.setChild(
+                familyId: "f", memberUserId: "m", consent: consent, appLocalization: localization
+            )
+            let approve = FamilyChildStatusPayload.respondToPendingRequest(
+                familyId: "f",
+                requestId: "r",
+                approve: true,
+                declaration: ChildApprovalDraft(isChild: true, consent: consent),
+                appLocalization: localization
+            )
+            for payload in [setChild, approve] {
+                #expect(payload["noticeLanguage"] as? String == expected)
+                #expect(payload["consentScopes"] as? [String] == ["core"])
+                let sent = payload.addingClientMetadata()
+                #expect(sent["noticeLanguage"] as? String == expected)
+                let metadata = sent["clientMetadata"] as? [String: Any]
+                #expect(metadata != nil)
+                #expect(metadata?["noticeLanguage"] == nil)
+                #expect(payload["clientMetadata"] == nil)
+            }
+        }
+    }
+
+    @Test func adultAndClearPayloadsNeverCarryANoticeLanguage() {
+        let payloads: [[String: Any]] = [
+            FamilyChildStatusPayload.clearChild(
+                familyId: "f", memberUserId: "m", correctionReason: .flagSetInError
+            ),
+            FamilyChildStatusPayload.respondToPendingRequest(
+                familyId: "f", requestId: "r", approve: true, declaration: nil, appLocalization: "es"
+            ),
+            FamilyChildStatusPayload.respondToPendingRequest(
+                familyId: "f",
+                requestId: "r",
+                approve: true,
+                declaration: ChildApprovalDraft(isChild: false),
+                appLocalization: "fr"
+            )
+        ]
+        for payload in payloads {
+            #expect(payload["noticeLanguage"] == nil)
         }
     }
 

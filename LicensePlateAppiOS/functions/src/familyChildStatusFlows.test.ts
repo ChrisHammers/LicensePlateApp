@@ -247,6 +247,39 @@ describe("setFamilyMemberChildStatusFlow", () => {
     });
   });
 
+  // F-21 slice 6: the captain's app language rides beside the scopes and is stored on the
+  // request for the guardian's notices; anything but es / fr is English, never a refusal.
+  it.each([
+    ["es", "es"],
+    ["fr", "fr"],
+    ["de", "en"],
+    [{ lang: "es" }, "en"],
+    [undefined, "en"],
+  ] as const)("set-true with noticeLanguage %s stores %s on the member_flag request", async (sent, stored) => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    await setFamilyMemberChildStatusFlow(
+      asFirestore(db),
+      { ...baseInput, noticeLanguage: sent },
+      stubDeps([])
+    );
+
+    const rows = consentRequestRows(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "member_flag", noticeLanguage: stored, childUserName: "KidUser" });
+  });
+
+  it("set-true for a member with no name stores a blank name, so each notice uses its own language's fallback", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    db.store.set("users/kid", { ...db.store.get("users/kid")!, userName: undefined });
+    await setFamilyMemberChildStatusFlow(asFirestore(db), { ...baseInput, noticeLanguage: "fr" }, stubDeps([]));
+
+    expect(consentRequestRows(db)[0]).toMatchObject({ childUserName: "", noticeLanguage: "fr" });
+  });
+
   it("set-true: FR-4 batch + follow-ons + awaiting email_plus (no inline GRANTED)", async () => {
     const db = new FakeFirestore();
     seedFamily(db);

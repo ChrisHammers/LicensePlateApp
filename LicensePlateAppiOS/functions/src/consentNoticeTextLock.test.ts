@@ -13,9 +13,9 @@ import { consentNoticeTextHashInput } from "./consentNoticeStrings";
  *
  * CONSENT_NOTICE_TEXT_VERSION is stamped on every consent request at creation and copied
  * into the GRANTED row as the evidence of which server notice wording the guardian was
- * sent. It covers every string in `consentNoticeStrings.ts` (all languages): the scope
- * restatements in the request email, the pre-button page, the confirmed page and the plus
- * notice, the scope_selection_invalid failure page and the two rejection messages. This
+ * sent. It covers every string in `consentNoticeStrings.ts` (en, es and fr): the whole
+ * request email, the pre-button page, the endpoint's result pages, the plus notice and
+ * the two rejection messages. This
  * test hashes that table and compares the hash with CONSENT_NOTICE_TEXT_HASH, so editing
  * any of it without bumping the version fails the suite.
  *
@@ -40,9 +40,10 @@ describe("consent-notice-text lock (F-21)", () => {
     expect(hash).toBe(CONSENT_NOTICE_TEXT_HASH);
   });
 
-  it("pins the slice-3 notice version; the app consent-text counter is untouched", () => {
-    // notice-v1 (slice 2) records carry the pre-restatement wording; v2 adds it.
-    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v2");
+  it("pins the slice-6 notice version; the app consent-text counter is untouched", () => {
+    // notice-v1 (slice 2) records carry the pre-restatement wording; v2 adds it in
+    // English; v3 adds es-419 and fr-CA and moves the rest of the notice text in.
+    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
     expect(CONSENT_TEXT_VERSION).toBe("2026-11-17.consent-scopes");
     expect(CONSENT_TEXT_HASH).toBe(
       "d40407aaf657e820a72f16c39cfeef4e2d200db1847838e3f856169a409a40a7"

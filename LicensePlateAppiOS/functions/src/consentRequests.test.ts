@@ -80,6 +80,7 @@ import {
   confirmationFailurePage,
   confirmParentalConsent,
   consentConfirmedPage,
+  consentEndpointPage,
   onConsentRequestCreatedSendEmail,
   reconcileConsentRecords,
   sendDueConsentPlusNotices,
@@ -99,6 +100,7 @@ import {
   consentEndpointAction,
   decideConsentConfirmation,
   escapeHtml,
+  escapeHtmlText,
   formatConsentToken,
   hashConsentNonce,
   isPlusNoticeDue,
@@ -107,6 +109,9 @@ import {
   resolvePlusNoticeDelayMillis,
 } from "./consentRequestsCore";
 import { NOTICE_DECK } from "./testSupport/consentNoticeDeck";
+import { CONSENT_NOTICE_STRINGS } from "./consentNoticeStrings";
+import { readFileSync } from "fs";
+import { join } from "path";
 import {
   confirmGuardianConsent,
   findLiveConsentRequest,
@@ -2105,5 +2110,339 @@ describe("F-21 slice 3: the notices restate the selection on every surface", () 
     expect(none.plusNoticeAttempts).toBe(1);
     expect(none.plusNoticeSentAtMillis).toBeUndefined();
     expect(none.guardianEmail).toBe("captain@example.com"); // kept for the retry path
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F-21 slice 6: noticeLanguage — stored on the request, read by every notice
+// ---------------------------------------------------------------------------
+
+describe("F-21 slice 6: the notices follow the request's noticeLanguage", () => {
+  function fakeResponse() {
+    const calls: { statusCode?: number; body?: string } = {};
+    const res = {
+      set: () => res,
+      status(code: number) {
+        calls.statusCode = code;
+        return res;
+      },
+      send(body: string) {
+        calls.body = body;
+        return res;
+      },
+    };
+    return { res, calls };
+  }
+
+  async function post(token: string) {
+    const { res, calls } = fakeResponse();
+    await confirmParentalConsent({ method: "POST", body: { t: token }, query: {} } as never, res as never);
+    return calls;
+  }
+
+  /** childAwaiting(), with extra approve-payload fields. */
+  async function childAwaitingWith(extra: Record<string, unknown>): Promise<{ familyId: string }> {
+    const { familyId } = await run.createFamily("captain", "Hammers");
+    const { code } = await run.createShareCode("captain", familyId);
+    const { inviteId } = await run.redeemShareCode("kid", code);
+    await run.acceptInvite("kid", inviteId);
+    const requestId = [...db().store.entries()]
+      .filter(([path, data]) => path.startsWith(`families/${familyId}/pending/`) && data.status === "pending")[0][0]
+      .split("/")
+      .pop()!;
+    await run.approve("captain", { familyId, requestId, ...CHILD_APPROVAL, ...extra });
+    return { familyId };
+  }
+
+  /** Moves the live request to a shape-valid id and returns its token. */
+  function liveToken(familyId: string, toId: string): string {
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const from = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+    db().store.set(`${CONSENT_REQUESTS_COLLECTION}/${toId}`, db().store.get(from)!);
+    db().store.delete(from);
+    return formatConsentToken(toId, found.data.pendingLinkNonce as string);
+  }
+
+  it.each([
+    ["es", "es"],
+    ["fr", "fr"],
+    ["en", "en"],
+    ["de", "en"],
+    ["es-419", "en"],
+    [42, "en"],
+    [undefined, "en"],
+  ] as const)("the approve payload's noticeLanguage %s is stored as %s, never refused", async (sent, stored) => {
+    const { familyId } = await childAwaitingWith(sent === undefined ? {} : { noticeLanguage: sent });
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    expect(found.data.noticeLanguage).toBe(stored);
+    expect(found.data).toMatchObject(launchEvidence());
+  });
+
+  it("a request created without a language (a direct creator call) stores en", async () => {
+    db().seed("families/famM", { name: "The Ms" });
+    const { requestId } = await createMemberFlagConsentRequest(db() as never, {
+      familyId: "famM",
+      childUserId: "flagged",
+      guardianUid: "captain",
+      guardianRole: "creator",
+      guardianEmail: "captain@example.com",
+      childUserName: "Flagged",
+      expectedAgeOutYearMonth: 203801,
+      scopeVector: buildScopeVector(["core"]),
+      consentTextVersion: CONSENT_TEXT_VERSION,
+    });
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${requestId}`)!.noticeLanguage).toBe("en");
+  });
+
+  it("POST success, already-confirmed and the failure page answer in the request's language", async () => {
+    const { familyId } = await childAwaitingWith({ noticeLanguage: "es" });
+    const token = liveToken(familyId, "reqes");
+
+    const first = await post(token);
+    expect(first.statusCode).toBe(200);
+    expect(first.body).toBe(consentConfirmedPage("join_admission", "es"));
+    expect(first.body).toContain(`<html lang="es">`);
+    expect(first.body).toContain(escapeHtml(CONSENT_NOTICE_STRINGS.es.confirmed.body.join));
+    expect(first.body).not.toContain("Thank you");
+
+    const second = await post(token);
+    expect(second.statusCode).toBe(200);
+    expect(second.body).toBe(consentEndpointPage("alreadyConfirmed", "es"));
+    expect(second.body).toContain(CONSENT_NOTICE_STRINGS.es.pages.alreadyConfirmed.title);
+  });
+
+  it("a permanent failure renders in French for a French request", async () => {
+    const { familyId } = await childAwaitingWith({ noticeLanguage: "fr" });
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const path = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+    const vector = JSON.parse(JSON.stringify(found.data.scopeVector));
+    vector.analytics_internal.state = "granted";
+    db().store.set(path, { ...db().store.get(path)!, scopeVector: vector });
+
+    const calls = await post(liveToken(familyId, "reqfr"));
+
+    expect(calls.statusCode).toBe(409);
+    expect(calls.body).toBe(confirmationFailurePage("scope_selection_invalid", "fr"));
+    expect(calls.body).toContain(escapeHtml(CONSENT_NOTICE_STRINGS.fr.failure.scopeSelectionInvalid.body));
+  });
+
+  it("an expired link is told so in its own language", async () => {
+    const { familyId } = await childAwaitingWith({ noticeLanguage: "fr" });
+    const token = liveToken(familyId, "reqold");
+    const path = `${CONSENT_REQUESTS_COLLECTION}/reqold`;
+    db().store.set(path, { ...db().store.get(path)!, expiresAtMillis: 1 });
+
+    const calls = await post(token);
+
+    expect(calls.statusCode).toBe(410);
+    expect(calls.body).toBe(consentEndpointPage("expired", "fr"));
+  });
+
+  it("an unverified link gets the trilingual page and learns nothing about the request's language", async () => {
+    const { familyId } = await childAwaitingWith({ noticeLanguage: "fr" });
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const from = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+    db().store.set(`${CONSENT_REQUESTS_COLLECTION}/reqwrong`, db().store.get(from)!);
+    db().store.delete(from);
+
+    const wrong = await post(formatConsentToken("reqwrong", "ff".repeat(16)));
+    const malformed = await post("not-a-token");
+
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.body).toBe(consentEndpointPage("refused"));
+    expect(malformed.statusCode).toBe(400);
+    expect(malformed.body).toBe(wrong.body);
+    for (const language of ["en", "es", "fr"] as const) {
+      expect(wrong.body).toContain(`<section id="${language}" lang="${language}">`);
+      expect(wrong.body).toContain(escapeHtmlText(CONSENT_NOTICE_STRINGS[language].pages.refused.body));
+    }
+  });
+
+  it("GET: all three languages restate before their buttons, still with no read", async () => {
+    const { FakeDocumentRef, FakeTransaction, FakeQuery, FakeCollectionRef } = await import(
+      "./testSupport/fakeFirestore"
+    );
+    const spies = [
+      vi.spyOn(db(), "collection"),
+      vi.spyOn(db(), "collectionGroup"),
+      vi.spyOn(db(), "runTransaction"),
+      vi.spyOn(db(), "batch"),
+      vi.spyOn(FakeDocumentRef.prototype, "get"),
+      vi.spyOn(FakeTransaction.prototype, "get"),
+      vi.spyOn(FakeQuery.prototype, "get"),
+      vi.spyOn(FakeCollectionRef.prototype, "get"),
+    ];
+    const before = new Map(db().store);
+    try {
+      const { res, calls } = fakeResponse();
+      await confirmParentalConsent(
+        { method: "GET", query: { t: `abc123.${"ab".repeat(16)}` } } as never,
+        res as never
+      );
+      expect(calls.statusCode).toBe(200);
+      for (const language of ["en", "es", "fr"] as const) {
+        const strings = CONSENT_NOTICE_STRINGS[language];
+        const start = calls.body!.indexOf(`<section id="${language}"`);
+        const form = calls.body!.indexOf("<form", start);
+        expect(start).toBeGreaterThan(-1);
+        for (const line of [strings.interstitial.scopesHeading, strings.interstitial.scopeCore]) {
+          const at = calls.body!.indexOf(escapeHtml(line), start);
+          expect(at).toBeGreaterThan(start);
+          expect(at).toBeLessThan(form);
+        }
+      }
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      expect(db().store).toEqual(before);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  describe("the email trigger and the plus notice", () => {
+    const savedEnv = { ...process.env };
+    beforeEach(() => {
+      process.env.GCLOUD_PROJECT = "demo-test";
+      process.env.RESEND_API_KEY = "test-key";
+      process.env.WELCOME_EMAIL_FROM = "noreply@example.test";
+    });
+
+    async function runTrigger(id: string): Promise<void> {
+      const ref = db().collection(CONSENT_REQUESTS_COLLECTION).doc(id);
+      const snapshot = { id, ref, data: () => db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${id}`) };
+      try {
+        await (onConsentRequestCreatedSendEmail as unknown as {
+          run: (snap: unknown, ctx: unknown) => Promise<void>;
+        }).run(snapshot, { params: { requestId: id } });
+      } finally {
+        process.env = { ...savedEnv };
+      }
+    }
+
+    it.each([
+      ["es", "join_admission"],
+      ["fr", "member_flag"],
+      ["xx", "join_admission"],
+    ] as const)("noticeLanguage %s (%s): the request email is sent in that language", async (stored, kind) => {
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/req1`, {
+        kind,
+        status: "pending",
+        guardianEmail: "captain@example.com",
+        childUserName: "Speedy",
+        noticeFamilyName: "Hammers",
+        emailDelivery: { state: "queued" },
+        pendingLinkNonce: "ab".repeat(16),
+        noticeLanguage: stored,
+        ...launchEvidence(),
+      });
+
+      await runTrigger("req1");
+
+      expect(holder.sentEmails).toHaveLength(1);
+      const email = holder.sentEmails[0];
+      const language = stored === "xx" ? "en" : stored;
+      const expected = buildConsentRequestEmailContent({
+        familyDisplayName: "Hammers",
+        childUserName: "Speedy",
+        confirmUrl: email.text.split("\n").find((line: string) => line.startsWith("https://"))!,
+        envLabel: "",
+        ttlHours: Math.round(CONSENT_REQUEST_TTL_MS / 3_600_000),
+        kind,
+        scopeVector: buildScopeVector(["core"]),
+        language,
+      });
+      expect(email.subject).toBe(expected.subject);
+      expect(email.text).toBe(expected.text);
+      expect(email.html).toBe(expected.html);
+      const strings = CONSENT_NOTICE_STRINGS[language];
+      expect(email.text).toContain(
+        kind === "member_flag" ? strings.request.scopeCore.memberFlag : strings.request.scopeCore.join
+      );
+    });
+
+    it("the plus notice is written in the request's language; no language means English", async () => {
+      const base = {
+        familyId: "famX",
+        childUserId: "kid",
+        guardianUid: "captain",
+        guardianEmail: "captain@example.com",
+        status: "confirmed",
+        confirmedAtMillis: 1_000,
+        childUserName: "Speedy",
+        noticeFamilyName: "Hammers",
+        ...launchEvidence(),
+      };
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/pes`, { ...base, noticeLanguage: "es" });
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/pfr`, { ...base, kind: "member_flag", noticeLanguage: "fr" });
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/pnone`, { ...base });
+      const sendEmail = vi.fn(async (_params: Record<string, string>) => ({ providerMessageId: "msg" }));
+
+      const result = await sendDueConsentPlusNotices(db() as never, {
+        nowMillis: 1_000 + CONSENT_PLUS_NOTICE_DELAY_MS,
+        delayMillis: CONSENT_PLUS_NOTICE_DELAY_MS,
+        envLabel: "",
+        sendEmail: sendEmail as never,
+      });
+
+      expect(result).toEqual({ sent: 3, failed: 0, abandoned: 0 });
+      const texts = sendEmail.mock.calls.map((call) => call[0].text);
+      expect(texts.some((t) => t.includes(CONSENT_NOTICE_STRINGS.es.plus.scopeCore.join))).toBe(true);
+      expect(texts.some((t) => t.includes(CONSENT_NOTICE_STRINGS.fr.plus.scopeCore.memberFlag))).toBe(true);
+      expect(texts.some((t) => t.includes(CONSENT_NOTICE_STRINGS.en.plus.scopeCore.join))).toBe(true);
+    });
+  });
+
+  it("English result pages are byte-identical to the pre-slice pages", () => {
+    const golden = JSON.parse(
+      readFileSync(join(__dirname, "testSupport/consentNoticeEnglishGolden.json"), "utf8")
+    ) as Record<string, string>;
+    expect(consentConfirmedPage("join_admission")).toBe(golden["confirmed.join_admission"]);
+    expect(consentConfirmedPage("member_flag", "en")).toBe(golden["confirmed.member_flag"]);
+    for (const reason of [
+      "scope_selection_invalid",
+      "missing_age_out_marker",
+      "child_gone",
+      "other_family",
+      "row_gone",
+      "member_gone",
+      "request_not_pending",
+    ]) {
+      expect(confirmationFailurePage(reason, "en")).toBe(golden[`failure.${reason}`]);
+    }
+    expect(confirmationFailurePage(undefined)).toBe(golden["failure.generic"]);
+    // The "en" refused / error goldens cover only the verified-link paths; before a link
+    // is verified those pages are the trilingual stacked page by design (pinned above).
+    expect(consentEndpointPage("error", "en")).toBe(golden["failure.generic"]);
+    expect(consentEndpointPage("alreadyConfirmed", "en")).toBe(golden["page.alreadyConfirmed"]);
+    expect(consentEndpointPage("expired", "en")).toBe(golden["page.expired"]);
+    expect(consentEndpointPage("refused", "en")).toBe(golden["page.refused"]);
+  });
+
+  it("every result page exists in Spanish and French, distinct per reason and per language", () => {
+    const reasons = [
+      "scope_selection_invalid",
+      "missing_age_out_marker",
+      "child_gone",
+      "other_family",
+      "row_gone",
+      "member_gone",
+    ];
+    for (const language of ["es", "fr"] as const) {
+      const pages = [
+        ...reasons.map((reason) => confirmationFailurePage(reason, language)),
+        consentConfirmedPage("join_admission", language),
+        consentConfirmedPage("member_flag", language),
+        ...(["alreadyConfirmed", "expired", "refused", "error"] as const).map((page) =>
+          consentEndpointPage(page, language)
+        ),
+      ];
+      expect(new Set(pages).size).toBe(pages.length);
+      for (const page of pages) {
+        expect(page).toContain(`<html lang="${language}">`);
+        expect(page).not.toContain("RoadTrip Royale can't");
+      }
+      expect(confirmationFailurePage("request_not_pending", language)).toBe(
+        consentEndpointPage("error", language)
+      );
+    }
   });
 });

@@ -53,6 +53,7 @@ import {
   type AccountDeletionDeps,
 } from "./accountDeletion";
 import { CHILD_DECLARED_AT_FIELD } from "./provisionalChildAccounts";
+import { resolveConsentNoticeLanguage } from "./consentNoticeStrings";
 
 type Firestore = admin.firestore.Firestore;
 
@@ -204,6 +205,8 @@ export async function setFamilyMemberChildStatusFlow(
     /** F-21: required on isChild:true (validated before any write). */
     consentScopes?: unknown;
     consentTextVersion?: unknown;
+    /** F-21 slice 6: the captain's app language for the guardian's notices (lenient: anything but es / fr is en). */
+    noticeLanguage?: unknown;
     clientMetadata: ClientMetadata | null;
   },
   deps: ChildStatusFlowDeps = defaultDeps
@@ -286,10 +289,10 @@ export async function setFamilyMemberChildStatusFlow(
       deps
     );
 
+    // Blank when the member has no name: the notices then say "your family's player" in
+    // their own language (consentNoticeStrings `fallback`).
     const targetUserName =
-      typeof targetUserData.userName === "string" && targetUserData.userName.length > 0
-        ? targetUserData.userName
-        : "your family's player";
+      typeof targetUserData.userName === "string" ? targetUserData.userName : "";
     await createMemberFlagConsentRequest(db, {
       familyId,
       childUserId: targetUserId,
@@ -300,6 +303,7 @@ export async function setFamilyMemberChildStatusFlow(
       expectedAgeOutYearMonth: decision.expectedAgeOutYearMonth,
       scopeVector: buildScopeVector(decision.consentScopes),
       consentTextVersion: decision.consentTextVersion,
+      noticeLanguage: resolveConsentNoticeLanguage(input.noticeLanguage),
     });
 
     return {

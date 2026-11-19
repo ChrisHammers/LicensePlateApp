@@ -60,6 +60,7 @@ export const setFamilyMemberChildStatus = enforcedCallable(async (data, context)
     expectedAgeOutYearMonth: data?.expectedAgeOutYearMonth,
     consentScopes: data?.consentScopes,
     consentTextVersion: data?.consentTextVersion,
+    noticeLanguage: data?.noticeLanguage,
     clientMetadata,
   });
 });

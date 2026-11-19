@@ -84,15 +84,18 @@ export const CONSENT_TEXT_HASH =
   "d40407aaf657e820a72f16c39cfeef4e2d200db1847838e3f856169a409a40a7";
 
 /**
- * Version of the server-only consent notice text (F-21 versionBump, counter 2): the
- * scope restatements in the request email, the confirmation link's pre-button page,
- * the confirmed page and the plus notice, the scope_selection_invalid failure page and
- * the two rejection messages — all in `consentNoticeStrings.ts`. Stamped on every
- * consent request at creation and copied into the GRANTED row. Never sent by or
- * compared with the client, so a notice-text fix needs no app release.
- * notice-v1 (slice 2) predates the restatements; notice-v2 (slice 3) adds them.
+ * Version of the server-only consent notice text (F-21 versionBump, counter 2): every
+ * word of the request email, the confirmation link's pre-button page, the endpoint's
+ * result pages (confirmed, already confirmed, expired, not valid, error and each
+ * permanent failure), the plus notice and the two rejection messages, in English,
+ * Spanish and French — all in `consentNoticeStrings.ts`. Stamped on every consent
+ * request at creation and copied into the GRANTED row. Never sent by or compared with
+ * the client, so a notice-text fix needs no app release.
+ * notice-v1 (slice 2) predates the restatements; notice-v2 (slice 3) adds them in
+ * English; notice-v3 (slice 6) moves the rest of the notice text into the module and
+ * adds es-419 and fr-CA.
  */
-export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v2";
+export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
 
 /**
  * SHA-256 hex digest of `consentNoticeTextHashInput()` (every string in
@@ -101,7 +104,7 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v2";
  * fails the suite. Update the hash only together with a version bump.
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "c2e7a3a4c0a72e04e8775ff8c50712993c2640ed3c4acba35e3b72229f1d88e6";
+  "9a9ea22d8e2e77b77a271209bf19f37592b8b5a9c1cbcf588a6ec13335ede3ac";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)
