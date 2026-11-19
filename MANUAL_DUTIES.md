@@ -1,0 +1,280 @@
+# Manual duties — RoadTrip Royale
+
+**What this is.** Every promise or safeguard that only stays true if a person does something
+by hand. No code does these today. The owner asked for this list on 2026-11-19 so each one can
+be changed or automated later ("like item 23").
+
+**Status:** first version, 2026-11-19. Built from a sweep of `RETENTION_POLICY.md` (rows 1–23),
+`SECURITY_PROGRAM.md`, `COPPA_COUNSEL_MEMO.md`, `COPPA_SRS_v3.md`, `COPPA_SRS_v4.md`,
+`COPPA_SRS_AGEOUT.md`, the website's Privacy and Retention text, and the functions and app code.
+The app has no real users yet, so most duties begin at launch. Not checked from here: any vendor
+console value, and whether the website waitlist form is collecting today.
+
+**How to keep it.**
+- When a change, a policy row, a vendor choice or a decision leaves work on a person, add an entry
+  here in the same session.
+- When code takes a duty over, move its line to "Automated since" at the bottom with the date. Do
+  not delete it.
+- "Starts" says when the duty begins: **Now**, **Launch** (first real users), **Before submission**
+  (once), or **On trigger**.
+
+**Who.** The owner holds every duty below (he is the named security coordinator,
+`SECURITY_PROGRAM.md` §1).
+
+---
+
+## Best to automate first
+
+| What to build | Duties it removes or shrinks |
+|---|---|
+| An alert that emails the owner when a function logs an error (one log-based alert in Google Cloud, or a nightly digest email sent by the job itself) | D1–D6 |
+| A support-request log (date received, date closed, kind) with a monthly reminder of what is due for deletion or an answer | A1, A2, B1–B3, B5 |
+| An operator tool: given an account id, export the data, delete the account, or end consent, writing an audit line | B1, B2, B3 |
+| A nightly check of vendor settings through their APIs (GA4 retention, Cloud Logging sinks, Resend domain status, App Check debug tokens) | C1, C2, C7, C8, C9 |
+| A guard that refuses a production deploy when a dev-only knob is set or a required secret is empty | C10, F2 |
+| A yearly reminder for the review | E1 |
+
+---
+
+## A. Things deleted by hand
+
+### A1 — Support emails, 12 months after the request is closed
+- **Do:** delete each email thread sent to the support address 12 months after its request was closed, from the inbox and from its deleted-items folder. Needs a way to know when a request was closed (a label or a log).
+- **When:** a monthly sweep is enough.
+- **Starts:** Launch (publicly promised once the website's item 23 is published).
+- **Source:** `RETENTION_POLICY.md` row 23 ("Manual (owner's duty; no job)"); website Retention item 23; owner decision R10, 2026-11-19.
+- **To automate:** a mailbox rule or script (Gmail API / Apps Script, or the mail host's retention rule) that deletes threads carrying a "closed" label older than 12 months; or move support to a helpdesk with a retention setting.
+
+### A2 — Website waitlist sign-ups
+- **Do:** delete the sign-up notification emails from the support inbox and its deleted-items folder after the launch announcement is sent, and in any case no later than 12 months after each sign-up. Delete at once when someone asks. Never forward or export them.
+- **When:** once after the launch email; until then a monthly check for anything older than 12 months; on each request.
+- **Starts:** whenever the waitlist form is live (not confirmed whether it is collecting today).
+- **Source:** `RETENTION_POLICY.md` row 20 ("Manual (owner's duty; no job)"); website Retention item 20.
+- **To automate:** store sign-ups in a small table with a created date and a scheduled purge (and send the launch email from it), so the inbox holds no copy.
+
+### A3 — A waitlist sign-up that looks like a child's
+- **Do:** if a sign-up appears to come from someone under 13, delete it.
+- **When:** when reading each notification.
+- **Starts:** whenever the waitlist form is live.
+- **Source:** the form text ("If you are under 13, please ask a parent to sign up instead", website Retention item 20); the duty list the owner approved 2026-11-19.
+- **To automate:** not fully (it is a judgment). The form could ask "Are you 13 or older?" and refuse a no.
+
+---
+
+## B. Requests that arrive outside the app
+
+No tool exists for any of these today: the person answering works in the Firebase console. The
+only time promise written is the Privacy Policy's "within a reasonable time" for deleting an
+account; no number of days is set anywhere, so one should be chosen.
+
+### B1 — Account deletion asked for by email
+- **Do:** check the sender's address matches the account's email, delete the account the same way the app does, confirm to the person, keep the request under A1.
+- **When:** on each request.
+- **Starts:** Launch.
+- **Source:** in-app Privacy Policy: "You can delete your account … or by emailing support@roadtriproyale.com from the email address on your account."
+- **To automate:** the operator tool above; identity check stays with a person unless the request starts from a signed-in web page.
+
+### B2 — A parent's request to review, delete, or withdraw consent for a child
+- **Do:** verify the person is the child's parent or guardian, then give them the child's information, delete it, or end consent, and confirm back. This covers a parent who has no app, a parent who is no longer a captain (owner decision E4a: handled by hand for now), and a parent who lost access to the email address used for consent (no written process; do not simply change the address — a new consent run is the safe answer).
+- **When:** on each request, by email, phone or post.
+- **Starts:** Launch.
+- **Source:** in-app Privacy Policy §12: "A parent can review the child's information, delete it, or withdraw consent at any time in the app under Family settings, or by contacting Hammers Tech LLC, 59 Coventry Lane, Trumbull, CT 06611, 203-268-9171, support@roadtriproyale.com."
+- **To automate:** the operator tool (the in-app flows already build the child's inventory, deletion and revocation; wrap them for an operator). Verifying the parent stays by hand.
+
+### B3 — General privacy-rights requests (access, copy, correction, objection)
+- **Do:** verify the requester, gather the data (there is no export for adult accounts), act, and reply inside the legal time limit for where they live.
+- **When:** on each request.
+- **Starts:** Launch.
+- **Source:** in-app Privacy Policy §10: "To exercise any of these rights, use the in-app controls or contact us at support@roadtriproyale.com."
+- **To automate:** a "Download my data" function for any account (the child inventory builder already lists every per-account location).
+
+### B4 — Early or per-person removal from a vendor
+- **Do:** when someone needs a crash report or a sent email removed before the vendor's own window ends, send the request to Firebase support (crash reports) or Resend support (sent emails).
+- **When:** on each such request.
+- **Starts:** Launch.
+- **Source:** `RETENTION_POLICY.md` row 14 ("removing one person's reports takes a request to Firebase support") and row 19 ("early removal is by request to Resend support").
+- **To automate:** no — neither vendor offers a per-person delete here. Crash reports carry no account id by design.
+
+### B5 — Content, conduct and copyright reports
+- **Do:** answer reports sent to the support address; remove an offending name or content by hand (there is no moderation tool).
+- **When:** on each report.
+- **Starts:** Launch.
+- **Source:** in-app Terms: "To report content or conduct, or to submit a claim of copyright infringement … email support@roadtriproyale.com."
+- **To automate:** mostly no (judgment). The request log above can track dates.
+
+### B6 — An email to support from a child
+- **Do:** answer once if an answer is needed, do not keep the child's address for anything else, and delete the thread.
+- **When:** if it happens (the app gives child sessions no email link; a child could still write from a mail app).
+- **Starts:** Launch.
+- **Source:** `COPPA_SRS_v3.md` F-35 / M-11 (the respond-once rule for a child's direct contact). Low likelihood.
+- **To automate:** no.
+
+### B7 — An earlier version of the Privacy Policy, on request
+- **Do:** keep each superseded version so it can be sent when someone asks.
+- **When:** at each policy change (save the old text); on each request.
+- **Starts:** Launch.
+- **Source:** in-app Privacy Policy: "Previous versions are available on request."
+- **To automate:** archive each published version on the website with its date.
+
+---
+
+## C. Settings that must stay where they are
+
+No test can see these. If one changes, the policy text becomes untrue.
+
+| ID | Keep | Where | Source | Starts | To automate |
+|---|---|---|---|---|---|
+| C1 | Analytics data retention at **2 months** | Google Analytics property (dev and production) | `RETENTION_POLICY.md` row 10; owner decision 2026-11-17 | Now | Nightly read of the setting through the Analytics Admin API; alert on a difference |
+| C2 | Server-log retention at the **30-day default**, with no sinks or exports | Google Cloud Logging, each project | Row 21 | Now | Nightly list of log buckets and sinks; alert on any change |
+| C3 | Database backups and point-in-time recovery **off** — or update the policy before turning either on | Firestore, production | Owner answer R11, 2026-11-19 | Now | Same nightly check |
+| C4 | Email provider on a **Free, Pro or Scale** plan (30 days of sent mail, 7 days of backups) | Resend | Row 19 | Now | Yearly manual look |
+| C5 | Website on **Vercel Hobby**, no log drain, no Observability Plus | Vercel | Row 22; owner answer R11 | Now | Yearly manual look |
+| C6 | Personalised ads **off** in the console (a second lock; the app already requests non-personalised ads) | AdMob | `COPPA_SRS_v3.md` §7.1, N2 (kept on the counsel list) | Before submission | Manual |
+| C7 | App Attest registered for the production app; **no debug tokens** in the production project | Firebase App Check | Every callable enforces App Check (`callableOptions.ts`); `SECURITY_PROGRAM.md` §4 step 3 | Before submission | Script that lists debug tokens through the App Check API and fails if production has any |
+| C8 | No export of analytics or crash data to BigQuery or anywhere else | Firebase / Google Cloud | Rows 10 and 14 name only Google's own windows (inferred duty) | Now | Nightly check of linked exports |
+| C9 | Email sending keeps working: the API key and sender address set as secrets, and the sending domain's DNS records (SPF / DKIM) in place so the domain shows as verified | Resend, DNS, Secret Manager | `COPPA_SRS_v3.md` §7.1 ("Resend key + sender + domain verification"); the upkeep itself is not written anywhere | Before submission, then on any DNS change | Nightly call to Resend's domains API; alert unless verified |
+| C10 | **Dev-only knobs never set in production:** `CONSENT_PLUS_NOTICE_DELAY_MINUTES`, `REVOKED_CHILD_RETENTION_DAYS`, `INACTIVE_ACCOUNT_RETENTION_DAYS`, `LOCATION_PAYLOAD_RETENTION_DAYS`; `WELCOME_EMAIL_ENV_LABEL` empty | The production functions environment file | Code comments ("Production must never set this"); the values are read with no project guard | Before every production deploy | Make each knob ignore its value on the production project, pinned by a test; or a pre-deploy script that refuses |
+| C11 | The app **not offered in the EU / EEA** | App Store Connect, availability | `SECURITY_PROGRAM.md` §7 (accepted risk D-23: no consent flow for EEA ads, so no EU/EEA distribution) | Before submission | Manual |
+
+Also unresolved, not a duty yet: Google Cloud's `_Required` log bucket keeps audit logs 400 days;
+whether it holds anything that identifies a user has not been checked (`COPPA_SRS_v3.md` §9).
+
+---
+
+## D. Things only a person reads
+
+The code finds these problems and writes a log line. Nothing tells anyone. Until an alert exists,
+somebody has to open the logs. Server logs are kept 30 days (C2), so a weekly read is the minimum.
+
+### D1 — The nightly consent-record check
+- **Do:** read the log of `reconcileParentalConsentRecords` after its midnight-Pacific run. For each account it lists, find the cause and fix it by hand (approve the child again, end the membership, or delete). The job only detects.
+- **Look for:** `FR-64 reconcile FINDINGS`.
+- **Starts:** Now on dev; required from Launch.
+- **Open today on dev:** one child consented before slice 2 is flagged every night until approved again or removed from the family (first seen 2026-11-19).
+- **Source:** `functions/src/retention.ts`; `SECURITY_PROGRAM.md` §4 step 1 and §7.2 ("Cloud Logging alert … not confirmed configured").
+- **To automate:** a log-based alert with an email channel; later, enforcement that acts on findings (FR-104).
+
+### D2 — A follow-up consent notice that was never sent
+- **Do:** when the second notice to a parent is abandoned (24 failed tries), either get the notice to the parent another way or end that child's consent. Record what was done.
+- **Look for:** `consent plus notice ABANDONED` (also listed by D1 under `plusNoticeAbandoned`).
+- **Starts:** Launch.
+- **Source:** `functions/src/consentRequests.ts`.
+- **To automate:** alert; an operator re-send; or end consent automatically on abandonment.
+
+### D3 — A first consent email that failed to send
+- **Do:** the failure is final for that request and the family is not told. Tell the captain to approve again, or fix the email problem.
+- **Look for:** `consent email send failed for`, `consent email refused for`.
+- **Starts:** Launch.
+- **Source:** `functions/src/consentRequests.ts` (the request is marked failed; nothing re-queues it).
+- **To automate:** a scheduled retry while the request is still open, and a message to the captain's app.
+
+### D4 — Errors nothing retries
+- **Do:** repair by hand when one of these appears: a child left on a live trip roster after leaving the family (`FR-69(b): live-trip roster sweep after … failed`), a guardianship record that was not ended (`FR-62: ending guardianship record failed`), a revoked child's push token not removed (`FR-73: deleting revoked child's push token failed`).
+- **Starts:** Launch.
+- **Source:** `functions/src/family.ts`, `consentRequests.ts`, `childConsent.ts` (each is logged as non-fatal).
+- **To automate:** one alert on function errors; better, add each case to the nightly check so it is found from stored state, not from a log line.
+
+### D5 — The nightly clean-up jobs
+- **Do:** check that the retention jobs ran and finished. Watch for runs cut short (`truncated: true`) and for accounts with no last-login date, which the 36-month clean-up never deletes.
+- **When:** monthly.
+- **Starts:** Launch.
+- **Source:** `functions/src/retention.ts`, `inactiveAccountRetention.ts`, `revokedChildRetention.ts`, `locationPayloadAging.ts`.
+- **To automate:** each job warns when it truncates or skips; the nightly check lists accounts with no last-login date.
+
+### D6 — Purchases record not deleted with an account
+- **Do:** until the production RevenueCat key exists (F2), every account deletion skips the purchases provider; those customer records have to be deleted in the RevenueCat dashboard. After the key exists, a deletion that fails on RevenueCat leaves the sign-in in place until the user tries again — nobody is told.
+- **Look for:** `FR-78 RevenueCat deletion skipped`, and the audit field `revenueCatDeletionOutcome: skipped_no_key`.
+- **Starts:** Launch, only if the key is still missing (so far this has only happened on dev).
+- **Source:** `functions/src/accountDeletion.ts`; `RETENTION_POLICY.md` row 9.
+- **To automate:** provision the key (F2); a scheduled retry for skipped or failed deletions.
+
+---
+
+## E. Reviews, on a date or on a trigger
+
+| ID | Do | When | Source | To automate |
+|---|---|---|---|---|
+| E1 | Review the security program and the retention policy together, and record the review | Every 12 months (program approved 2026-11-17, so by 2027-11-17). There is no reminder today | `SECURITY_PROGRAM.md` §6; `RETENTION_POLICY.md` §3 | A calendar entry now; later a scheduled reminder |
+| E2 | The same review, off-cycle | A new place child data is stored; a new vendor or a vendor changing how it handles data; a change to the consent method; a material change to who can access what | `SECURITY_PROGRAM.md` §6 | A test that fails when a new SDK or vendor domain appears without a matching policy row |
+| E3 | Re-check the vendors' published windows the policy quotes (Google crash data 90 days, Cloud Logging 30 days, Resend 30 + 7 days, Vercel 1 hour) | At E1, and when a vendor announces a change | Rows 14, 19, 21, 22 | No |
+| E4 | Decide whether a change is "material"; if so, tell users before it takes effect and change the "Last updated" date | Every change to the Privacy Policy or Terms | In-app Privacy Policy ("we will notify you through the app or by other reasonable means before they take effect") | An in-app "policy updated" notice keyed to a policy version |
+| E5 | Before offering any option now marked "Not available yet" to children: update the policy and the consent cards, then ask a captain parent first | If such an option is ever switched on | In-app Privacy Policy §12; `functions/src/childAccountCore.ts` (frozen scopes) | The re-consent flow (FR-104) |
+| E6 | Keep the in-app policy, the website policy and `RETENTION_POLICY.md` saying the same thing in English, Spanish and French, and keep this file in step | Every policy change | `RETENTION_POLICY.md` status line; NP-2 / NP-3 | Extend `retentionPolicyParity.test.ts`: every row marked Manual or Vendor must have an entry here |
+| E7 | Re-review the consent method with counsel before a child can be seen outside the family or be contacted | Before designing any such feature | `COPPA_COUNSEL_MEMO.md` | No |
+| E8 | Keep the security-coordinator role named; hand it over if the people change; limit who can open the support inbox and the vendor consoles, and change the keys when someone or some device leaves | When people or devices change | `SECURITY_PROGRAM.md` §1; access control for the inbox is not written anywhere | Yearly list of who has access to the production project |
+| E9 | A child who turns 13: handle by hand if a family asks, until the age-out feature is built (until then the child simply stays protected) | On request | `COPPA_SRS_AGEOUT.md` (Phase 2); `COPPA_SRS_v3.md` §7.1 | Build F-71 to F-74 |
+
+Wording changes to the consent text and the consent emails are **not** on this list: tests fail
+unless the text version is bumped in the same commit.
+
+---
+
+## F. Once, before the first submission or the first production deploy
+
+| ID | Do | Source |
+|---|---|---|
+| F1 | A deeper counsel review, or a safe-harbour programme. Reminder owed to the owner before submission; counsel has given a quick review only | Owner request 2026-11-17; `SECURITY_PROGRAM.md` §7.2 |
+| F2 | Create the RevenueCat secret key on the production project, declare it on the deletion functions, and confirm with a test deletion. Until then row 9 of the policy is not true in production | `functions/src/accountDeletion.ts`; `RETENTION_POLICY.md` row 9 |
+| F3 | Production project set-up: the token-creator role for the functions service account; the Resend key, sender and domain; indexes deployed before functions and rules; the owner's approval of the deploy | `COPPA_SRS_v3.md` §7.1 ("Console / account work only the owner can do") |
+| F4 | Accept Google's data-processing terms for production; save RevenueCat's and Resend's terms; cite them in the security program | `SECURITY_PROGRAM.md` §7.2 ("Vendor data-handling terms not collected") |
+| F5 | Set up the alert in D1, or decide to read the log daily | `SECURITY_PROGRAM.md` §7.2 |
+| F6 | Read every crash-reporting call site once for identifying text | `SECURITY_PROGRAM.md` §7.2 ("not line-by-line audited") |
+| F7 | A TestFlight build with one full consent run. The App Attest path that every real user takes has never been exercised | `SECURITY_PROGRAM.md` §7.2 |
+| F8 | App Store Connect: privacy-policy link, privacy answers from `.claude/board/f37-mapping-table.txt`, age rating, not the Kids Category. The "used to track you" answer is No on the app's present set-up, and is on the counsel list (N2) | `COPPA_SRS_v3.md` FR-81 and §7.1 |
+| F9 | A native speaker reads the Spanish and French policy, consent and email text | `COPPA_SRS_v3.md` FR-65 and §7.1 |
+| F10 | Publish the website policy only when the app build it describes has shipped. Pushing the website branch publishes it | `COPPA_SRS_v3.md` NP-2 / NP-3; reading page approved 2026-11-19 |
+| F11 | Put the yearly review (E1) in a calendar | `COPPA_SRS_v3.md` §7.1 |
+| F12 | Clear test children and families out of the dev project, or accept the standing finding in D1, so a clean nightly log means something | Handoff note 2026-11-19 |
+
+---
+
+## G. Before each release or deploy
+
+| ID | Do | Source | To automate |
+|---|---|---|---|
+| G1 | The C10 check | Code comments | The deploy guard |
+| G2 | Run the rules tests and deploy to dev before calling a rules or functions change done (there is no CI) | `COPPA_SRS_v3.md` §2; `SECURITY_PROGRAM.md` §4 step 1 | CI |
+| G3 | If an SDK, a permission or the privacy manifest changed: redo the App Store privacy answers (F8) | FR-81 | A test that compares the manifest with a saved copy |
+| G4 | If policy text changed: website and app go out together (F10), old version saved (B7), E4 decided | NP-2 | — |
+
+---
+
+## H. Never-do rules held only by discipline
+
+| ID | Never | What already guards it | What does not |
+|---|---|---|---|
+| H1 | Attach an account id, a name or custom values to crash reports | A test scans the app source for the three calls | The Firebase console and anything outside the app source |
+| H2 | Forward or export waitlist emails | Nothing | — |
+| H3 | Write an email address or a name into server or website logs | The consent-email paths strip addresses before logging | Every new log line |
+| H4 | Set an analytics user id, or add an event only a child can produce | A test scans the app source for the user-id call | A new child-only event (code review only) |
+| H5 | Put back the commented-out sign-in buttons without the age question in front of them | Code review (`SECURITY_PROGRAM.md` §7 risk row) | — |
+
+---
+
+## I. If something goes wrong
+
+Follow `SECURITY_PROGRAM.md` §4: **detect** (D1–D6), **assess** against the child-data inventory,
+**contain** (rotate the key, lock the rule, revoke a debug token, switch off a job), **bring it to
+counsel** if it touches consent, disclosure or the program, and **write it up** in the SRS. The
+in-app Privacy Policy also promises: "If a breach affects your personal data, we will notify you as
+required by applicable law." All of it is by hand. In force now; real user data from launch.
+
+---
+
+## J. Development chores (dev only, no user is affected)
+
+| ID | Do | To automate |
+|---|---|---|
+| J1 | After fully deleting the app from a test phone or simulator, register its new App Check debug token in the dev project | A fixed debug token set in the dev scheme |
+
+---
+
+## Looked at and left off
+
+- **Join requests that keep account ids with no deletion date** (owner decision R9, "fix later"): an open build item, not a duty. It is in `COPPA_SRS_v3.md` §7.1.
+- **Removing one person's analytics data on request:** nothing promises it; the policy relies on the 2-month window and the reset at deletion.
+- **Restoring from a backup:** none is configured and none is promised.
+
+## Automated since
+
+Nothing yet.
