@@ -1697,11 +1697,15 @@ class FirebaseAuthService: ObservableObject {
         } catch {
             result = .failure(error)
         }
-        if PushTokenSessionEndPolicy.mustRegisterAfterSignIn(
+        let registersHere = PushTokenSessionEndPolicy.mustRegisterAfterSignIn(
             liveUid: auth.currentUser?.uid,
             outgoingUid: outgoingUid,
             localPlayerUid: localPlayerUid
-        ) {
+        )
+        #if DEBUG
+        print("[Push] R6: after sign-in — this flow registers a token: \(registersHere) (live \(auth.currentUser?.uid.prefix(8) ?? "none"), outgoing \(outgoingUid?.prefix(8) ?? "none"), local player \(localPlayerUid?.prefix(8) ?? "none"))")
+        #endif
+        if registersHere {
             await FirebaseMessagingService.shared.refreshAndPersistTokenIfPossible()
         }
         return try result.get()

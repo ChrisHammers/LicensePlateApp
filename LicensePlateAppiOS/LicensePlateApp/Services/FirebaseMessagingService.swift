@@ -273,8 +273,14 @@ final class FirebaseMessagingService: NSObject {
         application.registerForRemoteNotifications()
         #if canImport(FirebaseMessaging)
         Messaging.messaging().delegate = self
+        #if DEBUG
+        print("[Push] messaging started for a resolved session — asking FCM for a token")
+        #endif
         Messaging.messaging().token { token, error in
             if let error {
+                #if DEBUG
+                print("[Push] FCM token fetch at messaging start FAILED: \(error.localizedDescription)")
+                #endif
                 Task { @MainActor in
                     AnalyticsService.shared.log(.notificationDeliveryFailed(error: error.localizedDescription))
                 }
@@ -319,7 +325,12 @@ final class FirebaseMessagingService: NSObject {
             incomingUid: incomingUid
         ), let outgoingUid else { return }
         let operations = tokenReleaseOperations
-        guard let deviceToken = operations.currentDeviceToken() else { return }
+        guard let deviceToken = operations.currentDeviceToken() else {
+            #if DEBUG
+            print("[Push] R6: nothing to release for \(outgoingUid.prefix(8)) — this device holds no push token")
+            #endif
+            return
+        }
         isReleasingSession = true
         defer { isReleasingSession = false }
 
@@ -342,11 +353,32 @@ final class FirebaseMessagingService: NSObject {
                 if case .failed(let error) = acknowledgement {
                     operations.recordFailure(error, "fcm_token_clear")
                 }
+                #if DEBUG
+                switch acknowledgement {
+                case .finished: print("[Push] R6: stored token was this device's — delete acknowledged by the server")
+                case .timedOut: print("[Push] R6: stored token was this device's — delete queued, not acknowledged in time")
+                case .failed(let error): print("[Push] R6: stored token delete FAILED: \(error.localizedDescription)")
+                }
+                #endif
             case .failed(let error):
                 operations.recordFailure(error, "fcm_token_read")
+                #if DEBUG
+                print("[Push] R6: stored token read FAILED: \(error.localizedDescription)")
+                #endif
             default:
+                #if DEBUG
+                if case .finished(let stored) = read {
+                    print("[Push] R6: stored record left as is — \(stored == nil ? "none is stored for this account" : "it holds another device's token")")
+                } else {
+                    print("[Push] R6: stored record left as is — reading it timed out")
+                }
+                #endif
                 break
             }
+        } else {
+            #if DEBUG
+            print("[Push] R6: Auth no longer holds \(outgoingUid.prefix(8)) — stored record not touched")
+            #endif
         }
 
         invalidateDeviceToken(using: operations)
@@ -451,6 +483,9 @@ final class FirebaseMessagingService: NSObject {
         }
         #if canImport(FirebaseMessaging)
         do {
+            #if DEBUG
+            print("[Push] token refresh: asking FCM for a token")
+            #endif
             let token = try await Messaging.messaging().token()
             await persistTokenIfPossible(token)
         } catch {
@@ -472,16 +507,31 @@ final class FirebaseMessagingService: NSObject {
     /// revoked mid-session, a correction, a rebirth) must not have a rotation write for it.
     /// So eligibility is re-asked at the write, not cached from the start.
     private func persistTokenIfPossible(_ token: String?) async {
-        guard let token, !token.isEmpty else { return }
+        guard let token, !token.isEmpty else {
+            #if DEBUG
+            print("[Push] token persist skipped — FCM handed over no token")
+            #endif
+            return
+        }
         guard isTokenRegistrationAllowed else {
             #if DEBUG
             print("[Push] FR-73: token persist suppressed — session may hold no push token")
             #endif
             return
         }
-        guard await previousTokenDeletionHasSettled() else { return }
+        guard await previousTokenDeletionHasSettled() else {
+            #if DEBUG
+            print("[Push] R6: token persist deferred — the previous session's token is still being released")
+            #endif
+            return
+        }
         #if canImport(FirebaseAuth)
-        guard let userId = Auth.auth().currentUser?.uid else { return }
+        guard let userId = Auth.auth().currentUser?.uid else {
+            #if DEBUG
+            print("[Push] token persist skipped — no signed-in account")
+            #endif
+            return
+        }
         do {
             try await UserRepository.shared.updateFCMToken(userId: userId, token: token)
             AnalyticsService.shared.log(.fcmTokenRegistered)

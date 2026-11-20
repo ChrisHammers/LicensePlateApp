@@ -307,6 +307,9 @@ final class DeferredSDKStartupService {
         ) && (posture != .childDirected || deps.isConsentedChild())
         if allowsMessaging != isMessagingEnabled {
             isMessagingEnabled = allowsMessaging
+            #if DEBUG
+            print("[Push] FR-46: messaging \(allowsMessaging ? "allowed" : "held back") for this session (posture \(posture), plan starts messaging: \(plan.startsMessaging), first start: \(allowsMessaging && !hasConfiguredMessaging))")
+            #endif
             deps.setMessagingAutoInitEnabled(allowsMessaging)
             if allowsMessaging, !hasConfiguredMessaging {
                 hasConfiguredMessaging = true
