@@ -33,14 +33,18 @@ enum UserPrivacyFirestore {
 /// Contact containment for OAuth-linked platforms (FR-43 / audit E1).
 ///
 /// `users/{uid}` is peer-readable, so linked-platform entries there carry platform
-/// identity only. Provider-supplied `email` / `phoneNumber` / `displayName` live under
+/// identity only. Provider-supplied `email` / `displayName` live under
 /// `users/{uid}/private/contact.linkedPlatforms`, which only the owner can read.
 /// The local SwiftData `LinkedPlatform` struct is unchanged; the split is serialization-only.
+///
+/// N3 (owner 2026-11-18, "Delete it"): `phoneNumber` is never written or merged back; the
+/// field stays on `LinkedPlatform` only because it is part of the stored SwiftData shape.
 enum LinkedPlatformFirestore {
     /// The only keys allowed on a peer-readable `users/{uid}.linkedPlatforms` entry.
     static let publicEntryKeys: Set<String> = ["platform", "platformUserId", "linkedAt"]
 
-    /// Contact-bearing keys that must never reach the public profile document.
+    /// Contact-bearing keys that must never reach the public profile document (`phoneNumber`
+    /// stays listed defensively, for old dev documents).
     static let contactEntryKeys: Set<String> = ["email", "phoneNumber", "displayName"]
 
     /// Sanitized entries for the peer-readable profile document.
@@ -61,9 +65,6 @@ enum LinkedPlatformFirestore {
             var entry: [String: Any] = [:]
             if let email = platform.email, !email.isEmpty {
                 entry["email"] = email
-            }
-            if let phoneNumber = platform.phoneNumber, !phoneNumber.isEmpty {
-                entry["phoneNumber"] = phoneNumber
             }
             if let displayName = platform.displayName, !displayName.isEmpty {
                 entry["displayName"] = displayName
@@ -95,9 +96,6 @@ enum LinkedPlatformFirestore {
             var merged = platform
             if merged.email == nil, let email = entry["email"] as? String, !email.isEmpty {
                 merged.email = email
-            }
-            if merged.phoneNumber == nil, let phone = entry["phoneNumber"] as? String, !phone.isEmpty {
-                merged.phoneNumber = phone
             }
             if merged.displayName == nil, let name = entry["displayName"] as? String, !name.isEmpty {
                 merged.displayName = name

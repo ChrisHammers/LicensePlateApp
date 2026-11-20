@@ -1,9 +1,10 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { auditValueHash } from "./auditRedaction";
 import { isChildAccountUserData } from "./childAccountCore";
 
-export type SearchMatchField = "username" | "email" | "phone";
-export type SearchQueryKind = "email" | "phone" | "username";
+// N3 (owner 2026-11-18, "Delete it"): there is no phone modality — no enabled sign-in
+// provider supplies a phone number, so the phone lookup index and its search were removed.
+export type SearchMatchField = "username" | "email";
+export type SearchQueryKind = "email" | "username";
 
 export interface PublicSearchHit {
   userId: string;
@@ -22,8 +23,7 @@ export function isRegisteredForSearch(
 }
 
 /**
- * FR-11 (COPPA F-5b): may this user own `usernames` / `user_lookup_email` /
- * `user_lookup_phone` entries? A child is treated exactly like a non-registered account —
+ * FR-11 (COPPA F-5b): may this user own `usernames` / `user_lookup_email` entries? A child is treated exactly like a non-registered account —
  * the syncers create nothing and remove whatever is there. This is the backstop behind the
  * FR-4 flag-set purge: if the purge fails or is skipped, the next `users/{uid}` write
  * still strips the entries. Provisional children (FR-27) never get any to begin with.
@@ -36,12 +36,12 @@ export function isSearchIndexEligible(
 
 /**
  * Username-modality privacy check (FR-48, COPPA F-11). Lives here — not in
- * `utils/validation.ts` alongside its email/phone sibling `isContactSearchableFromUserData`
+ * `utils/validation.ts` alongside its contact-modality sibling `isContactSearchableFromUserData`
  * — because `userSearchCore.ts` has to stay Firebase-free: `toPublicSearchHit`'s pure unit
  * tests (and every other pure test that imports `auditQueryFingerprint` etc. from this
  * module) rely on that, and `utils/validation.ts` calls `admin.firestore()` at module scope.
  *
- * Opt-OUT model — the inverse default from `isContactSearchableFromUserData`'s email/phone
+ * Opt-OUT model — the inverse default from `isContactSearchableFromUserData`'s contact
  * gate: username is the primary, always-on discovery surface (`usernames/{lower}` exists to
  * make it so), so a missing/non-boolean `privacy.usernameSearchable` means "still
  * searchable" and only an explicit `false` opts a user out. A child is never searchable
@@ -70,51 +70,17 @@ export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/** Default region US → E.164 like +12035551111. Returns null if unparseable. */
-export function normalizePhoneE164(
-  raw: string,
-  defaultRegion: "US" = "US"
-): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = parsePhoneNumberFromString(trimmed, defaultRegion);
-  if (!parsed || !parsed.isValid()) return null;
-  return parsed.format("E.164");
-}
-
-/** Safe Firestore doc id for an E.164 number (+ stored as prefix `p`). */
-export function phoneLookupDocId(e164: string): string {
-  if (e164.startsWith("+")) {
-    return `p${e164.slice(1)}`;
-  }
-  return `p${e164}`;
-}
-
 export function normalizeUsernameLower(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
 /**
- * Classify query for search modality.
- * Email if contains @; phone if mostly digits/punctuation and parses as E.164;
- * otherwise username. Failed phone parse falls through to username.
+ * Classify query for search modality: email if it contains @, otherwise username.
  */
 export function classifySearchQuery(query: string): SearchQueryKind {
-  const trimmed = query.trim();
-  if (trimmed.includes("@")) {
+  if (query.trim().includes("@")) {
     return "email";
   }
-
-  const digitCount = (trimmed.match(/\d/g) || []).length;
-  const nonPhoneNoise = trimmed.replace(/[\d\s\-+().]/g, "");
-  const looksLikePhone =
-    digitCount >= 7 && nonPhoneNoise.length === 0;
-
-  if (looksLikePhone) {
-    const e164 = normalizePhoneE164(trimmed);
-    if (e164) return "phone";
-  }
-
   return "username";
 }
 
@@ -176,8 +142,8 @@ export function toPublicSearchHit(
 
 /**
  * Audit-safe stand-in for a search query: the modality plus a truncated SHA-256, never any
- * plaintext. Every modality is hashed — a username query is somebody's username, an email
- * domain identifies an employer or school, and last-4 digits narrow a phone number.
+ * plaintext. Every modality is hashed — a username query is somebody's username, and an
+ * email domain identifies an employer or school.
  */
 export function auditQueryFingerprint(
   kind: SearchQueryKind,

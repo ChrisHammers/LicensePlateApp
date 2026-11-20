@@ -524,6 +524,27 @@ describe("FR-84 provisional-account residue (FR-60 / FR-77)", () => {
     expect(holder.deleteUser).toHaveBeenCalledWith("newDevice");
   });
 
+  // R9 / FR-50: a discarded account's join requests go with it, like any deleted account's.
+  it("deletes the join requests the throwaway uid made, waiting or decided; nobody else's", async () => {
+    db().seed("families/famX/pending/waiting", {
+      userId: "newDevice",
+      status: "pending",
+      userName: "NewDevice",
+      avatarId: "fox",
+    });
+    db().seed("families/famY/pending/old", { userId: "newDevice", status: "expired" });
+    const someoneElse = { userId: "stranger", status: "pending", userName: "Stranger" };
+    db().seed("families/famX/pending/stranger", someoneElse);
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    await redeem("newDevice", "TRN111", "anonymous");
+
+    expect(db().store.get("users/newDevice")).toBeUndefined();
+    expect(db().store.has("families/famX/pending/waiting")).toBe(false);
+    expect(db().store.has("families/famY/pending/old")).toBe(false);
+    expect(db().store.get("families/famX/pending/stranger")).toEqual(someoneElse);
+  });
+
   it("never touches a registered adult's own account", async () => {
     seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
     await redeem("plainAdult", "TRN111");

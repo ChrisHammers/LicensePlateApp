@@ -18,6 +18,10 @@ import {
 } from "./userResidueCleanup";
 import { writeChildMembershipRevocation } from "./childConsent";
 import {
+  retireConsentRequestsForDeletedUser,
+  retireJoinRequestRowsForDeletedUser,
+} from "./admissionRequestRetention";
+import {
   RECENT_LOGIN_MAX_AGE_SECONDS,
   isRecentLogin,
   familyCleanupAction,
@@ -126,6 +130,7 @@ export interface AccountDeletionResult {
 export const DELETION_SWEEP_LOCATION_KEYS = [
   "friend_edges", // removeAllFriendEdgesForUser
   "family_membership", // remove_member / inactivate_family branches
+  "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows
   "search_indexes", // clearSearchIndexes
   "private_subcollection", // users/{uid}/private/*
   "progression", // user_progression/{uid} + xp_grants
@@ -297,7 +302,15 @@ export async function executeAccountDeletionForUser(
     }
   }
 
-  // ---- Search lookup indexes (usernames / user_lookup_email / user_lookup_phone)
+  // ---- Family-admission requests (R5 / E2, owner 2026-11-18; R9, 2026-11-19). No
+  // `consent_requests` document still names this uid as child or guardian (FR-50), and
+  // every join-request row this requester made is deleted, decided or still waiting.
+  // Consent requests first: that phase retires an awaiting-guardian row together with its
+  // consent request. Both idempotent: a re-run finds nothing.
+  await retireConsentRequestsForDeletedUser(db, userId, Date.now());
+  await retireJoinRequestRowsForDeletedUser(db, userId);
+
+  // ---- Search lookup indexes (usernames / user_lookup_email)
   const hints = await searchIndexHintsForUser(db, userId, userData);
   await deps.clearSearchIndexes(userId, hints);
 

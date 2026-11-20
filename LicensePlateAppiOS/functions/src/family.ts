@@ -41,7 +41,10 @@ import {
   findLivePendingJoinRequestsInOtherFamilies,
   pendingRowFamilyId,
 } from "./familyJoinRequestIntegrity";
-import { stageJoinRequestRetirement } from "./pendingJoinRequestExpiry";
+import {
+  pendingRequestIdentityRemoval,
+  stageJoinRequestRetirement,
+} from "./pendingJoinRequestExpiry";
 import {
   writeChildConsentCorrected,
   writeChildMembershipRevocation,
@@ -458,10 +461,13 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
 
     const batch = db.batch();
 
-    // Update invite status
+    // Update invite status. E2: answered either way, the invite stops rendering on the
+    // captain's "Waiting for response" row (pending invites only), so its FR-86 invitee
+    // stamp goes in the same write; on accept the pending row below carries its own.
     batch.update(inviteDoc.ref, {
       status: response === "accept" ? "accepted" : "declined",
       respondedAt: admin.firestore.FieldValue.serverTimestamp(),
+      ...pendingRequestIdentityRemoval(),
     });
 
     let pendingRequestId: string | null = null;
@@ -543,6 +549,7 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
           batch.update(stale.ref, {
             status: JOIN_REQUEST_SUPERSEDED_STATUS,
             resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+            ...pendingRequestIdentityRemoval(),
           });
         }
       } else {
@@ -582,6 +589,7 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
         batch.update(stale.ref, {
           status: "expired",
           respondedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...pendingRequestIdentityRemoval(),
         });
       }
 
@@ -744,6 +752,15 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
       .get();
 
     if (!requestDoc.exists) {
+      // R9 (FR-50, 2026-11-19): deleting an account deletes every decided row it made — a
+      // decline that ends a never-consented account (FR-60(c)) takes its own declined row
+      // and any duplicate it retired. A second decline tap on one of those rows asks for a
+      // state already reached, so it is the same F-44 no-op success as below. Any missing
+      // row is treated this way, so a decline of an id that never existed also succeeds
+      // (the captain gate above still applies); an approve on a missing row is not-found.
+      if (response === "decline") {
+        return { success: true };
+      }
       throw new functions.https.HttpsError("not-found", "Request not found");
     }
 
@@ -923,6 +940,7 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
           awaitingBatch.update(duplicate.ref, {
             status: JOIN_REQUEST_SUPERSEDED_STATUS,
             resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+            ...pendingRequestIdentityRemoval(),
           });
         }
         await awaitingBatch.commit();
@@ -989,10 +1007,11 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         grantUpdate
       );
 
-      // Update request status
+      // Update request status. E2: decided, so the FR-86 identity stamp goes with it.
       batch.update(requestDoc.ref, {
         status: "approved",
         resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ...pendingRequestIdentityRemoval(),
       });
 
       // F-44: the duplicates go with it — retired, NOT declined, because the child was
@@ -1004,6 +1023,7 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         batch.update(duplicate.ref, {
           status: JOIN_REQUEST_SUPERSEDED_STATUS,
           resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...pendingRequestIdentityRemoval(),
         });
       }
 
@@ -1108,17 +1128,22 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         clientMetadata,
       });
     } else {
-      // Decline request — also flip the matching accepted invite so the requester's empty dashboard clears
+      // Decline request — also flip the matching accepted invite so the requester's empty dashboard clears.
+      // E2: decided, so the FR-86 identity stamp goes with it.
       batch.update(requestDoc.ref, {
         status: "declined",
         resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ...pendingRequestIdentityRemoval(),
       });
 
       // FR-59.1: declining an awaiting-guardian row also cancels the outstanding consent
-      // request, so a lapsed captain decision cannot be resurrected by a stale email link
-      // — the confirmation endpoint re-reads the request's status inside its transaction
-      // and a superseded request refuses to commit. Best-effort here (the decline itself
-      // must not fail on it); the expiry sweep is the backstop.
+      // request, so a lapsed captain decision cannot be resurrected by a stale email link.
+      // R5 (owner 2026-11-18): the request is DELETED rather than marked superseded — a
+      // cancelled request has no remaining reader, and the confirmation endpoint answers a
+      // missing request with the same uniform refusal it gave a superseded one (its commit
+      // transaction re-reads the request, so a click racing this decline cannot commit
+      // either). Best-effort here (the decline itself must not fail on it); the expiry
+      // sweep is the backstop.
       if (currentStatus === JOIN_REQUEST_AWAITING_GUARDIAN_STATUS) {
         try {
           const liveConsentRequests = await db
@@ -1129,11 +1154,7 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
             .limit(5)
             .get();
           for (const consentDoc of liveConsentRequests.docs) {
-            batch.update(consentDoc.ref, {
-              status: "superseded",
-              resolvedAtMillis: Date.now(),
-              guardianEmail: admin.firestore.FieldValue.delete(),
-            });
+            batch.delete(consentDoc.ref);
           }
         } catch (error) {
           functions.logger.error(
@@ -1214,6 +1235,7 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         batch.update(duplicate.ref, {
           status: "declined",
           resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...pendingRequestIdentityRemoval(),
         });
       }
 
@@ -1633,6 +1655,7 @@ export const inactivateFamily = enforcedCallable(
       batch.update(requestDoc.ref, {
         status: JOIN_REQUEST_SUPERSEDED_STATUS,
         resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ...pendingRequestIdentityRemoval(),
       });
       const requesterId = requestDoc.data()?.userId;
       if (typeof requesterId === "string" && requesterId.length > 0) {

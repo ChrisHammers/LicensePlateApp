@@ -57,11 +57,11 @@ describe("consent event types", () => {
 
 describe("F-21 version counters (slice 2, landed 2026-11-17)", () => {
   it("pins the consent text, notice text and privacy policy versions", () => {
-    expect(CONSENT_TEXT_VERSION).toBe("2026-11-17.consent-scopes");
+    expect(CONSENT_TEXT_VERSION).toBe("2026-11-19.consent-scopes");
     // notice-v2 by slice 3 (the scope restatements), notice-v3 by slice 6 (es / fr and
     // the rest of the notice text); see consentNoticeTextLock.test.ts.
     expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
-    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-11-17.consent-scopes");
+    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-11-19.consent-scopes");
     // Terms of Service text did not change in this slice.
     expect(CONSENT_POLICY_VERSIONS.termsOfService).toBe("2026-08-09.c54758ed");
   });

@@ -32,6 +32,7 @@ import {
 } from "./retentionCore";
 import { currentRevenueCatApiKey } from "./accountDeletion";
 import { reconcileConsentRecords, sweepExpiredConsentRequests } from "./consentRequests";
+import { purgeFinishedConsentRequests } from "./admissionRequestRetention";
 import {
   PROVISIONAL_CHILD_REDEMPTION_WINDOW_DAYS,
   provisionalChildDeletionCutoffMillis,
@@ -216,12 +217,17 @@ export const ageEndedTripLocationPayloads = functions
 
 /**
  * FR-59.1 / §312.5(c)(1): expire lapsed consent requests — "consent not obtained within a
- * reasonable time." Request → expired, join-request row retired (which lifts the FR-77
- * veto), guardian email purged, and the provisional child deleted INLINE (owner ruling
- * 2026-08-27: a refused-by-silence child's footprint does not linger). Daily rather than
- * the 5-minute pass on that pass's own rule — deletion machinery stays out of it; the
- * confirmation endpoint enforces expiry in real time regardless, so the daily lag only
- * delays cleanup, never admits on a stale link.
+ * reasonable time." Request deleted, join-request row retired (which lifts the FR-77
+ * veto), and the provisional child deleted INLINE (owner ruling 2026-08-27: a
+ * refused-by-silence child's footprint does not linger). Daily rather than the 5-minute
+ * pass on that pass's own rule — deletion machinery stays out of it; the confirmation
+ * endpoint enforces expiry in real time regardless, so the daily lag only delays cleanup,
+ * never admits on a stale link.
+ *
+ * R5 (owner 2026-11-18): the same job then deletes every confirmed-request tombstone whose
+ * link has expired, and finishes any final request an inline path left behind
+ * (`purgeFinishedConsentRequests`). It runs second, so a request the sweep just expired is
+ * already gone.
  */
 export const expireLapsedConsentRequests = functions
   .runWith({ timeoutSeconds: RETENTION_TIMEOUT_SECONDS })
@@ -230,6 +236,8 @@ export const expireLapsedConsentRequests = functions
   .onRun(async () => {
     const result = await sweepExpiredConsentRequests(db, Date.now());
     functions.logger.info("retention: expired lapsed consent requests", { result });
+    const purge = await purgeFinishedConsentRequests(db, Date.now());
+    functions.logger.info("retention: finished consent requests", { result: purge });
     return null;
   });
 

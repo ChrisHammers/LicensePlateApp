@@ -41,14 +41,13 @@ function stubDeps(purges: RecordedPurge[]) {
   return {
     clearSearchIndexes: async (
       userId: string,
-      hints: { userNameLower?: string | null; emailLower?: string | null; phoneE164?: string | null }
+      hints: { userNameLower?: string | null; emailLower?: string | null }
     ) => {
       purges.push({
         userId,
         hints: {
           userNameLower: hints.userNameLower ?? null,
           emailLower: hints.emailLower ?? null,
-          phoneE164: hints.phoneE164 ?? null,
         },
       });
     },
@@ -91,6 +90,7 @@ function seedFamily(db: FakeFirestore): void {
   db.seed("users/kid/private/contact", {
     email: "kid@example.com",
     emailLower: "kid@example.com",
+    // A stale pre-N3 dev value: no hint and no index is ever derived from it.
     phoneE164: "+15550001111",
   });
   db.seed("users/stranger", { userName: "Stranger", friendCount: 3 });
@@ -310,7 +310,6 @@ describe("setFamilyMemberChildStatusFlow", () => {
         hints: {
           userNameLower: "kiduser",
           emailLower: "kid@example.com",
-          phoneE164: "+15550001111",
         },
       },
     ]);
@@ -568,6 +567,48 @@ describe("requestChildDataDeletionFlow (FR-30)", () => {
     expect(db.store.has("users/kid")).toBe(false); // marker cleaned WITH the account
     expect(auditRowsOfType(db, "AUDIT_PARENTAL_CONSENT_REVOKED")).toHaveLength(1);
     expect(auditRowsOfType(db, "AUDIT_ACCOUNT_DELETED")).toHaveLength(1);
+  });
+
+  // R9 / FR-50 (owner 2026-11-19): a parent-directed deletion takes every join-request row
+  // the child made, decided or still waiting, in every family; other people's rows stay.
+  it("R9: a parent-directed deletion deletes the child's join-request rows, waiting or decided", async () => {
+    const db = new FakeFirestore();
+    seedFlaggedChild(db);
+    db.seed("families/fam1/pending/kid-approved", { userId: "kid", status: "approved" });
+    db.seed("families/famThird/pending/kid-waiting", {
+      userId: "kid",
+      status: "pending",
+      userName: "KidUser",
+      avatarId: "fox",
+    });
+    db.seed("families/famFourth/pending/kid-awaiting", {
+      userId: "kid",
+      status: "awaiting_guardian",
+      userName: "KidUser",
+    });
+    db.seed("families/famOther/pending/kid-declined", {
+      userId: "kid",
+      status: "declined",
+      userName: "KidUser",
+    });
+    const othersLive = { userId: "stranger", status: "pending", userName: "Stranger" };
+    const othersDecided = { userId: "stranger", status: "expired" };
+    db.seed("families/fam1/pending/stranger-live", othersLive);
+    db.seed("families/famOther/pending/stranger-old", othersDecided);
+
+    const result = await requestChildDataDeletionFlow(
+      asFirestore(db),
+      { actorId: "parent", familyId: "fam1", childUserId: "kid", clientMetadata: null },
+      stubDeps([])
+    );
+
+    expect(result.success).toBe(true);
+    const kidRows = [...db.store.entries()].filter(
+      ([path, data]) => path.includes("/pending/") && data.userId === "kid"
+    );
+    expect(kidRows).toEqual([]);
+    expect(db.store.get("families/fam1/pending/stranger-live")).toEqual(othersLive);
+    expect(db.store.get("families/famOther/pending/stranger-old")).toEqual(othersDecided);
   });
 
   // FR-62 (2026-08-29): parental rights are keyed to DURABLE GUARDIANSHIP. The parent

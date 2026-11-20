@@ -105,7 +105,7 @@ nonisolated enum ConsentScopeId: String, CaseIterable, Identifiable, Sendable {
 nonisolated enum ConsentScopeCatalog {
     /// Equals `CONSENT_TEXT_VERSION` in `childAccountCore.ts` (pinned through the fixture
     /// by both parity suites). Bumped only together with that constant and the fixture.
-    static let consentTextVersion = "2026-11-17.consent-scopes"
+    static let consentTextVersion = "2026-11-19.consent-scopes"
 
     /// The only valid selection at launch: core is required, every other scope is frozen.
     static let launchSelection: [ConsentScopeId] = [.core]

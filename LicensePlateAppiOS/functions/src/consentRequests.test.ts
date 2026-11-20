@@ -103,11 +103,18 @@ import {
   escapeHtmlText,
   formatConsentToken,
   hashConsentNonce,
+  buildConsentRequestTombstone,
+  consentRequestRetentionAction,
   isPlusNoticeDue,
   isValidAgeOutYearMonth,
   parseConsentToken,
   resolvePlusNoticeDelayMillis,
 } from "./consentRequestsCore";
+import {
+  purgeFinishedConsentRequests,
+  retireConsentRequestsForDeletedUser,
+} from "./admissionRequestRetention";
+import { executeAccountDeletionForUser } from "./accountDeletion";
 import { NOTICE_DECK } from "./testSupport/consentNoticeDeck";
 import { CONSENT_NOTICE_STRINGS } from "./consentNoticeStrings";
 import { readFileSync } from "fs";
@@ -137,6 +144,20 @@ function launchEvidence(): Record<string, unknown> {
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
 }
+
+/** R5: the exact key set of a confirmed request stripped after its plus notice sent. */
+const CONFIRMED_SENT_TOMBSTONE_KEYS = [
+  "attempts",
+  "confirmedAtMillis",
+  "expiresAtMillis",
+  "kind",
+  "nonceHash",
+  "noticeLanguage",
+  "plusNoticeSentAtMillis",
+  "requestedAtMillis",
+  "status",
+  "strippedAtMillis",
+].sort();
 
 type Runnable = { run: (data: unknown, context: unknown) => Promise<unknown> };
 
@@ -445,8 +466,9 @@ describe("FR-64: the guardian's click commits everything together", () => {
 
     await run.decline("captain", { familyId, requestId });
 
-    // The decline cancelled the consent request…
+    // The decline cancelled the consent request — R5: deleted, not left superseded…
     expect(findLiveConsentRequest(db(), { familyId, childUserId: "kid" })).toBeNull();
+    expect(consentRequestDocs()).toEqual([]);
     // …so the guardian's link has nothing to confirm.
     const outcome = await confirmGuardianConsent(db(), { familyId, childUserId: "kid" });
     expect(outcome.committed).toBe(false);
@@ -705,7 +727,7 @@ describe("an awaiting-guardian child is live to every predicate", () => {
 // ---------------------------------------------------------------------------
 
 describe("the expiry sweep closes a lapsed request per FR-60(c)", () => {
-  it("request expired, email purged, row retired, account deleted inline", async () => {
+  it("request DELETED (R5), row retired, account deleted inline", async () => {
     const { familyId, requestId } = await childAwaiting();
     const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
 
@@ -714,13 +736,12 @@ describe("the expiry sweep closes a lapsed request per FR-60(c)", () => {
     const result = await sweepExpiredConsentRequests(db() as never, afterTtl);
     expect(result.expired).toBe(1);
 
-    const request = db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`)!;
-    expect(request.status).toBe("expired");
-    expect(request.guardianEmail).toBe("__delete__");
-    expect(
-      db().store.get(`families/${familyId}/pending/${requestId}`)?.status
-    ).toBe("expired");
-    // FR-60(c): consent not obtained within a reasonable time — deleted, Auth included.
+    // R5: past its expiry, the request is owed to no reader — deleted, not marked.
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`)).toBe(false);
+    expect(consentRequestDocs()).toEqual([]);
+    // FR-60(c): consent not obtained within a reasonable time — deleted, Auth included;
+    // the retired row goes with the account (R9 / FR-50: decided rows are deleted).
+    expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
     expect(db().store.get("users/kid")).toBeUndefined();
     expect(holder.deletedAuthUsers).toContain("kid");
   });
@@ -736,22 +757,20 @@ describe("the expiry sweep closes a lapsed request per FR-60(c)", () => {
     expect(db().store.get("users/kid")).toBeDefined();
   });
 
-  it("a superseded request does not keep the guardian's address either", async () => {
+  it("a superseded request is deleted outright (R5)", async () => {
     const { familyId, requestId } = await childAwaiting();
     const first = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
     const firstPath = `${CONSENT_REQUESTS_COLLECTION}/${first.requestId}`;
 
-    // Lapse the request without sweeping it, then re-approve: the stale doc must be
-    // retired AND stripped of the address (it will never send another notice).
+    // Lapse the request without sweeping it, then re-approve: the stale doc is retired by
+    // deletion (it will never send another notice, and its link is refused either way).
     db().store.set(firstPath, {
       ...db().store.get(firstPath)!,
       expiresAtMillis: Date.now() - 1,
     });
     await run.approve("captain", { familyId, requestId, ...CHILD_APPROVAL });
 
-    const stale = db().store.get(firstPath)!;
-    expect(stale.status).toBe("superseded");
-    expect(stale.guardianEmail).toBe("__delete__");
+    expect(db().store.has(firstPath)).toBe(false);
     const fresh = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
     expect(fresh.requestId).not.toBe(first.requestId);
   });
@@ -795,15 +814,13 @@ describe("member_flag: refusal-by-silence removes the member, never the account"
     });
   }
 
-  it("expiry: member removed, address purged, REVOKED written — the account SURVIVES", async () => {
+  it("expiry: member removed, request deleted, REVOKED written — the account SURVIVES", async () => {
     seedFlaggedMember(5_000);
 
     const result = await sweepExpiredConsentRequests(db() as never, 10_000);
     expect(result.expired).toBe(1);
 
-    const request = db().store.get(`${CONSENT_REQUESTS_COLLECTION}/mf1`)!;
-    expect(request.status).toBe("expired");
-    expect(request.guardianEmail).toBe("__delete__");
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/mf1`)).toBe(false);
 
     // The membership ends; the person does not.
     expect(db().store.get("families/famM/members/flagged")).toBeUndefined();
@@ -879,6 +896,22 @@ describe("member_flag: refusal-by-silence removes the member, never the account"
     });
     const after = await reconcileConsentRecords(db() as never, { nowMillis: Date.now() });
     expect(after.missingRecord).toEqual([]);
+  });
+
+  it("R5: the nightly purge leaves a live pending request alone, so the window still holds", async () => {
+    seedFlaggedMember(Date.now() + 60_000);
+    const before = structuredClone(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/mf1`));
+
+    expect(await purgeFinishedConsentRequests(db() as never, Date.now())).toEqual({
+      stripped: 0,
+      deleted: 0,
+    });
+
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/mf1`)).toEqual(before);
+    const result = await reconcileConsentRecords(db() as never, { nowMillis: Date.now() });
+    expect(result.missingCoreScope).toEqual([]);
+    expect(result.missingRecord).toEqual([]);
+    expect(result.consentedChildren).toBe(0);
   });
 
   it("the consent email speaks the member_flag lifecycle: continue, and removal on silence", () => {
@@ -959,7 +992,7 @@ describe("the plus notice completes the email_plus method", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("after the delay: notice to the CONFIRMING address, evidence stamped, address purged, never re-sent", async () => {
+  it("after the delay: notice to the CONFIRMING address, then stripped to the tombstone, never re-sent", async () => {
     const { path, confirmedAtMillis } = await confirmedRequest();
     const sendEmail = vi.fn(async () => ({ providerMessageId: "msg_1" }));
     const due = confirmedAtMillis + CONSENT_PLUS_NOTICE_DELAY_MS;
@@ -974,11 +1007,12 @@ describe("the plus notice completes the email_plus method", () => {
     expect(message.subject).toContain("Speedy");
     expect(message.text).toContain("Family settings");
 
+    // R5: the send was the request's last duty — exactly the tombstone keys remain.
     const request = db().store.get(path)!;
+    expect(Object.keys(request).sort()).toEqual(CONFIRMED_SENT_TOMBSTONE_KEYS);
     expect(request.status).toBe("confirmed"); // still "already confirmed" to a re-clicked link
     expect(request.plusNoticeSentAtMillis).toBe(due);
-    expect(request.plusNoticeProviderMessageId).toBe("msg_1");
-    expect(request.guardianEmail).toBe("__delete__"); // §312.5(c)(1) purpose now served
+    expect(request.strippedAtMillis).toBe(due);
 
     const again = await sendDueConsentPlusNotices(
       db() as never,
@@ -1027,9 +1061,8 @@ describe("the plus notice completes the email_plus method", () => {
     expect((sendEmail.mock.calls[0][0] as Record<string, string>).to).toBe(
       "captain@example.com"
     );
-    expect(
-      db().store.get(`${CONSENT_REQUESTS_COLLECTION}/legacy1`)!.plusNoticeProviderMessageId
-    ).toBe("msg_legacy");
+    // No expiry stored, so no link is owed an answer: deleted with the send (R5).
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/legacy1`)).toBe(false);
   });
 
   it("a transient send failure keeps the address and retries on the next pass", async () => {
@@ -1053,7 +1086,7 @@ describe("the plus notice completes the email_plus method", () => {
       passInput(due + 900_000, sendEmail)
     );
     expect(second).toEqual({ sent: 1, failed: 0, abandoned: 0 });
-    expect(db().store.get(path)!.guardianEmail).toBe("__delete__");
+    expect(Object.keys(db().store.get(path)!).sort()).toEqual(CONFIRMED_SENT_TOMBSTONE_KEYS);
   });
 
   it("the attempt cap abandons loudly and purges the address anyway", async () => {
@@ -1068,9 +1101,17 @@ describe("the plus notice completes the email_plus method", () => {
     const result = await sendDueConsentPlusNotices(db() as never, passInput(due, sendEmail));
 
     expect(result).toEqual({ sent: 0, failed: 0, abandoned: 1 });
+    // Retention is bounded even in failure: stripped like a sent one, and the abandoned
+    // stamp stays so the reconcile keeps listing it until the tombstone is deleted.
     const abandoned = db().store.get(path)!;
+    expect(Object.keys(abandoned).sort()).toEqual(
+      CONFIRMED_SENT_TOMBSTONE_KEYS.map((key) =>
+        key === "plusNoticeSentAtMillis" ? "plusNoticeAbandonedAtMillis" : key
+      ).sort()
+    );
     expect(abandoned.plusNoticeAbandonedAtMillis).toBe(due);
-    expect(abandoned.guardianEmail).toBe("__delete__"); // retention is bounded even in failure
+    const reconcile = await reconcileConsentRecords(db() as never, { nowMillis: due });
+    expect(reconcile.plusNoticeAbandoned).toEqual([path.split("/").pop()]);
 
     // Terminal: later passes skip it.
     const again = await sendDueConsentPlusNotices(
@@ -1597,16 +1638,14 @@ describe("F-21: a live request is reused only for identical evidence", () => {
       "different policy versions",
       { ...launchEvidence(), policyVersions: { ...CONSENT_POLICY_VERSIONS, privacyPolicy: "old" } },
     ],
-  ])("%s is superseded (address and link nonce purged) and a fresh request is made", async (_l, evidence) => {
+  ])("%s is superseded (deleted, with its address and link nonce) and a fresh request is made", async (_l, evidence) => {
     // Still queued: superseded before its email trigger ran, so no claim strips the nonce.
     seedLive("old", { ...(evidence as Record<string, unknown>), pendingLinkNonce: "ab".repeat(16) });
     const result = await create();
     expect(result.reusedExisting).toBe(false);
     expect(result.requestId).not.toBe("old");
-    const old = db().store.get(`${CONSENT_REQUESTS_COLLECTION}/old`)!;
-    expect(old.status).toBe("superseded");
-    expect(old.guardianEmail).toBe("__delete__");
-    expect(old.pendingLinkNonce).toBe("__delete__");
+    // R5: deleted — address, names and the raw link nonce go with the document.
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/old`)).toBe(false);
     expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${result.requestId}`)).toMatchObject({
       status: "pending",
       ...launchEvidence(),
@@ -2444,5 +2483,452 @@ describe("F-21 slice 6: the notices follow the request's noticeLanguage", () => 
         consentEndpointPage("error", language)
       );
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R5 (owner 2026-11-18): a request is kept only while something still reads it
+// ---------------------------------------------------------------------------
+
+describe("R5: consent requests are stripped, then deleted, once their last duty is done", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  function fakeResponse() {
+    const calls: { statusCode?: number; body?: string } = {};
+    const res = {
+      set: () => res,
+      status(code: number) {
+        calls.statusCode = code;
+        return res;
+      },
+      send(body: string) {
+        calls.body = body;
+        return res;
+      },
+    };
+    return { res, calls };
+  }
+
+  async function post(token: string) {
+    const { res, calls } = fakeResponse();
+    await confirmParentalConsent({ method: "POST", body: { t: token }, query: {} } as never, res as never);
+    return calls;
+  }
+
+  /** Moves the live request to a shape-valid id and returns its emailed token. */
+  function liveToken(familyId: string, toId: string): string {
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const from = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+    db().store.set(`${CONSENT_REQUESTS_COLLECTION}/${toId}`, db().store.get(from)!);
+    db().store.delete(from);
+    return formatConsentToken(toId, found.data.pendingLinkNonce as string);
+  }
+
+  function plusPass(nowMillis: number) {
+    return {
+      nowMillis,
+      delayMillis: CONSENT_PLUS_NOTICE_DELAY_MS,
+      envLabel: "",
+      sendEmail: (async () => ({ providerMessageId: "msg_r5" })) as never,
+    };
+  }
+
+  /** A full request document as the creator writes it, plus overrides. */
+  function fullRequest(extra: Record<string, unknown>): Record<string, unknown> {
+    return {
+      kind: "join_admission",
+      familyId: "famR",
+      childUserId: "kid",
+      joinRequestId: "row1",
+      guardianUid: "captain",
+      guardianRole: "creator",
+      guardianEmail: "captain@example.com",
+      childUserName: "Speedy",
+      noticeFamilyName: "Hammers",
+      expectedAgeOutYearMonth: 203703,
+      newRole: "scout",
+      nonceHash: hashConsentNonce("ab".repeat(16)),
+      attempts: 0,
+      requestedAtMillis: 1_000,
+      expiresAtMillis: Date.now() + DAY,
+      emailDelivery: { state: "sent", sentAtMillis: 2_000, providerMessageId: "msg_1" },
+      method: "email_plus",
+      assuranceLevel: 1,
+      noticeLanguage: "en",
+      ...launchEvidence(),
+      ...extra,
+    };
+  }
+
+  function namesUid(data: Record<string, unknown>, uid: string): boolean {
+    return JSON.stringify(data).includes(`"${uid}"`);
+  }
+
+  it("confirmed: intact until the plus notice, then the tombstone answers a re-click; deleted after expiry", async () => {
+    const { familyId } = await childAwaiting();
+    const token = liveToken(familyId, "reqr5");
+    const path = `${CONSENT_REQUESTS_COLLECTION}/reqr5`;
+
+    const first = await post(token);
+    expect(first.statusCode).toBe(200);
+    expect(first.body).toBe(consentConfirmedPage("join_admission", "en"));
+
+    // Confirmed, plus notice not yet sent: everything the notice needs is still there.
+    const confirmed = db().store.get(path)!;
+    expect(confirmed).toMatchObject({
+      status: "confirmed",
+      familyId,
+      childUserId: "kid",
+      guardianUid: "captain",
+      guardianEmail: "captain@example.com",
+      childUserName: "Speedy",
+      noticeFamilyName: "Hammers",
+      noticeLanguage: "en",
+      ...launchEvidence(),
+    });
+    const before = structuredClone(confirmed);
+    await purgeFinishedConsentRequests(db() as never, Date.now());
+    expect(db().store.get(path)).toEqual(before);
+
+    const due = (confirmed.confirmedAtMillis as number) + CONSENT_PLUS_NOTICE_DELAY_MS;
+    expect(await sendDueConsentPlusNotices(db() as never, plusPass(due))).toEqual({
+      sent: 1,
+      failed: 0,
+      abandoned: 0,
+    });
+    const tombstone = db().store.get(path)!;
+    expect(Object.keys(tombstone).sort()).toEqual(CONFIRMED_SENT_TOMBSTONE_KEYS);
+    // The send is also stamped, uid-free, on the record this request produced.
+    expect(db().store.get("users/kid/private/guardianship")).toMatchObject({
+      consentRequestId: "reqr5",
+      plusNoticeSentAtMillis: due,
+    });
+    expect(namesUid(tombstone, "kid")).toBe(false);
+    expect(namesUid(tombstone, "captain")).toBe(false);
+    expect(JSON.stringify(tombstone)).not.toContain("Speedy");
+    expect(JSON.stringify(tombstone)).not.toContain("Hammers");
+    expect(JSON.stringify(tombstone)).not.toContain("example.com");
+
+    // The owner's device-pass behavior: a second click still says "Already confirmed".
+    const second = await post(token);
+    expect(second.statusCode).toBe(200);
+    expect(second.body).toBe(consentEndpointPage("alreadyConfirmed", "en"));
+
+    // The nightly job keeps the tombstone until the link would have expired anyway...
+    await purgeFinishedConsentRequests(db() as never, due + 1);
+    expect(db().store.get(path)).toEqual(tombstone);
+    // ...then deletes it.
+    expect(
+      await purgeFinishedConsentRequests(db() as never, tombstone.expiresAtMillis as number)
+    ).toEqual({ stripped: 0, deleted: 1 });
+    expect(db().store.has(path)).toBe(false);
+    expect(db().store.get("users/kid/private/guardianship")?.plusNoticeSentAtMillis).toBe(due);
+    const third = await post(token);
+    expect(third.statusCode).toBe(400);
+    expect(third.body).toBe(consentEndpointPage("refused"));
+  });
+
+  it("a confirmed request whose link has already expired is deleted with its plus notice", async () => {
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/late`, fullRequest({
+      status: "confirmed",
+      confirmedAtMillis: 5_000,
+      expiresAtMillis: 6_000,
+    }));
+    await sendDueConsentPlusNotices(db() as never, plusPass(5_000 + CONSENT_PLUS_NOTICE_DELAY_MS));
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/late`)).toBe(false);
+  });
+
+  it("an abandoned plus notice past the link's expiry deletes the request at once", async () => {
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/gaveup`, fullRequest({
+      status: "confirmed",
+      confirmedAtMillis: 5_000,
+      expiresAtMillis: 6_000,
+      plusNoticeAttempts: CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS - 1,
+    }));
+    const result = await sendDueConsentPlusNotices(db() as never, {
+      ...plusPass(5_000 + CONSENT_PLUS_NOTICE_DELAY_MS),
+      sendEmail: (async () => {
+        throw new Error("hard bounce");
+      }) as never,
+    });
+    expect(result.abandoned).toBe(1);
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/gaveup`)).toBe(false);
+  });
+
+  it("the nightly job deletes tombstones past their expiry and nothing else", async () => {
+    const now = Date.now();
+    const docs: Record<string, Record<string, unknown>> = {
+      livePending: fullRequest({ status: "pending", expiresAtMillis: now + DAY }),
+      lapsedPending: fullRequest({ status: "pending", expiresAtMillis: now - 1 }),
+      awaitingPlus: fullRequest({ status: "confirmed", confirmedAtMillis: now - DAY }),
+      liveTombstone: buildConsentRequestTombstone(
+        fullRequest({ status: "confirmed", confirmedAtMillis: 1, plusNoticeSentAtMillis: 2 }),
+        3
+      ),
+      expiredTombstone: buildConsentRequestTombstone(
+        fullRequest({
+          status: "confirmed",
+          confirmedAtMillis: 1,
+          plusNoticeSentAtMillis: 2,
+          expiresAtMillis: now - 1,
+        }),
+        3
+      ),
+    };
+    for (const [id, data] of Object.entries(docs)) {
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/${id}`, data);
+    }
+
+    expect(await purgeFinishedConsentRequests(db() as never, now)).toEqual({
+      stripped: 0,
+      deleted: 1,
+    });
+
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/expiredTombstone`)).toBe(false);
+    for (const id of ["livePending", "lapsedPending", "awaitingPlus", "liveTombstone"]) {
+      expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${id}`)).toEqual(docs[id]);
+    }
+  });
+
+  it("the nightly job is also the backstop for a final request an inline path left whole", async () => {
+    const now = Date.now();
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/superseded`, fullRequest({ status: "superseded" }));
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/expired`, fullRequest({ status: "expired", expiresAtMillis: 1 }));
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/sentWhole`, fullRequest({
+      status: "confirmed",
+      confirmedAtMillis: now - DAY,
+      plusNoticeSentAtMillis: now - 1,
+      plusNoticeProviderMessageId: "msg_2",
+    }));
+
+    expect(await purgeFinishedConsentRequests(db() as never, now)).toEqual({
+      stripped: 1,
+      deleted: 2,
+    });
+    expect(consentRequestDocs().map(([path]) => path)).toEqual([
+      `${CONSENT_REQUESTS_COLLECTION}/sentWhole`,
+    ]);
+    expect(Object.keys(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/sentWhole`)!).sort()).toEqual(
+      CONFIRMED_SENT_TOMBSTONE_KEYS
+    );
+  });
+
+  it("the retention verdict, pinned pure", () => {
+    const now = 10_000;
+    const confirmed = { status: "confirmed", confirmedAtMillis: 1, expiresAtMillis: now + 1 };
+    expect(consentRequestRetentionAction({ status: "pending", expiresAtMillis: 1 }, now)).toBe("keep");
+    expect(consentRequestRetentionAction(confirmed, now)).toBe("keep");
+    expect(consentRequestRetentionAction({ ...confirmed, plusNoticeSentAtMillis: 2, childUserName: "x" }, now)).toBe("strip");
+    expect(consentRequestRetentionAction({ ...confirmed, plusNoticeAbandonedAtMillis: 2, guardianUid: "g" }, now)).toBe("strip");
+    expect(
+      consentRequestRetentionAction(
+        buildConsentRequestTombstone({ ...confirmed, plusNoticeSentAtMillis: 2, guardianUid: "g" }, 5),
+        now
+      )
+    ).toBe("keep");
+    expect(consentRequestRetentionAction({ ...confirmed, plusNoticeSentAtMillis: 2, expiresAtMillis: now }, now)).toBe("delete");
+    expect(consentRequestRetentionAction({ ...confirmed, plusNoticeSentAtMillis: 2, expiresAtMillis: undefined }, now)).toBe("delete");
+    expect(consentRequestRetentionAction({ status: "superseded", expiresAtMillis: now + 1 }, now)).toBe("delete");
+    expect(consentRequestRetentionAction({ status: "expired" }, now)).toBe("delete");
+  });
+
+  it("deleting the CHILD's account leaves no consent request naming the child", async () => {
+    const { familyId, requestId } = await childAwaiting(); // a live pending request for kid
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/otherFam`, fullRequest({
+      status: "confirmed",
+      confirmedAtMillis: Date.now() - DAY,
+    }));
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/unrelated`, fullRequest({
+      childUserId: "someoneElse",
+      guardianUid: "otherGuardian",
+      status: "pending",
+    }));
+    const unrelated = structuredClone(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/unrelated`));
+    expect(findLiveConsentRequest(db(), { familyId, childUserId: "kid" })).not.toBeNull();
+
+    await executeAccountDeletionForUser(db() as never, {
+      userId: "kid",
+      actorId: "kid",
+      clientMetadata: null,
+    });
+
+    expect(consentRequestDocs().filter(([, data]) => namesUid(data, "kid"))).toEqual([]);
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/unrelated`)).toEqual(unrelated);
+    // The awaiting_guardian row its request kept live is retired with it, as the expiry
+    // sweep would have — nothing else would ever retire it once the request is gone — and,
+    // now decided, deleted with the rest of the account's rows (R9 / FR-50).
+    expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
+  });
+
+  it("deleting the GUARDIAN's account leaves no consent request naming the guardian; a pending one expires", async () => {
+    const { familyId, requestId } = await childAwaiting(); // pending, guardian = captain
+    const pending = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const pendingPath = `${CONSENT_REQUESTS_COLLECTION}/${pending.requestId}`;
+    db().seed(`${CONSENT_REQUESTS_COLLECTION}/awaitingPlus`, fullRequest({
+      childUserId: "kid2",
+      status: "confirmed",
+      confirmedAtMillis: Date.now() - DAY,
+    }));
+    db().seed("users/kid2/private/guardianship", { consentRequestId: "awaitingPlus" });
+
+    const now = Date.now();
+    const result = await retireConsentRequestsForDeletedUser(db() as never, "captain", now);
+    expect(result).toEqual({ deleted: 0, stripped: 1, expired: 1 });
+    expect(consentRequestDocs().filter(([, data]) => namesUid(data, "captain"))).toEqual([]);
+
+    // The pending request: guardian gone, link now expired, still pending for the sweep.
+    const expired = db().store.get(pendingPath)!;
+    expect(expired.status).toBe("pending");
+    expect(expired.guardianEmail).toBe("__delete__");
+    expect(expired.guardianUid).toBe("__delete__");
+    expect(expired["emailDelivery.providerMessageId"]).toBe("__delete__");
+    expect(expired.expiresAtMillis).toBe(now);
+    // The confirmed one: its plus notice can no longer go out — abandoned, then stripped.
+    const tombstone = db().store.get(`${CONSENT_REQUESTS_COLLECTION}/awaitingPlus`)!;
+    expect(tombstone.plusNoticeAbandonedAtMillis).toBe(now);
+    expect(namesUid(tombstone, "kid2")).toBe(false);
+    expect(db().store.get("users/kid2/private/guardianship")?.plusNoticeAbandonedAtMillis).toBe(now);
+
+    // The sweep then runs refusal-by-silence: request deleted, row retired, child deleted.
+    await sweepExpiredConsentRequests(db() as never, now + 1);
+    expect(db().store.has(pendingPath)).toBe(false);
+    // Retired, then deleted with the child's account (R9 / FR-50).
+    expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
+    expect(db().store.has("users/kid")).toBe(false);
+  });
+
+  it("an abandoned plus notice stays a reconcile finding after its request is deleted", async () => {
+    const { familyId } = await childAwaiting();
+    const token = liveToken(familyId, "reqab");
+    const path = `${CONSENT_REQUESTS_COLLECTION}/reqab`;
+    expect((await post(token)).statusCode).toBe(200);
+    const confirmed = db().store.get(path)!;
+    db().store.set(path, {
+      ...confirmed,
+      plusNoticeAttempts: CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS - 1,
+    });
+
+    // Abandoned only after the link expired: the request is deleted at once.
+    const late = (confirmed.expiresAtMillis as number) + 1;
+    const result = await sendDueConsentPlusNotices(db() as never, {
+      ...plusPass(late),
+      sendEmail: (async () => {
+        throw new Error("hard bounce");
+      }) as never,
+    });
+    expect(result.abandoned).toBe(1);
+    expect(db().store.has(path)).toBe(false);
+    expect(db().store.get("users/kid/private/guardianship")).toMatchObject({
+      consentRequestId: "reqab",
+      plusNoticeAbandonedAtMillis: late,
+    });
+
+    const reconcile = await reconcileConsentRecords(db() as never, { nowMillis: late });
+    expect(reconcile.plusNoticeAbandoned).toEqual(["reqab"]);
+  });
+
+  it("a request deleted mid-pass does not end the plus-notice pass", async () => {
+    for (const [id, email] of [
+      ["first", "a@example.com"],
+      ["second", "b@example.com"],
+    ]) {
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/${id}`, fullRequest({
+        status: "confirmed",
+        confirmedAtMillis: 5_000,
+        guardianEmail: email,
+      }));
+    }
+    const result = await sendDueConsentPlusNotices(db() as never, {
+      ...plusPass(5_000 + CONSENT_PLUS_NOTICE_DELAY_MS),
+      sendEmail: (async (params: { to: string }) => {
+        if (params.to === "a@example.com") {
+          // The child's account deletion lands while this send is failing.
+          db().store.delete(`${CONSENT_REQUESTS_COLLECTION}/first`);
+          throw new Error("resend 503");
+        }
+        return { providerMessageId: "msg_ok" };
+      }) as never,
+    });
+    expect(result).toEqual({ sent: 1, failed: 1, abandoned: 0 });
+    expect(db().store.has(`${CONSENT_REQUESTS_COLLECTION}/first`)).toBe(false);
+    expect(Object.keys(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/second`)!).sort()).toEqual(
+      CONFIRMED_SENT_TOMBSTONE_KEYS
+    );
+  });
+
+  it("a request deleted between the decision and the commit gets the 409 not-pending page", async () => {
+    const { familyId } = await childAwaiting();
+    const token = liveToken(familyId, "reqrc");
+    const firestore = db();
+    const original = firestore.runTransaction.bind(firestore);
+    const spy = vi.spyOn(firestore, "runTransaction").mockImplementationOnce((async (
+      update: never
+    ) => {
+      const decided = await original(update);
+      // A supersede, decline or child deletion lands right after the decision.
+      firestore.store.delete(`${CONSENT_REQUESTS_COLLECTION}/reqrc`);
+      return decided;
+    }) as never);
+    try {
+      const response = await post(token);
+      expect(response.statusCode).toBe(409);
+      expect(response.body).toBe(confirmationFailurePage("request_not_pending", "en"));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(db().store.has(`families/${familyId}/members/kid`)).toBe(false);
+    expect(grantedRows()).toEqual([]);
+  });
+
+  it("the commit refuses on its own read when the link lapsed or the guardian is gone", async () => {
+    const { familyId } = await childAwaiting();
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const path = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+    const ref = db().collection(CONSENT_REQUESTS_COLLECTION).doc(found.requestId) as never;
+    // The endpoint's snapshot, read while the request was still whole.
+    const request: ConfirmableRequest = {
+      familyId,
+      childUserId: "kid",
+      joinRequestId: found.data.joinRequestId as string,
+      guardianUid: "captain",
+      guardianRole: "creator",
+      newRole: "scout",
+      expectedAgeOutYearMonth: null,
+      assuranceLevel: 1,
+    };
+    const whole = structuredClone(db().store.get(path)!);
+
+    // The guardian's account deletion: uid gone, expiry brought to now.
+    const deletedAt = Date.now();
+    await retireConsentRequestsForDeletedUser(db() as never, "captain", deletedAt);
+    expect(
+      await commitGuardianConfirmation(db() as never, ref, request, deletedAt + 1)
+    ).toMatchObject({ committed: false, reason: "request_not_pending" });
+
+    // Each half alone refuses too: a lapsed link, and a missing guardian uid.
+    db().store.set(path, { ...whole, expiresAtMillis: deletedAt - 1 });
+    expect(
+      await commitGuardianConfirmation(db() as never, ref, request, deletedAt)
+    ).toMatchObject({ committed: false, reason: "request_not_pending" });
+    const { guardianUid: _gone, ...noGuardian } = whole;
+    db().store.set(path, noGuardian);
+    expect(
+      await commitGuardianConfirmation(db() as never, ref, request, deletedAt)
+    ).toMatchObject({ committed: false, reason: "request_not_pending" });
+
+    expect(db().store.has("users/kid/private/guardianship")).toBe(false);
+    expect(db().store.has(`families/${familyId}/members/kid`)).toBe(false);
+    expect(grantedRows()).toEqual([]);
+  });
+
+  it("the guardian phase runs inside account deletion", async () => {
+    await childAwaiting();
+    await executeAccountDeletionForUser(db() as never, {
+      userId: "captain",
+      actorId: "captain",
+      clientMetadata: null,
+    });
+    expect(consentRequestDocs()).toHaveLength(1);
+    expect(consentRequestDocs().filter(([, data]) => namesUid(data, "captain"))).toEqual([]);
   });
 });

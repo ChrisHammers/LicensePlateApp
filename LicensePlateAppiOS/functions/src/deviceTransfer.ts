@@ -54,6 +54,10 @@ import {
 } from "./callableAuth";
 import { assertCallerIsNotChild } from "./childAccessGuards";
 import { consentMetadataPiiViolations } from "./childAccountCore";
+import {
+  retireConsentRequestsForDeletedUser,
+  retireJoinRequestRowsForDeletedUser,
+} from "./admissionRequestRetention";
 import { authorizeParentalRights } from "./familyChildStatusFlows";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import {
@@ -388,6 +392,12 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
     })
   ) {
     try {
+      // R9 / FR-50: the family-admission requests this throwaway uid made go with it (a
+      // child can enter a family code on the new device before redeeming). First, so a
+      // failure leaves the account whole for the FR-77 sweep to finish through the normal
+      // deletion cascade.
+      await retireConsentRequestsForDeletedUser(db, redeemerUserId, nowMs);
+      await retireJoinRequestRowsForDeletedUser(db, redeemerUserId);
       await db.collection("users").doc(redeemerUserId).delete();
       await admin.auth().deleteUser(redeemerUserId);
       discardedProvisionalAccount = true;

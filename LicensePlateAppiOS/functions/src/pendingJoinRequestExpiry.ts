@@ -74,9 +74,25 @@ import * as admin from "firebase-admin";
 import {
   JOIN_REQUEST_PENDING_STATUS,
   PENDING_FAMILY_REQUEST_FIELD,
+  PENDING_REQUEST_IDENTITY_FIELDS,
 } from "./familyJoinRequestIntegrity";
 
 type Firestore = admin.firestore.Firestore;
+
+/**
+ * E2 (owner 2026-11-18): the FR-86 identity stamp (`userName`, `avatarId`) exists so a
+ * captain can see who they are deciding about, and so the captain's "Waiting for
+ * response" row can name the invitee. Once a join request or an invite is decided
+ * (approved, declined, retired, accepted), no surface renders it — the app lists only
+ * `pending` / `awaiting_guardian` rows and `pending` invites — so every write that takes
+ * a row or an invite out of those states spreads this into the same update. The uid and
+ * the FR-66 lineage fields stay; only the display identity goes.
+ */
+export function pendingRequestIdentityRemoval(): Record<string, admin.firestore.FieldValue> {
+  return Object.fromEntries(
+    PENDING_REQUEST_IDENTITY_FIELDS.map((field) => [field, admin.firestore.FieldValue.delete()])
+  );
+}
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -132,7 +148,8 @@ export interface JoinRequestRetirementCounts {
 
 /**
  * Stage the retirement of a set of pending rows onto an OPEN batch — the three writes from the
- * module header (row status, FR-88 stamp, origin invite), and nothing else.
+ * module header (row status, FR-88 stamp, origin invite), and nothing else. The row and invite
+ * writes also drop their FR-86 identity stamps (E2, `pendingRequestIdentityRemoval`).
  *
  * Extracted so the sweep is not the only caller: `approveFamilyJoinRequest_CaptainStep` retires
  * the admitted user's rows in every other family through this same code, and the two must not
@@ -163,6 +180,7 @@ export async function stageJoinRequestRetirement(
     batch.update(doc.ref, {
       status: JOIN_REQUEST_UNANSWERED_STATUS,
       resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+      ...pendingRequestIdentityRemoval(),
     });
     counts.rows += 1;
   }
@@ -201,6 +219,7 @@ export async function stageJoinRequestRetirement(
     batch.update(inviteRef, {
       status: "expired",
       respondedAt: admin.firestore.FieldValue.serverTimestamp(),
+      ...pendingRequestIdentityRemoval(),
     });
     counts.invites += 1;
   }

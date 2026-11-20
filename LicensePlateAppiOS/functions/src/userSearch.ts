@@ -10,16 +10,13 @@ import {
   classifySearchQuery,
   isSearchIndexEligible,
   normalizeEmail,
-  normalizePhoneE164,
   normalizeUsernameLower,
-  phoneLookupDocId,
   toPublicSearchHit,
   type PublicSearchHit,
   type SearchMatchField,
 } from "./userSearchCore";
 import {
   COLLECTION_LOOKUP_EMAIL,
-  COLLECTION_LOOKUP_PHONE,
   COLLECTION_USERNAMES,
   buildContactFields,
   syncContactLookupIndexes,
@@ -59,25 +56,6 @@ async function searchByEmail(
   // Honor isEmailPublic / privacy.emailSearchable at query time (real-time).
   if (!(await isUserSearchable(userId, "email"))) return [];
   const hit = await loadUserHit(userId, "email", callerId);
-  return hit ? [hit] : [];
-}
-
-async function searchByPhone(
-  query: string,
-  callerId: string
-): Promise<PublicSearchHit[]> {
-  const e164 = normalizePhoneE164(query);
-  if (!e164) return [];
-  const lookup = await db
-    .collection(COLLECTION_LOOKUP_PHONE)
-    .doc(phoneLookupDocId(e164))
-    .get();
-  if (!lookup.exists) return [];
-  const userId = lookup.data()?.userId as string | undefined;
-  if (!userId) return [];
-  // Honor isPhonePublic / privacy.phoneSearchable at query time (real-time).
-  if (!(await isUserSearchable(userId, "phone"))) return [];
-  const hit = await loadUserHit(userId, "phone", callerId);
   return hit ? [hit] : [];
 }
 
@@ -194,8 +172,6 @@ export const searchUsers = enforcedCallable(async (data, context) => {
 
   if (kind === "email") {
     results = await searchByEmail(query, callerId);
-  } else if (kind === "phone") {
-    results = await searchByPhone(query, callerId);
   } else {
     results = await searchByUsername(query, callerId);
   }
@@ -239,10 +215,6 @@ export const onUserProfileSearchIndexSync = functions.firestore
           typeof before.email === "string"
             ? normalizeEmail(before.email)
             : null;
-        const phoneE164 =
-          typeof before.phoneNumber === "string"
-            ? normalizePhoneE164(before.phoneNumber)
-            : null;
         await syncUsernameSearchIndex({
           userId,
           userName: null,
@@ -254,9 +226,8 @@ export const onUserProfileSearchIndexSync = functions.firestore
         await syncContactLookupIndexes({
           userId,
           isRegistered: false,
-          contact: buildContactFields(null, null),
+          contact: buildContactFields(null),
           previousEmailLower: emailLower,
-          previousPhoneE164: phoneE164,
         });
       }
       return;
@@ -280,7 +251,7 @@ export const onUserProfileSearchIndexSync = functions.firestore
 
     if (isChildAccountUserData(after)) {
       // FR-11 backstop, child branch. Contact identifiers live in `users/{uid}/private/contact`
-      // (FR-43), so the generic path below — which only ever sees top-level email/phone —
+      // (FR-43), so the generic path below — which only ever sees a top-level email —
       // has no key with which to delete a stale `user_lookup_*` row. Resolve the same hints
       // the FR-4 purge uses and delete against those, so a purge that failed (or a child
       // flagged while the purge was mid-flight) is repaired on the very next profile write.
@@ -294,12 +265,8 @@ export const onUserProfileSearchIndexSync = functions.firestore
       await syncContactLookupIndexes({
         userId,
         isRegistered: false,
-        contact: buildContactFields(
-          typeof after.email === "string" ? after.email : null,
-          typeof after.phoneNumber === "string" ? after.phoneNumber : null
-        ),
+        contact: buildContactFields(typeof after.email === "string" ? after.email : null),
         previousEmailLower: hints.emailLower,
-        previousPhoneE164: hints.phoneE164,
       });
       return;
     }
@@ -311,38 +278,31 @@ export const onUserProfileSearchIndexSync = functions.firestore
       isRegistered: isIndexEligible,
     });
 
-    // Dual-write era: public email/phone still on users doc — index from them
+    // Dual-write era: a public email still on the users doc — index from it
     // until private/contact is sole source (contact trigger also runs).
-    const contact = buildContactFields(
-      typeof after.email === "string" ? after.email : null,
-      typeof after.phoneNumber === "string" ? after.phoneNumber : null
-    );
+    const contact = buildContactFields(typeof after.email === "string" ? after.email : null);
     const previousContact = before
-      ? buildContactFields(
-          typeof before.email === "string" ? before.email : null,
-          typeof before.phoneNumber === "string" ? before.phoneNumber : null
-        )
+      ? buildContactFields(typeof before.email === "string" ? before.email : null)
       : null;
 
-    if (contact.emailLower || contact.phoneE164 || previousContact) {
+    if (contact.emailLower || previousContact) {
       await syncContactLookupIndexes({
         userId,
         isRegistered: isIndexEligible,
         contact,
         previousEmailLower: previousContact?.emailLower,
-        previousPhoneE164: previousContact?.phoneE164,
       });
     } else if (!isIndexEligible) {
       await syncContactLookupIndexes({
         userId,
         isRegistered: false,
-        contact: buildContactFields(null, null),
+        contact: buildContactFields(null),
       });
     }
   });
 
 /**
- * Maintain email/phone lookup indexes from private/contact.
+ * Maintain the email lookup index from private/contact.
  * FR-11: children are ineligible here too — otherwise a contact write would re-create the
  * very `user_lookup_*` rows the profile syncer just removed.
  */
@@ -366,16 +326,8 @@ export const onUserContactSearchIndexSync = functions.firestore
               : typeof after.email === "string"
                 ? normalizeEmail(after.email)
                 : null,
-          phoneNumber:
-            typeof after.phoneNumber === "string" ? after.phoneNumber : null,
-          phoneE164:
-            typeof after.phoneE164 === "string"
-              ? after.phoneE164
-              : typeof after.phoneNumber === "string"
-                ? normalizePhoneE164(after.phoneNumber)
-                : null,
         }
-      : buildContactFields(null, null);
+      : buildContactFields(null);
 
     const previousEmailLower =
       typeof before?.emailLower === "string"
@@ -383,18 +335,11 @@ export const onUserContactSearchIndexSync = functions.firestore
         : typeof before?.email === "string"
           ? normalizeEmail(before.email)
           : null;
-    const previousPhoneE164 =
-      typeof before?.phoneE164 === "string"
-        ? before.phoneE164
-        : typeof before?.phoneNumber === "string"
-          ? normalizePhoneE164(before.phoneNumber)
-          : null;
 
     await syncContactLookupIndexes({
       userId,
       isRegistered,
       contact,
       previousEmailLower,
-      previousPhoneE164,
     });
   });

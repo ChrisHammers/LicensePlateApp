@@ -400,7 +400,7 @@ struct FamilyChildStatusPayloadTests {
             consent: ChildConsentDraft(consentAcknowledged: true, guardianAffirmed: true)
         )
         #expect(payload["consentScopes"] as? [String] == ["core"])
-        #expect(payload["consentTextVersion"] as? String == "2026-11-17.consent-scopes")
+        #expect(payload["consentTextVersion"] as? String == "2026-11-19.consent-scopes")
         #expect(payload["consentTextVersion"] as? String == ConsentScopeCatalog.consentTextVersion)
     }
 

@@ -91,6 +91,14 @@ function seedChildWorld(): void {
   db.seed(`trip_invites/ti1`, { fromUserId: SCOUT, toUserId: CHILD, tripSessionId: "s1" });
   db.seed(`share_codes/sc1`, { createdBy: CHILD });
   db.seed(`plate_found_notify_buffers/b1`, { recipientUid: CHILD });
+  // R5 / E2: one finished consent request about the child, one decided join row they made.
+  db.seed(`consent_requests/cr1`, {
+    childUserId: CHILD,
+    guardianUid: GUARDIAN,
+    guardianEmail: "guardian@example.com",
+    status: "confirmed",
+  });
+  db.seed(`families/${FAMILY}/pending/row1`, { userId: CHILD, status: "approved" });
 }
 
 describe("FR-61 parity: deletion sweep and review inventory cover the same locations", () => {
@@ -244,11 +252,19 @@ describe("FR-61 section synthesis", () => {
       present: false,
       usernameIndexed: false,
       emailIndexed: false,
-      phoneIndexed: false,
     });
+    // N3 (owner 2026-11-18): no phone lookup index exists, so none is reported.
+    expect(s.search_indexes).not.toHaveProperty("phoneIndexed");
 
     expect(s.friend_edges).toEqual({ present: true, edgeCount: 1 });
     expect(s.family_membership).toMatchObject({ present: true, role: "scout", isChild: true });
+    // Counted, never named: the request holds the guardian's uid and address.
+    expect(s.family_admission_requests).toEqual({
+      present: true,
+      consentRequestCount: 1,
+      joinRequestCount: 1,
+    });
+    expect(JSON.stringify(s.family_admission_requests)).not.toContain(GUARDIAN);
     expect(s.progression).toMatchObject({ present: true, totalXp: 320, level: 4, xpGrantCount: 2 });
     expect(s.achievements).toEqual({ present: true, unlockedCount: 1 });
     expect(s.public_lifetime_stats).toEqual({

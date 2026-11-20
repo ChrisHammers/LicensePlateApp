@@ -117,7 +117,8 @@ struct AuthProfileSyncPolicyTests {
         #expect(local.firstName == nil)
         #expect(local.lastName == nil)
         #expect(local.email == "johnefeelgood@gmail.com")
-        #expect(local.phoneNumber == "2035551111")
+        // N3: no phone path — a legacy cloud value is never hydrated.
+        #expect(local.phoneNumber == nil)
         #expect(local.isUsernameManuallyChanged == true)
         #expect(local.avatarId == "cat")
         #expect(local.equippedLicenseCosmeticId == "gold")
@@ -161,22 +162,13 @@ struct AuthProfileContactMergeTests {
     // MARK: - C non-destructive contact
 
     @Test func privateContactMergeOmitsNilAndDoesNotWriteNullSentinels() {
-        #expect(ContactSearchNormalization.privateContactMergeFields(email: nil, phoneNumber: nil) == nil)
+        #expect(ContactSearchNormalization.privateContactMergeFields(email: nil) == nil)
 
         let emailOnly = ContactSearchNormalization.privateContactMergeFields(
-            email: "user@example.com",
-            phoneNumber: nil
+            email: "user@example.com"
         )
         #expect(emailOnly?.keys.sorted() == ["email", "emailLower"])
         #expect(emailOnly?["email"] == "user@example.com")
-
-        let both = ContactSearchNormalization.privateContactMergeFields(
-            email: "user@example.com",
-            phoneNumber: "2035551111"
-        )
-        #expect(both?["email"] == "user@example.com")
-        #expect(both?["phoneNumber"] == "2035551111")
-        #expect(both?["phoneE164"] == "+12035551111")
     }
 }
 

@@ -255,9 +255,9 @@ describe("FR-7: users diff-guard protects isChildAccount and entitlementTags", (
           location_family_shared: { state: "unavailable", practiceVersion: 1 },
           cross_family_visibility: { state: "unavailable", practiceVersion: 1 },
         },
-        consentTextVersion: "2026-11-17.consent-scopes",
+        consentTextVersion: "2026-11-19.consent-scopes",
         noticeTextVersion: "2026-11-17.notice-v1",
-        policyVersions: { privacyPolicy: "2026-11-17.consent-scopes" },
+        policyVersions: { privacyPolicy: "2026-11-19.consent-scopes" },
       },
     });
     // F-21: no client may rewrite the evidence the confirmation will record.
@@ -812,9 +812,9 @@ describe("F-21: guardianship with consentScopes stays closed to every client", (
         assuranceLevel: 1,
         grantedAtMillis: 1,
         consentScopes: scopes,
-        consentTextVersion: "2026-11-17.consent-scopes",
+        consentTextVersion: "2026-11-19.consent-scopes",
         noticeTextVersion: "2026-11-17.notice-v1",
-        policyVersions: { privacyPolicy: "2026-11-17.consent-scopes" },
+        policyVersions: { privacyPolicy: "2026-11-19.consent-scopes" },
         consentScopesUpdatedAtMillis: 1,
         consentRequestId: "req1",
       },

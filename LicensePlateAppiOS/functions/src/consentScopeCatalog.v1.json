@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "consentTextVersion": "2026-11-17.consent-scopes",
+  "consentTextVersion": "2026-11-19.consent-scopes",
   "scopes": [
     {
       "id": "core",

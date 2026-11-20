@@ -1,9 +1,7 @@
 import * as admin from "firebase-admin";
 import {
   normalizeEmail,
-  normalizePhoneE164,
   normalizeUsernameLower,
-  phoneLookupDocId,
   isRegisteredForSearch,
 } from "./userSearchCore";
 
@@ -12,28 +10,23 @@ function db() {
 }
 
 export const COLLECTION_LOOKUP_EMAIL = "user_lookup_email";
-export const COLLECTION_LOOKUP_PHONE = "user_lookup_phone";
 export const COLLECTION_USERNAMES = "usernames";
 export const PRIVATE_CONTACT_DOC = "contact";
 
+/**
+ * Contact identifiers the lookup indexes key on. Email only: N3 (owner 2026-11-18,
+ * "Delete it") removed the phone index — no enabled sign-in provider supplies a number.
+ */
 export interface ContactFields {
   email: string | null;
   emailLower: string | null;
-  phoneNumber: string | null;
-  phoneE164: string | null;
 }
 
-export function buildContactFields(
-  email: string | null | undefined,
-  phoneNumber: string | null | undefined
-): ContactFields {
+export function buildContactFields(email: string | null | undefined): ContactFields {
   const emailRaw = email?.trim() || null;
-  const phoneRaw = phoneNumber?.trim() || null;
   return {
     email: emailRaw,
     emailLower: emailRaw ? normalizeEmail(emailRaw) : null,
-    phoneNumber: phoneRaw,
-    phoneE164: phoneRaw ? normalizePhoneE164(phoneRaw) : null,
   };
 }
 
@@ -139,7 +132,7 @@ export async function syncUsernameSearchIndex(params: {
 }
 
 /**
- * Upsert or delete email/phone lookup docs for a registered user.
+ * Upsert or delete email lookup docs for a registered user.
  * When not registered, deletes lookups for the provided keys (and optional previous keys).
  */
 export async function syncContactLookupIndexes(params: {
@@ -147,15 +140,8 @@ export async function syncContactLookupIndexes(params: {
   isRegistered: boolean;
   contact: ContactFields;
   previousEmailLower?: string | null;
-  previousPhoneE164?: string | null;
 }): Promise<void> {
-  const {
-    userId,
-    isRegistered,
-    contact,
-    previousEmailLower,
-    previousPhoneE164,
-  } = params;
+  const { userId, isRegistered, contact, previousEmailLower } = params;
 
   const firestore = db();
   const batch = firestore.batch();
@@ -171,31 +157,15 @@ export async function syncContactLookupIndexes(params: {
     }
   };
 
-  const deletePhoneKey = async (e164: string | null | undefined) => {
-    if (!e164) return;
-    const ref = firestore.collection(COLLECTION_LOOKUP_PHONE).doc(phoneLookupDocId(e164));
-    const snap = await ref.get();
-    if (snap.exists && snap.data()?.userId === userId) {
-      batch.delete(ref);
-      opCount += 1;
-    }
-  };
-
   if (!isRegistered) {
     await deleteEmailKey(contact.emailLower);
     await deleteEmailKey(previousEmailLower);
-    await deletePhoneKey(contact.phoneE164);
-    await deletePhoneKey(previousPhoneE164);
     if (opCount > 0) await batch.commit();
     return;
   }
 
   if (previousEmailLower && previousEmailLower !== contact.emailLower) {
     await deleteEmailKey(previousEmailLower);
-  }
-
-  if (previousPhoneE164 && previousPhoneE164 !== contact.phoneE164) {
-    await deletePhoneKey(previousPhoneE164);
   }
 
   if (contact.emailLower) {
@@ -216,34 +186,12 @@ export async function syncContactLookupIndexes(params: {
     await deleteEmailKey(previousEmailLower);
   }
 
-  if (contact.phoneE164) {
-    const ref = firestore
-      .collection(COLLECTION_LOOKUP_PHONE)
-      .doc(phoneLookupDocId(contact.phoneE164));
-    const existing = await ref.get();
-    if (existing.exists && existing.data()?.userId !== userId) {
-      console.warn(
-        `user_lookup_phone owned by ${existing.data()?.userId}; skip ${userId}`
-      );
-    } else {
-      batch.set(ref, {
-        userId,
-        phoneE164: contact.phoneE164,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      opCount += 1;
-    }
-  } else if (previousPhoneE164) {
-    await deletePhoneKey(previousPhoneE164);
-  }
-
   if (opCount > 0) await batch.commit();
 }
 
 export async function clearAllSearchIndexesForUser(userId: string, hints: {
   userNameLower?: string | null;
   emailLower?: string | null;
-  phoneE164?: string | null;
 }): Promise<void> {
   await syncUsernameSearchIndex({
     userId,
@@ -257,11 +205,8 @@ export async function clearAllSearchIndexesForUser(userId: string, hints: {
     contact: {
       email: null,
       emailLower: hints.emailLower ?? null,
-      phoneNumber: null,
-      phoneE164: hints.phoneE164 ?? null,
     },
     previousEmailLower: hints.emailLower,
-    previousPhoneE164: hints.phoneE164,
   });
 }
 

@@ -131,6 +131,23 @@ describe("OD-3 inactivity sweep: the delete case", () => {
     expect(auditRows.length).toBe(1);
   });
 
+  it("R9 / FR-50: deletes the purged account's decided join-request rows, no one else's", async () => {
+    seedAccount("dormant", STALE);
+    db().seed("families/fam-1/pending/old-a", { userId: "dormant", status: "approved" });
+    db().seed("families/fam-2/pending/old-b", { userId: "dormant", status: "declined" });
+    const others = { userId: "someone", status: "declined" };
+    db().seed("families/fam-1/pending/others", others);
+
+    await sweep();
+
+    expect(
+      db().docPathsMatching(
+        (path, data) => path.includes("/pending/") && data.userId === "dormant"
+      )
+    ).toEqual([]);
+    expect(db().store.get("families/fam-1/pending/others")).toEqual(others);
+  });
+
   it("is all ages: a dormant child account is swept on the same clock as an adult", async () => {
     seedAccount("kid", STALE, { isChildAccount: true, wasEverInFamily: true });
     seedAccount("grown", STALE);

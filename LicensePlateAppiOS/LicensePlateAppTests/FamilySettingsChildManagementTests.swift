@@ -904,7 +904,6 @@ struct ChildDataInventoryParsingTests {
                     "present": false,
                     "usernameIndexed": false,
                     "emailIndexed": false,
-                    "phoneIndexed": false,
                 ],
                 "friend_edges": ["present": false, "edgeCount": 0],
                 "family_membership": ["present": false],

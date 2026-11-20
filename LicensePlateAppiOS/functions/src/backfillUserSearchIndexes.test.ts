@@ -116,4 +116,22 @@ describe("backfillUserSearchIndexes: processUser eligibility (FR-70)", () => {
     expect(holder.getUser).toHaveBeenCalledWith("adult");
     expect(indexRows()).toEqual(["user_lookup_email/grown@example.com", "usernames/grown"]);
   });
+
+  // N3 (owner 2026-11-18, "Delete it"): a stale top-level phone number is neither copied into
+  // private/contact nor indexed.
+  it("an adult's stale phone number is never copied or indexed", async () => {
+    const adult = {
+      userName: "Grown",
+      isRegistered: true,
+      email: "grown@example.com",
+      phoneNumber: "+12035552222",
+    };
+
+    await processUser("adult", adult);
+
+    expect(indexRows()).toEqual(["user_lookup_email/grown@example.com", "usernames/grown"]);
+    const contact = db().store.get("users/adult/private/contact") ?? {};
+    expect(contact).not.toHaveProperty("phoneNumber");
+    expect(contact).not.toHaveProperty("phoneE164");
+  });
 });

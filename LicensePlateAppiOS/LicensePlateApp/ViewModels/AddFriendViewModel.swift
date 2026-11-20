@@ -158,7 +158,6 @@ final class AddFriendViewModel: ObservableObject {
             case .all: queryType = "all"
             case .username: queryType = "username"
             case .email: queryType = "email"
-            case .phone: queryType = "phone"
             }
             AnalyticsService.shared.log(.userSearchPerformed(queryType: queryType))
         } catch {

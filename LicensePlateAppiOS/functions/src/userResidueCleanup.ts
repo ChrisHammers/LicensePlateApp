@@ -5,7 +5,7 @@
  * flag-set pipeline (FR-4 / FR-36) reuses the exact same machinery:
  *  - `removeAllFriendEdgesForUser` — deletes both directions of `friends` edges and
  *    decrements `friendCount` on the surviving side (previously inline in deleteAccount).
- *  - `searchIndexHintsForUser` — the username/email/phone hints `clearAllSearchIndexesForUser`
+ *  - `searchIndexHintsForUser` — the username/email hints `clearAllSearchIndexesForUser`
  *    needs, resolved from `users/{uid}` + `users/{uid}/private/contact`.
  *  - `expireOutOfFamilyPendingInvitesForChild` — FR-36: pending friend/family/trip invites
  *    targeting a newly flagged child from senders OUTSIDE the child's family flip to
@@ -21,9 +21,9 @@ import {
   otherFriendUserId,
 } from "./accountDeletionCore";
 import { PRIVATE_CONTACT_DOC } from "./userSearchIndex";
+import { pendingRequestIdentityRemoval } from "./pendingJoinRequestExpiry";
 import {
   normalizeEmail,
-  normalizePhoneE164,
   normalizeUsernameLower,
 } from "./userSearchCore";
 
@@ -72,7 +72,6 @@ export async function removeAllFriendEdgesForUser(
 export interface SearchIndexHints {
   userNameLower: string | null;
   emailLower: string | null;
-  phoneE164: string | null;
 }
 
 /**
@@ -96,9 +95,6 @@ export async function searchIndexHintsForUser(
   const emailHint =
     (typeof contactData.email === "string" ? contactData.email : null) ??
     (typeof userData.email === "string" ? userData.email : null);
-  const phoneHint =
-    (typeof contactData.phoneNumber === "string" ? contactData.phoneNumber : null) ??
-    (typeof userData.phoneNumber === "string" ? userData.phoneNumber : null);
 
   return {
     userNameLower:
@@ -111,12 +107,6 @@ export async function searchIndexHintsForUser(
         ? contactData.emailLower
         : emailHint
           ? normalizeEmail(emailHint)
-          : null,
-    phoneE164:
-      typeof contactData.phoneE164 === "string"
-        ? contactData.phoneE164
-        : phoneHint
-          ? normalizePhoneE164(phoneHint)
           : null,
   };
 }
@@ -145,8 +135,9 @@ export async function expireOutOfFamilyPendingInvitesForChild(
     if (typeof fromUserId === "string" && familyMembers.has(fromUserId)) {
       continue;
     }
-    // Mirrors expiration.ts: invites flip status only.
-    inviteBatch.update(doc.ref, { status: "expired" });
+    // Mirrors expiration.ts: the status flips, and (E2) a family invite's FR-86 invitee
+    // stamp goes with it.
+    inviteBatch.update(doc.ref, { status: "expired", ...pendingRequestIdentityRemoval() });
     inviteOps += 1;
   }
   if (inviteOps > 0) {

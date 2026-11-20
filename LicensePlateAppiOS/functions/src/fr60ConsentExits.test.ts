@@ -213,8 +213,9 @@ describe("FR-60(c): a declined never-consented child's account is deleted", () =
 
     await run.decide("parent", { familyId, requestId, response: "decline" });
 
-    // The captain's decline itself still lands.
-    expect(db().store.get(`families/${familyId}/pending/${requestId}`)!.status).toBe("declined");
+    // The captain's decline itself lands, and the declined row then goes with the account
+    // it was about (R9 / FR-50: decided rows are deleted with the account).
+    expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
     // And the account it was about no longer exists.
     expect(db().store.has("users/kid")).toBe(false);
     expect(db().store.has("user_progression/kid")).toBe(false);

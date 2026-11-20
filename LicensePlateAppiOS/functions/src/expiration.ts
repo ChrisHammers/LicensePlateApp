@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import {
+  pendingRequestIdentityRemoval,
   sweepUnansweredJoinRequests,
   unansweredJoinRequestCutoffMillis,
 } from "./pendingJoinRequestExpiry";
@@ -66,13 +67,15 @@ export const expireInvitesAndCodes = functions.pubsub
 
     // Expire pending invites past expiresAt. Every invite type now carries a finite
     // expiry — friend invites included, see FRIEND_INVITE_EXPIRY_DAYS in retentionCore.ts
-    // (FR-49b) — so this no longer filters by type.
+    // (FR-49b) — so this no longer filters by type. E2: a lapsed family invite no longer
+    // renders anywhere, so its FR-86 invitee stamp goes with the flip (a no-op on the other
+    // invite types, which carry none).
     const invitesResult = await flipExpiredDocuments(db, {
       collection: "invites",
       match: { field: "status", value: "pending" },
       timestampField: "expiresAt",
       cutoff: now,
-      update: { status: "expired" },
+      update: { status: "expired", ...pendingRequestIdentityRemoval() },
     });
 
     // Expire pending trip invites past expiresAt

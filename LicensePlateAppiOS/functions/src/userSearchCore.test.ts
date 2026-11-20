@@ -7,9 +7,7 @@ import {
   isSearchIndexEligible,
   isUsernameSearchableFromUserData,
   normalizeEmail,
-  normalizePhoneE164,
   normalizeUsernameLower,
-  phoneLookupDocId,
   toPublicSearchHit,
 } from "./userSearchCore";
 
@@ -35,35 +33,20 @@ describe("userSearchCore", () => {
     });
   });
 
-  describe("normalizePhoneE164", () => {
-    it("normalizes US formatted numbers", () => {
-      expect(normalizePhoneE164("(203) 555-1111")).toBe("+12035551111");
-    });
-    it("keeps already E.164", () => {
-      expect(normalizePhoneE164("+12035551111")).toBe("+12035551111");
-    });
-    it("returns null for garbage", () => {
-      expect(normalizePhoneE164("abc")).toBeNull();
-    });
-  });
-
-  describe("phoneLookupDocId", () => {
-    it("strips plus into p-prefix", () => {
-      expect(phoneLookupDocId("+12035551111")).toBe("p12035551111");
-    });
-  });
-
   describe("classifySearchQuery", () => {
     it("classifies email", () => {
       expect(classifySearchQuery("john@gmail.com")).toBe("email");
     });
-    it("classifies phone", () => {
-      expect(classifySearchQuery("(203) 555-1111")).toBe("phone");
+    // N3 (owner 2026-11-18): there is no phone modality. A phone-shaped query is a
+    // username query (and phone-shaped usernames are refused at creation).
+    it("never classifies a phone-shaped query as phone", () => {
+      expect(classifySearchQuery("(203) 555-1111")).toBe("username");
+      expect(classifySearchQuery("+12035551111")).toBe("username");
     });
     it("classifies username", () => {
       expect(classifySearchQuery("roadtripper")).toBe("username");
     });
-    it("falls back to username when digits fail phone parse", () => {
+    it("classifies short digit strings as username", () => {
       expect(classifySearchQuery("123")).toBe("username");
     });
   });
@@ -141,7 +124,7 @@ describe("userSearchCore", () => {
       };
 
       it("returns null for a child on every modality", () => {
-        for (const field of ["username", "email", "phone"] as const) {
+        for (const field of ["username", "email"] as const) {
           expect(toPublicSearchHit("kid", child, field)).toBeNull();
         }
       });
@@ -258,7 +241,7 @@ describe("userSearchCore", () => {
       expect(isSearchIndexEligible(consentedChild)).toBe(false);
       expect(isRegisteredForSearch(consentedChild)).toBe(false);
       expect(isUsernameSearchableFromUserData(consentedChild)).toBe(false);
-      for (const field of ["username", "email", "phone"] as const) {
+      for (const field of ["username", "email"] as const) {
         expect(toPublicSearchHit("kid", consentedChild, field)).toBeNull();
       }
       // Even if some future code path flipped isRegistered, the child check still holds.
@@ -313,9 +296,6 @@ describe("userSearchCore", () => {
     it("fully hashes every modality (see auditRedaction.test.ts for the leak checks)", () => {
       expect(auditQueryFingerprint("email", "john@gmail.com")).toMatch(
         /^email:[0-9a-f]{16}$/
-      );
-      expect(auditQueryFingerprint("phone", "(203) 555-1111")).toMatch(
-        /^phone:[0-9a-f]{16}$/
       );
       expect(auditQueryFingerprint("username", "roadtrip")).toMatch(
         /^username:[0-9a-f]{16}$/

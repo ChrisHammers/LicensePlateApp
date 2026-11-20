@@ -44,8 +44,8 @@ export async function processUser(
   // the exact predicate the production trigger (userSearch.ts's onUserProfileSearchIndexSync)
   // uses, and it already excludes children — but this script's actual defect was calling
   // isRegisteredForSearch() instead, which checks registration only with no child exclusion,
-  // so it silently re-indexed child accounts into usernames/ + user_lookup_email/ +
-  // user_lookup_phone/. `&& !isChild` re-asserts the exclusion explicitly right here, so
+  // so it silently re-indexed child accounts into usernames/ + user_lookup_email/ (and the
+  // since-removed phone index). `&& !isChild` re-asserts the exclusion explicitly right here, so
   // isRegistered can't go back to meaning "registered, child or not" the same way again —
   // it gates both the Auth-email fallback and every index write below.
   const isChild = isChildAccountUserData(data);
@@ -65,10 +65,6 @@ export async function processUser(
     typeof data.email === "string" && data.email.trim()
       ? data.email
       : null;
-  const phoneNumber =
-    typeof data.phoneNumber === "string" && data.phoneNumber.trim()
-      ? data.phoneNumber
-      : null;
 
   if (!email && isRegistered) {
     try {
@@ -79,7 +75,8 @@ export async function processUser(
     }
   }
 
-  const contact = buildContactFields(email, phoneNumber);
+  // N3 (owner 2026-11-18, "Delete it"): no phone number is copied or indexed.
+  const contact = buildContactFields(email);
 
   if (DRY_RUN) {
     console.log(
@@ -90,7 +87,6 @@ export async function processUser(
         isChild,
         userNameLower,
         hasEmail: !!contact.emailLower,
-        hasPhone: !!contact.phoneE164,
         stripPublicPii: STRIP_PUBLIC_PII,
       })
     );
@@ -123,15 +119,13 @@ export async function processUser(
     {
       email: contact.email,
       emailLower: contact.emailLower,
-      phoneNumber: contact.phoneNumber,
-      phoneE164: contact.phoneE164,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
     { merge: true }
   );
 
   // Same guard as syncUsernameSearchIndex above — isRegistered can never be true for a child,
-  // so this can never create a user_lookup_email/ or user_lookup_phone/ entry for one.
+  // so this can never create a user_lookup_email/ entry for one.
   await syncContactLookupIndexes({
     userId,
     isRegistered,

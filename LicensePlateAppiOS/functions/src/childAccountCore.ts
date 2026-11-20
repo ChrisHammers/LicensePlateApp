@@ -49,7 +49,7 @@ export const CHILD_CONSENT_EVENT_TYPES: readonly string[] = [
  * A date+slug version ("YYYY-MM-DD.slug") is acceptable when the wording change
  * lands in the same change as the bump — the change itself is the pin.
  */
-export const CONSENT_TEXT_VERSION = "2026-11-17.consent-scopes";
+export const CONSENT_TEXT_VERSION = "2026-11-19.consent-scopes";
 export const AFFIRMATION_VERSION = "1.0.0-2026-08-10";
 
 /**
@@ -69,7 +69,9 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
   termsOfService: "2026-08-09.c54758ed",
   // 2026-11-17 (F-21 slice 2): §12 rewritten — the intro plus the per-scope subsections
   // 12.1–12.5 the consent cards link to, and the "Last updated" date.
-  privacyPolicy: "2026-11-17.consent-scopes",
+  // 2026-11-19: §7 and §10 no longer mention phone-number discovery (removed by N3), and
+  // the "Last updated" date moved with them (owner rule: the date changes with the text).
+  privacyPolicy: "2026-11-19.consent-scopes",
 };
 
 /**

@@ -4,8 +4,9 @@
  * `firebase-admin` replaced by a `FakeFirestore`.
  *
  * FR-11 — the index syncers treat a child exactly like a non-registered account: they never
- * create `usernames` / `user_lookup_email` / `user_lookup_phone` entries, and they remove
- * any that already exist. The load-bearing case is the **purge-failure backstop** (§14,
+ * create `usernames` / `user_lookup_email` entries, and they remove any that already exist.
+ * (N3, owner 2026-11-18: the phone index is gone — `indexRows` still watches its old prefix
+ * so a regression that recreated it would show here.) The load-bearing case is the **purge-failure backstop** (§14,
  * FR-4): the flag-set batch's follow-on purge is deliberately non-atomic, so this trigger —
  * the one place every `users/{uid}` write funnels through — must repair the residue on the
  * child's next profile write. Those tests seed the store as if the purge never ran.
@@ -134,10 +135,6 @@ async function runSearch(callerId: string, query: string): Promise<SearchRespons
 function seedStaleIndexResidue(userId: string): void {
   db().seed(`usernames/kidracer`, { userId });
   db().seed(`user_lookup_email/kid@example.com`, { userId });
-  db().seed(`user_lookup_phone/p12035551111`, {
-    userId,
-    phoneE164: "+12035551111",
-  });
 }
 
 function indexRows(): string[] {
@@ -192,7 +189,7 @@ describe("FR-11: index syncers exclude children (profile trigger)", () => {
       phoneE164: "+12035551111",
     });
     seedStaleIndexResidue("kid");
-    expect(indexRows()).toHaveLength(3);
+    expect(indexRows()).toHaveLength(2);
 
     await fireProfileWrite("kid", null, db().store.get("users/kid")!);
 
@@ -255,7 +252,8 @@ describe("FR-11: index syncers exclude children (profile trigger)", () => {
     expect(indexRows()).toEqual(["user_lookup_email/kid@example.com"]);
   });
 
-  it("regression: an adult still gets username + contact index entries", async () => {
+  // N3: the adult's phone number (a stale pre-removal value) creates no lookup row.
+  it("regression: an adult still gets username + email index entries, never a phone row", async () => {
     const adult = {
       userName: "Grown",
       isRegistered: true,
@@ -268,7 +266,6 @@ describe("FR-11: index syncers exclude children (profile trigger)", () => {
 
     expect(indexRows()).toEqual([
       "user_lookup_email/grown@example.com",
-      "user_lookup_phone/p12035552222",
       "usernames/grown",
     ]);
     expect(db().store.get("usernames/grown")).toMatchObject({ userId: "adult" });
@@ -305,7 +302,6 @@ describe("FR-11: index syncers exclude children (contact trigger)", () => {
   it("removes existing lookup rows when the contact doc is rewritten for a child", async () => {
     db().seed("users/kid", { isRegistered: true, isChildAccount: true });
     db().seed("user_lookup_email/kid@example.com", { userId: "kid" });
-    db().seed("user_lookup_phone/p12035551111", { userId: "kid" });
 
     await fireContactWrite("kid", null, {
       email: "kid@example.com",

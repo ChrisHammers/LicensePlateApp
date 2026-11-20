@@ -998,9 +998,7 @@ struct SettingNavigationRow: View {
 #Preview("Share Data Toggle Row") {
     struct PreviewWrapper: View {
         @State private var email: String? = "user@example.com"
-        @State private var phone: String? = nil
         @State private var isEmailPublic = false
-        @State private var isPhonePublic = true
         
         var body: some View {
             List {
@@ -1014,19 +1012,6 @@ struct SettingNavigationRow: View {
                     },
                     onCancel: {
                         print("Cancelled email edit")
-                    }
-                )
-                
-                SettingShareDataToggleRow(
-                    title: "Phone",
-                    value: $phone,
-                    isOn: $isPhonePublic,
-                    isEditable: true,
-                    onSave: {
-                        print("Saved phone: \(phone ?? "nil")")
-                    },
-                    onCancel: {
-                        print("Cancelled phone edit")
                     }
                 )
             }

@@ -640,8 +640,8 @@ struct ChildDataInventory: Equatable, Sendable {
     struct SearchIndexes: Equatable, Sendable {
         var usernameIndexed = false
         var emailIndexed = false
-        var phoneIndexed = false
-        var anyIndexed: Bool { usernameIndexed || emailIndexed || phoneIndexed }
+        // N3 (owner 2026-11-18): no phone lookup index exists, so none is reported.
+        var anyIndexed: Bool { usernameIndexed || emailIndexed }
     }
 
     struct Gameplay: Equatable, Sendable {
@@ -727,8 +727,7 @@ struct ChildDataInventory: Equatable, Sendable {
         if let search = sections["search_indexes"] as? [String: Any] {
             inventory.searchIndexes = SearchIndexes(
                 usernameIndexed: search["usernameIndexed"] as? Bool ?? false,
-                emailIndexed: search["emailIndexed"] as? Bool ?? false,
-                phoneIndexed: search["phoneIndexed"] as? Bool ?? false
+                emailIndexed: search["emailIndexed"] as? Bool ?? false
             )
         }
 

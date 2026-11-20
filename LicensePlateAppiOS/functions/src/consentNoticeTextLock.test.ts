@@ -44,7 +44,7 @@ describe("consent-notice-text lock (F-21)", () => {
     // notice-v1 (slice 2) records carry the pre-restatement wording; v2 adds it in
     // English; v3 adds es-419 and fr-CA and moves the rest of the notice text in.
     expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
-    expect(CONSENT_TEXT_VERSION).toBe("2026-11-17.consent-scopes");
+    expect(CONSENT_TEXT_VERSION).toBe("2026-11-19.consent-scopes");
     expect(CONSENT_TEXT_HASH).toBe(
       "d40407aaf657e820a72f16c39cfeef4e2d200db1847838e3f856169a409a40a7"
     );

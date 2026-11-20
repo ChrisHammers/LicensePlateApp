@@ -13,40 +13,24 @@ struct ContactSearchNormalizationTests {
         #expect(ContactSearchNormalization.emailLower("   ") == nil)
     }
 
-    @Test func phoneE164USFormatsTenDigit() {
-        #expect(ContactSearchNormalization.phoneE164US("(203) 555-1111") == "+12035551111")
-        #expect(ContactSearchNormalization.phoneE164US("12035551111") == "+12035551111")
-        #expect(ContactSearchNormalization.phoneE164US("+12035551111") == "+12035551111")
-    }
-
     @Test func userNameLower() {
         #expect(ContactSearchNormalization.userNameLower(" RoadTrip ") == "roadtrip")
     }
 
     @Test func privateContactMergeFieldsOmitsMissingValues() {
-        #expect(ContactSearchNormalization.privateContactMergeFields(email: nil, phoneNumber: nil) == nil)
-        #expect(ContactSearchNormalization.privateContactMergeFields(email: "  ", phoneNumber: "") == nil)
+        #expect(ContactSearchNormalization.privateContactMergeFields(email: nil) == nil)
+        #expect(ContactSearchNormalization.privateContactMergeFields(email: "  ") == nil)
 
         let emailOnly = ContactSearchNormalization.privateContactMergeFields(
-            email: "  John@Gmail.COM ",
-            phoneNumber: nil
+            email: "  John@Gmail.COM "
         )
         #expect(emailOnly == [
             "email": "John@Gmail.COM",
             "emailLower": "john@gmail.com",
         ])
+        // N3: no phone key is ever produced.
         #expect(emailOnly?["phoneNumber"] == nil)
         #expect(emailOnly?["phoneE164"] == nil)
-
-        let phoneOnly = ContactSearchNormalization.privateContactMergeFields(
-            email: nil,
-            phoneNumber: "(203) 555-1111"
-        )
-        #expect(phoneOnly == [
-            "phoneNumber": "(203) 555-1111",
-            "phoneE164": "+12035551111",
-        ])
-        #expect(phoneOnly?["email"] == nil)
     }
 }
 

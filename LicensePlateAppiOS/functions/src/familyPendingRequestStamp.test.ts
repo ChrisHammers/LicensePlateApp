@@ -65,6 +65,8 @@ import {
   buildPendingFamilyRequestStamp,
 } from "./familyJoinRequestIntegrity";
 import { deleteProvisionalChildAccountIfNeverConsented } from "./provisionalChildAccounts";
+import { executeAccountDeletionForUser } from "./accountDeletion";
+import { expireOutOfFamilyPendingInvitesForChild } from "./userResidueCleanup";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -389,11 +391,11 @@ describe("FR-88: every resolution clears the stamp", () => {
       expect(stampOn("kid")).toBe("__delete__");
     } else {
       await run.decline("captain", { familyId, requestId });
-      expect(
-        db().store.get(`families/${familyId}/pending/legacy-dupe`)?.status
-      ).toBe("declined");
-      // The decline deleted this never-consented account outright, stamp included.
+      // The decline deleted this never-consented account outright, stamp included — and
+      // with it (R9 / FR-50) every decided row it made, the declined duplicate included.
       expect(db().store.has("users/kid")).toBe(false);
+      expect(db().store.has(`families/${familyId}/pending/legacy-dupe`)).toBe(false);
+      expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
     }
     expect(liveRowsIn(familyId)).toHaveLength(0);
   });
@@ -487,5 +489,234 @@ describe("FR-88: every resolution clears the stamp", () => {
     // The captain's ONE write carried both jobs: the membership exit and the stamp clear.
     expect(stampOn("captain")).toBe("__delete__");
     expect(db().store.get("users/captain")?.activeFamilyId).toBe("__delete__");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E2 (owner 2026-11-18): a decided request or invite stops keeping the requester's name
+// ---------------------------------------------------------------------------
+
+describe("E2: every decision strips the FR-86 identity stamp, lineage kept", () => {
+  /** `FakeFirestore` keeps the delete sentinel verbatim, so "__delete__" IS the removal. */
+  function expectIdentityStripped(data: Record<string, unknown> | undefined): void {
+    expect(data?.userName).toBe("__delete__");
+    expect(data?.avatarId).toBe("__delete__");
+  }
+
+  function seedAdult(uid: string): void {
+    db().seed(`users/${uid}`, { userName: "Grownup", avatarId: "fox" });
+  }
+
+  async function adultAwaitingApproval(): Promise<{ familyId: string; requestId: string }> {
+    seedAdult("adult");
+    return childAwaitingApproval("adult");
+  }
+
+  it("the live row and the live invite carry the stamp while the decision is open", async () => {
+    const { familyId, requestId } = await childAwaitingApproval();
+    expect(db().store.get(`families/${familyId}/pending/${requestId}`)).toMatchObject({
+      userName: "Speedy",
+      avatarId: "scout_otter",
+    });
+    await run.approve("captain", {
+      familyId,
+      requestId,
+      isChild: true,
+      consentAcknowledged: true,
+      guardianAffirmed: true,
+      ...LAUNCH_CONSENT_PAYLOAD,
+    });
+    // awaiting_guardian is still live: the captain's row still names the child.
+    expect(db().store.get(`families/${familyId}/pending/${requestId}`)).toMatchObject({
+      status: "awaiting_guardian",
+      userName: "Speedy",
+      avatarId: "scout_otter",
+    });
+  });
+
+  it("a child approval strips it when the guardian's confirmation commits", async () => {
+    const { familyId, requestId } = await childAwaitingApproval();
+    const rowPath = `families/${familyId}/pending/${requestId}`;
+    const lineage = db().store.get(rowPath)!.originInviteId;
+    await run.approve("captain", {
+      familyId,
+      requestId,
+      isChild: true,
+      consentAcknowledged: true,
+      guardianAffirmed: true,
+      ...LAUNCH_CONSENT_PAYLOAD,
+    });
+    expect((await confirmGuardianConsent(db(), { familyId, childUserId: "kid" })).committed).toBe(
+      true
+    );
+
+    const row = db().store.get(rowPath)!;
+    expect(row.status).toBe("approved");
+    expectIdentityStripped(row);
+    expect(row.userId).toBe("kid");
+    expect(row.originInviteId).toBe(lineage);
+  });
+
+  it("an adult approval strips it in the membership batch", async () => {
+    const { familyId, requestId } = await adultAwaitingApproval();
+    await run.approve("captain", { familyId, requestId });
+
+    const row = db().store.get(`families/${familyId}/pending/${requestId}`)!;
+    expect(row.status).toBe("approved");
+    expectIdentityStripped(row);
+    expect(row.originInviteId).toEqual(expect.any(String));
+  });
+
+  it("a decline strips it", async () => {
+    const { familyId, requestId } = await adultAwaitingApproval();
+    await run.decline("captain", { familyId, requestId });
+
+    const row = db().store.get(`families/${familyId}/pending/${requestId}`)!;
+    expect(row.status).toBe("declined");
+    expectIdentityStripped(row);
+    expect(row.originInviteId).toEqual(expect.any(String));
+  });
+
+  it("answering an invite strips the invite's invitee stamp, accept and decline", async () => {
+    const { familyId } = await run.createFamily("captain", "Hammers");
+    const { code } = await run.createShareCode("captain", familyId);
+    const { inviteId } = await run.redeemShareCode("kid", code);
+    expect(db().store.get(`invites/${inviteId}`)).toMatchObject({ userName: "Speedy" });
+    await run.acceptInvite("kid", inviteId);
+    expect(db().store.get(`invites/${inviteId}`)?.status).toBe("accepted");
+    expectIdentityStripped(db().store.get(`invites/${inviteId}`));
+
+    seedAdult("adult");
+    const second = await run.createShareCode("captain", familyId);
+    const { inviteId: declinedId } = await run.redeemShareCode("adult", second.code);
+    await (respondToFamilyInvite_UserStep as unknown as Runnable).run(
+      { inviteId: declinedId, response: "decline" },
+      context("adult")
+    );
+    expect(db().store.get(`invites/${declinedId}`)?.status).toBe("declined");
+    expectIdentityStripped(db().store.get(`invites/${declinedId}`));
+  });
+
+  it("accepting an invite retires duplicate live rows with the stamp stripped", async () => {
+    const { familyId } = await run.createFamily("captain", "Hammers");
+    for (const id of ["dupA", "dupB"]) {
+      db().seed(`families/${familyId}/pending/${id}`, {
+        userId: "kid",
+        status: "pending",
+        userName: "Speedy",
+        avatarId: "scout_otter",
+      });
+    }
+    const { code } = await run.createShareCode("captain", familyId);
+    const { inviteId } = await run.redeemShareCode("kid", code);
+    await run.acceptInvite("kid", inviteId);
+
+    const rows = [...db().store.entries()].filter(([path]) =>
+      path.startsWith(`families/${familyId}/pending/`)
+    );
+    const retired = rows.filter(([, row]) => row.status === "expired");
+    expect(retired).toHaveLength(1);
+    expectIdentityStripped(retired[0][1]);
+    expect(retired[0][1].userId).toBe("kid");
+    // The surviving row is the live one and still names the requester for the captain.
+    expect(rows.filter(([, row]) => row.status === "pending")).toHaveLength(1);
+  });
+
+  it("the FR-36 out-of-family invite expiry strips a family invite's invitee stamp", async () => {
+    db().seed("invites/outsideFamily", {
+      type: "family",
+      fromUserId: "stranger",
+      toUserId: "kid",
+      status: "pending",
+      userName: "Speedy",
+      avatarId: "scout_otter",
+    });
+    await expireOutOfFamilyPendingInvitesForChild(db() as never, {
+      childUserId: "kid",
+      familyMemberIds: ["captain"],
+    });
+    const invite = db().store.get("invites/outsideFamily");
+    expect(invite?.status).toBe("expired");
+    expectIdentityStripped(invite);
+  });
+
+  it("deleting the requester's account deletes their rows, still waiting or decided (R9)", async () => {
+    const { familyId, requestId } = await adultAwaitingApproval();
+    db().seed("families/famOld/pending/old-row", {
+      userId: "adult",
+      status: "declined",
+      userName: "Grownup",
+      avatarId: "fox",
+      originInviteId: "inv-old",
+    });
+
+    await executeAccountDeletionForUser(db() as never, {
+      userId: "adult",
+      actorId: "adult",
+      clientMetadata: null,
+    });
+
+    expect(db().store.has(`families/${familyId}/pending/${requestId}`)).toBe(false);
+    expect(db().store.has("families/famOld/pending/old-row")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R9 / FR-50 (owner 2026-11-19): a deleted account's join-request rows are deleted
+// ---------------------------------------------------------------------------
+
+describe("R9: account deletion deletes the requester's join-request rows", () => {
+  function pendingRows(): Array<[string, Record<string, unknown>]> {
+    return [...db().store.entries()].filter(([path]) => /^families\/[^/]+\/pending\//.test(path));
+  }
+
+  it("deletes every row the account made, in every family and status; other people's rows are untouched", async () => {
+    db().seed("users/adult", { userName: "Grownup", avatarId: "fox" });
+    db().seed("families/famA/pending/approved-row", { userId: "adult", status: "approved" });
+    db().seed("families/famD/pending/waiting-row", {
+      userId: "adult",
+      status: "pending",
+      userName: "Grownup",
+      avatarId: "fox",
+    });
+    db().seed("families/famB/pending/declined-row", {
+      userId: "adult",
+      status: "declined",
+      userName: "Grownup",
+    });
+    db().seed("families/famC/pending/expired-row", { userId: "adult", status: "expired" });
+    const othersDecided = { userId: "other", status: "declined", originInviteId: "inv-o" };
+    const othersLive = {
+      userId: "other",
+      status: "pending",
+      userName: "Other",
+      avatarId: "owl",
+    };
+    const othersAwaiting = { userId: "kid2", status: "awaiting_guardian", userName: "Kid2" };
+    db().seed("families/famA/pending/others-decided", othersDecided);
+    db().seed("families/famB/pending/others-live", othersLive);
+    db().seed("families/famC/pending/others-awaiting", othersAwaiting);
+
+    await executeAccountDeletionForUser(db() as never, {
+      userId: "adult",
+      actorId: "adult",
+      clientMetadata: null,
+    });
+
+    expect(pendingRows().filter(([, row]) => row.userId === "adult")).toEqual([]);
+    expect(db().store.get("families/famA/pending/others-decided")).toEqual(othersDecided);
+    expect(db().store.get("families/famB/pending/others-live")).toEqual(othersLive);
+    expect(db().store.get("families/famC/pending/others-awaiting")).toEqual(othersAwaiting);
+  });
+
+  it("is idempotent: a second run over the same account changes nothing", async () => {
+    db().seed("users/adult", { userName: "Grownup" });
+    db().seed("families/famA/pending/approved-row", { userId: "adult", status: "approved" });
+    const input = { userId: "adult", actorId: "adult", clientMetadata: null };
+    await executeAccountDeletionForUser(db() as never, input);
+    const after = pendingRows();
+    await executeAccountDeletionForUser(db() as never, input);
+    expect(pendingRows()).toEqual(after);
+    expect(after).toEqual([]);
   });
 });

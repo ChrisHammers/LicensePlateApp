@@ -199,6 +199,90 @@ export function isPlusNoticeDue(
 }
 
 // ---------------------------------------------------------------------------
+// R5 (owner 2026-11-18): a request is kept only while something still reads it
+// ---------------------------------------------------------------------------
+
+/**
+ * What a request document holds once its last duty is done. The legal evidence of consent
+ * is NOT this document: both FR-64 commits copy the scope vector, both text versions, the
+ * policy versions and the request id into the GRANTED audit row and
+ * `users/{child}/private/guardianship`. After a CONFIRMED request's plus notice is sent
+ * (or abandoned), the only remaining reader is the confirmation endpoint answering a
+ * re-opened link ("Already confirmed"), and `decideConsentConfirmation` reads exactly
+ * status, expiry, attempts and the nonce hash; the page language comes from
+ * noticeLanguage. `attempts` stays so a link locked by brute force stays locked. The
+ * plus-notice stamps stay so `isPlusNoticeDue` never sees the tombstone as due again.
+ * Nothing that names a person or a family survives: no child or family name, no uid, no
+ * address, no provider message id, no link nonce, no scope evidence.
+ */
+export const CONSENT_REQUEST_TOMBSTONE_KEYS: readonly string[] = [
+  "status",
+  "kind",
+  "nonceHash",
+  "expiresAtMillis",
+  "noticeLanguage",
+  "attempts",
+  "requestedAtMillis",
+  "confirmedAtMillis",
+  "plusNoticeSentAtMillis",
+  "plusNoticeAbandonedAtMillis",
+];
+
+/** Stamped on a tombstone when it is written; part of the tombstone's key set. */
+export const CONSENT_REQUEST_STRIPPED_AT_FIELD = "strippedAtMillis";
+
+/** The tombstone for a request: the whitelisted keys it holds, plus the strip stamp. */
+export function buildConsentRequestTombstone(
+  data: Record<string, unknown>,
+  nowMillis: number
+): Record<string, unknown> {
+  const tombstone: Record<string, unknown> = {};
+  for (const key of CONSENT_REQUEST_TOMBSTONE_KEYS) {
+    if (data[key] !== undefined) tombstone[key] = data[key];
+  }
+  tombstone[CONSENT_REQUEST_STRIPPED_AT_FIELD] = nowMillis;
+  return tombstone;
+}
+
+export type ConsentRequestRetentionAction = "keep" | "strip" | "delete";
+
+/**
+ * R5: what retention does with one request document now.
+ *
+ *  - `pending` → keep. The email trigger, the confirm endpoint, reuse / supersede, the
+ *    expiry sweep and the nightly reconcile's pending window all read the live document.
+ *  - `confirmed`, plus notice neither sent nor abandoned → keep. The plus-notice job needs
+ *    the address, both names, kind, language and vector; the reconcile's overdue check
+ *    needs `confirmedAtMillis`.
+ *  - `confirmed`, plus notice done → strip to the tombstone while the link could still be
+ *    opened (before `expiresAtMillis`); delete once it has expired, or at once when it is
+ *    already past expiry. A document that is already a tombstone is kept until then.
+ *  - any other status (`superseded`, `expired`, anything unknown) → delete. A superseded
+ *    link is refused uniformly, which is exactly what a missing document answers, and
+ *    `expired` is only ever written after the expiry has passed.
+ */
+export function consentRequestRetentionAction(
+  data: Record<string, unknown>,
+  nowMillis: number
+): ConsentRequestRetentionAction {
+  if (data.status === CONSENT_REQUEST_STATUS.pending) return "keep";
+  if (data.status !== CONSENT_REQUEST_STATUS.confirmed) return "delete";
+  if (data.plusNoticeSentAtMillis === undefined && data.plusNoticeAbandonedAtMillis === undefined) {
+    return "keep";
+  }
+  if (typeof data.expiresAtMillis !== "number" || data.expiresAtMillis <= nowMillis) {
+    return "delete";
+  }
+  const isTombstone =
+    data[CONSENT_REQUEST_STRIPPED_AT_FIELD] !== undefined &&
+    Object.keys(data).every(
+      (key) =>
+        key === CONSENT_REQUEST_STRIPPED_AT_FIELD || CONSENT_REQUEST_TOMBSTONE_KEYS.includes(key)
+    );
+  return isTombstone ? "keep" : "strip";
+}
+
+// ---------------------------------------------------------------------------
 // Nonce + confirmation token
 // ---------------------------------------------------------------------------
 

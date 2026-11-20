@@ -97,8 +97,37 @@ struct LinkedPlatformFirestoreTests {
         #expect(entry["platform"] as? String == "Google")
         #expect(entry["platformUserId"] as? String == "google-uid-1")
         #expect(entry["email"] as? String == "kid@example.com")
-        #expect(entry["phoneNumber"] as? String == "+15551234567")
         #expect(entry["displayName"] as? String == "Kid Example")
+        // N3: a phone number on a pre-removal local row is never written.
+        #expect(entry["phoneNumber"] == nil)
+    }
+
+    /// N3: a stale `phoneNumber` an old dev `private/contact` still carries is never merged back.
+    @Test func mergingIgnoresAStalePrivatePhoneNumber() {
+        let stale: [[String: Any]] = [[
+            "platform": "Google",
+            "platformUserId": "google-uid-1",
+            "phoneNumber": "+15551234567",
+        ]]
+        let merged = LinkedPlatformFirestore.merging([apple, google].map { platform in
+            var copy = platform
+            copy.phoneNumber = nil
+            return copy
+        }, privateEntries: stale)
+        #expect(merged.allSatisfy { $0.phoneNumber == nil })
+    }
+
+    /// N3: a platform whose only contact value is a phone number writes nothing at all.
+    @Test func privateContactEntriesIgnoreAPhoneOnlyPlatform() {
+        let phoneOnly = LinkedPlatform(
+            platform: .google,
+            platformUserId: "google-uid-1",
+            linkedAt: .now,
+            email: nil,
+            phoneNumber: "+15551234567",
+            displayName: nil
+        )
+        #expect(LinkedPlatformFirestore.privateContactEntries(from: [phoneOnly]) == nil)
     }
 
     @Test func privateContactEntriesAreNilWhenNothingToWrite() {
@@ -131,8 +160,8 @@ struct LinkedPlatformFirestoreTests {
 
         #expect(merged.count == 2)
         #expect(merged[0].email == "kid@example.com")
-        #expect(merged[0].phoneNumber == "+15551234567")
         #expect(merged[0].displayName == "Kid Example")
+        #expect(merged[0].phoneNumber == nil)
         // Untouched platform stays contact-free.
         #expect(merged[1].email == nil)
         #expect(merged[1].displayName == nil)
@@ -159,6 +188,16 @@ struct UserSearchInviteMethodTests {
     @Test func inviteMethodMapsMatchFieldForCloudFunctionGates() {
         #expect(UserRepository.UserSearchResult.MatchField.username.inviteMethod == "search")
         #expect(UserRepository.UserSearchResult.MatchField.email.inviteMethod == "search")
-        #expect(UserRepository.UserSearchResult.MatchField.phone.inviteMethod == "search")
+    }
+
+    /// N3: the server no longer has a phone modality; a stray "phone" match maps to username.
+    @MainActor
+    @Test func aPhoneMatchFieldIsNoLongerRecognized() throws {
+        let hit = try #require(UserRepository.PublicUserSearchHit(firestoreValue: [
+            "userId": "u1",
+            "userName": "Racer",
+            "matchedField": "phone",
+        ]))
+        #expect(hit.matchedField == .username)
     }
 }

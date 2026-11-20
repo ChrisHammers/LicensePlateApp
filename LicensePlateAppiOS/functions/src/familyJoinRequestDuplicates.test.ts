@@ -437,12 +437,10 @@ describe("F-44 (b/d): decline clears wedged rows", () => {
 
     await run.decline("captain", { familyId, requestId: requestIds[0] });
 
-    expect(db().store.get(`families/${familyId}/pending/${requestIds[0]}`)?.status).toBe(
-      "declined"
-    );
-    expect(db().store.get(`families/${familyId}/pending/${requestIds[1]}`)?.status).toBe(
-      "declined"
-    );
+    // Both rows were declined in the one batch, then deleted with the account they belong to
+    // (R9 / FR-50: an account's decided rows go with it).
+    expect(db().store.has(`families/${familyId}/pending/${requestIds[0]}`)).toBe(false);
+    expect(db().store.has(`families/${familyId}/pending/${requestIds[1]}`)).toBe(false);
     // FR-60(c) still fires — consent was refused and no row survives to be stranded.
     expect(db().store.has("users/kid")).toBe(false);
     expect(holder.deletedAuthUsers).toEqual(["kid"]);
@@ -476,6 +474,23 @@ describe("F-44 (b/d): decline clears wedged rows", () => {
     expect(holder.deletedAuthUsers).toEqual([]);
   });
 
+  it("approving a row deleted with its declined account is refused as not found (R9)", async () => {
+    const { familyId, requestIds } = await seedLegacyDuplicateRows();
+    await run.decline("captain", { familyId, requestId: requestIds[0] });
+    expect(db().store.has("users/kid")).toBe(false);
+
+    await expect(
+      run.approve("captain", {
+        familyId,
+        requestId: requestIds[1],
+        isChild: true,
+        consentAcknowledged: true,
+        guardianAffirmed: true,
+        ...LAUNCH_CONSENT_PAYLOAD,
+      })
+    ).rejects.toMatchObject({ code: "not-found" });
+  });
+
   it("re-declining an already-declined row is an idempotent success", async () => {
     const { familyId, requestIds } = await seedLegacyDuplicateRows();
 
@@ -487,6 +502,10 @@ describe("F-44 (b/d): decline clears wedged rows", () => {
 
   it("still refuses to APPROVE a row that was already declined", async () => {
     const { familyId, requestIds } = await seedLegacyDuplicateRows();
+    // A row whose account still exists after the decline: the uid's flag is cleared so the
+    // decline does not end the account (FR-60(c)), and its declined rows stay (R9 deletes
+    // decided rows only with the account).
+    db().seed("users/kid", { userName: "Speedy", avatarId: "scout_otter" });
     await run.decline("captain", { familyId, requestId: requestIds[0] });
 
     await expect(

@@ -1047,7 +1047,7 @@ struct PrivacyView: View {
             ),
             PolicySection(
                 title: "7. How We Share Information".localized,
-                body: "Service providers process data on our behalf: Google (Firebase authentication, database, cloud functions, analytics, crash reporting, and push notifications, plus Google Maps and AdMob advertising), Apple (sign-in, speech recognition, and maps), RevenueCat (purchases), and Resend (service emails). Other players can see your username, avatar, and gameplay activity in trips you share with them, and in your friends and family groups. Your email address and phone number can be used by other users to find you only if you turn those options on — they are off by default. We may disclose information when required by law, to protect our players or the Service, or as part of a merger, acquisition, or sale of assets. We do not sell your personal information.".localized
+                body: "Service providers process data on our behalf: Google (Firebase authentication, database, cloud functions, analytics, crash reporting, and push notifications, plus Google Maps and AdMob advertising), Apple (sign-in, speech recognition, and maps), RevenueCat (purchases), and Resend (service emails). Other players can see your username, avatar, and gameplay activity in trips you share with them, and in your friends and family groups. Your email address can be used by other users to find you only if you turn that option on — it is off by default. We may disclose information when required by law, to protect our players or the Service, or as part of a merger, acquisition, or sale of assets. We do not sell your personal information.".localized
             ),
             PolicySection(
                 title: "8. Advertising".localized,
@@ -1059,7 +1059,7 @@ struct PrivacyView: View {
             ),
             PolicySection(
                 title: "10. Your Rights and Choices".localized,
-                body: "You can update your profile in the app, control location, microphone, camera, photo, and notification permissions in your device settings, and control whether others can find you by email or phone number in your privacy settings. Depending on where you live — including California, the EEA, the United Kingdom, and Canada — you may also have the right to access, correct, delete, or receive a copy of your personal data, to object to or restrict certain processing, to withdraw consent, and not to be discriminated against for exercising your rights. To exercise any of these rights, use the in-app controls or contact us at support@roadtriproyale.com. You may also lodge a complaint with your local data protection authority.".localized
+                body: "You can update your profile in the app, control location, microphone, camera, photo, and notification permissions in your device settings, and control whether others can find you by email in your privacy settings. Depending on where you live — including California, the EEA, the United Kingdom, and Canada — you may also have the right to access, correct, delete, or receive a copy of your personal data, to object to or restrict certain processing, to withdraw consent, and not to be discriminated against for exercising your rights. To exercise any of these rights, use the in-app controls or contact us at support@roadtriproyale.com. You may also lodge a complaint with your local data protection authority.".localized
             ),
             PolicySection(
                 title: "11. Account Deletion".localized,

@@ -55,6 +55,154 @@ enum PushTokenEligibilityPolicy {
     }
 }
 
+// MARK: - Push routing ends with the account that registered it (pure policy)
+
+/// R6 (owner 2026-11-18): the single definition of "this session change takes the outgoing
+/// account's push token with it".
+///
+/// `users/{uid}/private/fcm` is how the server reaches THIS device for THAT account. When the
+/// device stops representing the account — a sign-out, a sign-in to another account, a detach,
+/// a transferred-child adoption — the token has to go first, or the old account's family and
+/// trip notifications keep arriving for whoever uses the device next. When the session goes on
+/// as the SAME uid (a credential linked to the anonymous user) nothing ends, and the token stays.
+enum PushTokenSessionEndPolicy {
+    /// - Parameters:
+    ///   - outgoingUid: the uid Auth represents now; nil when there is no session.
+    ///   - incomingUid: the uid the session represents afterwards, when it is known in advance.
+    ///     nil for a sign-out, and for a sign-in whose account is only known once it lands —
+    ///     both count as the account changing.
+    static func mustReleaseToken(outgoingUid: String?, incomingUid: String?) -> Bool {
+        guard let outgoingUid, !outgoingUid.isEmpty else { return false }
+        return outgoingUid != incomingUid
+    }
+
+    /// After a sign-in that may have replaced the session: whether this flow must register a
+    /// token itself. `RootView` registers whenever the local player's uid CHANGES, so only the
+    /// cases it cannot see are left here — the session that was released and then continued
+    /// (the sign-in failed, or named the account already held), and a sign-in back into the
+    /// account the local player already names (after a plain sign-out the row keeps its uid).
+    static func mustRegisterAfterSignIn(
+        liveUid: String?,
+        outgoingUid: String?,
+        localPlayerUid: String?
+    ) -> Bool {
+        guard let liveUid, !liveUid.isEmpty else { return false }
+        return liveUid == outgoingUid || liveUid == localPlayerUid
+    }
+}
+
+/// R6: what a release does, as injectable operations so the rule is testable without Firebase.
+struct PushTokenReleaseOperations {
+    /// The uid Auth represents right now.
+    var currentAuthUid: () -> String?
+    /// This device's current FCM token from the SDK's local cache — no network, never mints.
+    /// nil when the device holds no token, in which case there is nothing of ours to release.
+    var currentDeviceToken: () -> String?
+    /// The `token` field of `users/{uid}/private/fcm` (nil when absent). `cacheOnly` offline.
+    var readStoredToken: (_ uid: String, _ cacheOnly: Bool) async throws -> String?
+    /// Enqueues the delete of `users/{uid}/private/fcm` AT ONCE — so it is queued under the
+    /// session Auth holds now — and reports the server's acknowledgement through the callback.
+    /// Rules let only the owner do this.
+    var enqueueStoredTokenDelete: (_ uid: String, _ acknowledged: @escaping (Error?) -> Void) -> Void
+    /// `Messaging.deleteToken()`: invalidates this device's token at FCM, so a stored copy the
+    /// first half could not remove can no longer reach the device either.
+    var deleteDeviceToken: () async throws -> Void
+    var recordFailure: (Error, String) -> Void
+    /// How long an ONLINE sign-out waits on each network step. Sign-out is LOCAL (§3.1.1
+    /// item 8): offline it waits on none of them.
+    var timeoutSeconds: TimeInterval
+
+    static let live = PushTokenReleaseOperations(
+        currentAuthUid: {
+            #if canImport(FirebaseAuth)
+            return Auth.auth().currentUser?.uid
+            #else
+            return nil
+            #endif
+        },
+        currentDeviceToken: {
+            #if canImport(FirebaseMessaging)
+            return Messaging.messaging().fcmToken
+            #else
+            return nil
+            #endif
+        },
+        readStoredToken: { try await UserRepository.shared.storedFCMToken(userId: $0, cacheOnly: $1) },
+        enqueueStoredTokenDelete: { UserRepository.shared.clearFCMToken(userId: $0, acknowledged: $1) },
+        deleteDeviceToken: {
+            #if canImport(FirebaseMessaging)
+            try await Messaging.messaging().deleteToken()
+            #endif
+        },
+        recordFailure: { CrashReportingService.shared.record(error: $0, context: $1) },
+        timeoutSeconds: 5
+    )
+}
+
+/// The exactly-once gate `PushTokenBoundedWait` resumes through. Lock-backed and nonisolated, so
+/// it stays correct whichever thread a completion callback arrives on.
+nonisolated final class PushTokenOnceLatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = true
+
+    /// True for the first caller only.
+    func close() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isOpen else { return false }
+        isOpen = false
+        return true
+    }
+}
+
+/// Waits for a piece of work at most `seconds`. The work is not cancelled on timeout — an
+/// offline Firestore delete stays queued — the caller simply stops waiting for it.
+@MainActor
+enum PushTokenBoundedWait {
+    enum Outcome<Value> { case finished(Value), failed(Error), timedOut }
+
+    /// `start` runs synchronously, before this call first suspends, so whatever it enqueues is
+    /// enqueued under the session the caller holds now. The first of `done` and the deadline
+    /// wins, exactly once (a lock-backed latch, so a callback arriving off the main actor cannot
+    /// resume twice); the deadline timer is cancelled when `done` wins.
+    static func run<Value>(
+        seconds: TimeInterval,
+        start: (_ done: @escaping (Result<Value, Error>) -> Void) -> Void
+    ) async -> Outcome<Value> {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Outcome<Value>, Never>) in
+            let latch = PushTokenOnceLatch()
+            let timer = Task {
+                guard (try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))) != nil,
+                      latch.close() else { return }
+                continuation.resume(returning: .timedOut)
+            }
+            start { result in
+                guard latch.close() else { return }
+                timer.cancel()
+                switch result {
+                case .success(let value): continuation.resume(returning: .finished(value))
+                case .failure(let error): continuation.resume(returning: .failed(error))
+                }
+            }
+        }
+    }
+
+    static func run<Value>(
+        seconds: TimeInterval,
+        _ operation: @escaping () async throws -> Value
+    ) async -> Outcome<Value> {
+        await run(seconds: seconds) { done in
+            Task {
+                do {
+                    done(.success(try await operation()))
+                } catch {
+                    done(.failure(error))
+                }
+            }
+        }
+    }
+}
+
 @MainActor
 final class FirebaseMessagingService: NSObject {
     static let shared = FirebaseMessagingService()
@@ -64,6 +212,14 @@ final class FirebaseMessagingService: NSObject {
     /// Fail-closed default (`false`) — an unwired instance registers nothing.
     private var isTokenRegistrationAllowedProvider: () -> Bool = { false }
 
+    /// R6 seam — see `releaseTokenForEndingSession`.
+    private var tokenReleaseOperations = PushTokenReleaseOperations.live
+    /// R6: true while `releaseTokenForEndingSession` runs, so a rotation landing mid-release
+    /// cannot store a token for the account being released.
+    private var isReleasingSession = false
+    /// R6: the last `Messaging.deleteToken()`, kept until it is known to have succeeded.
+    private(set) var pendingDeviceTokenDeletion: Task<Void, Error>?
+
     private override init() {
         super.init()
         self.isTokenRegistrationAllowedProvider = {
@@ -72,6 +228,13 @@ final class FirebaseMessagingService: NSObject {
                 isUnconsentedChild: ChildRestrictedModeService.shared.isRestrictedUnconsentedChild
             )
         }
+    }
+
+    /// Test seam for R6. Production wiring is `PushTokenReleaseOperations.live`. Swapping the
+    /// operations drops any in-flight invalidation started with the previous ones.
+    func setTokenReleaseOperations(_ operations: PushTokenReleaseOperations) {
+        tokenReleaseOperations = operations
+        pendingDeviceTokenDeletion = nil
     }
 
     /// Test seam (and the shape every other service in this layer uses). Production wiring
@@ -133,28 +296,118 @@ final class FirebaseMessagingService: NSObject {
         #endif
     }
 
-    /// Clears the Firestore push token (`users/{uid}/private/fcm`) and the device Messaging token.
-    /// Call while Auth still represents that user, before `auth.signOut()`.
-    func clearTokenForSignOut(userId: String) async {
-        guard !userId.isEmpty else { return }
+    /// R6 — THE release every session end and account change runs through
+    /// (`FirebaseAuthService.releasePushTokenBeforeSessionChange`). Call while Auth still
+    /// represents the outgoing account, before it signs out or is replaced.
+    ///
+    /// Only THIS device's routing goes: `private/fcm` is one document per account (the last
+    /// device to register wins), so it is deleted only when it holds this device's token —
+    /// another device signed in to the same account keeps receiving.
+    ///
+    /// Best effort and bounded: it never throws, a failure is recorded and the next half still
+    /// runs. Online, each network step is waited on at most `timeoutSeconds`. Offline it waits
+    /// on none: the delete is already queued under the outgoing account, and the device-token
+    /// invalidation finishes in the background, ahead of any re-registration
+    /// (`previousTokenDeletionHasSettled`).
+    func releaseTokenForEndingSession(
+        outgoingUid: String?,
+        incomingUid: String? = nil,
+        isOnline: Bool = true
+    ) async {
+        guard PushTokenSessionEndPolicy.mustReleaseToken(
+            outgoingUid: outgoingUid,
+            incomingUid: incomingUid
+        ), let outgoingUid else { return }
+        let operations = tokenReleaseOperations
+        guard let deviceToken = operations.currentDeviceToken() else { return }
+        isReleasingSession = true
+        defer { isReleasingSession = false }
 
-        #if canImport(FirebaseAuth)
-        // Prefer clearing the Auth uid's doc so security rules allow the write.
-        let cloudUserId = Auth.auth().currentUser?.uid ?? userId
-        do {
-            try await UserRepository.shared.clearFCMToken(userId: cloudUserId)
-        } catch {
-            CrashReportingService.shared.record(error: error, context: "fcm_token_clear")
+        // Only the owner may delete `private/fcm`, so the stored copy goes only while Auth still
+        // represents that account — never a delete aimed at a uid the session no longer holds.
+        if operations.currentAuthUid() == outgoingUid {
+            let read = await PushTokenBoundedWait.run(seconds: operations.timeoutSeconds) {
+                try await operations.readStoredToken(outgoingUid, !isOnline)
+            }
+            switch read {
+            case .finished(let stored) where stored == deviceToken
+                && operations.currentAuthUid() == outgoingUid:
+                let acknowledgement = await PushTokenBoundedWait.run(
+                    seconds: isOnline ? operations.timeoutSeconds : 0
+                ) { (done: @escaping (Result<Void, Error>) -> Void) in
+                    operations.enqueueStoredTokenDelete(outgoingUid) { error in
+                        done(error.map { .failure($0) } ?? .success(()))
+                    }
+                }
+                if case .failed(let error) = acknowledgement {
+                    operations.recordFailure(error, "fcm_token_clear")
+                }
+            case .failed(let error):
+                operations.recordFailure(error, "fcm_token_read")
+            default:
+                break
+            }
         }
-        #endif
 
-        #if canImport(FirebaseMessaging)
-        do {
-            try await Messaging.messaging().deleteToken()
-        } catch {
-            CrashReportingService.shared.record(error: error, context: "fcm_token_delete_local")
+        invalidateDeviceToken(using: operations)
+        if isOnline, let deletion = pendingDeviceTokenDeletion {
+            _ = await PushTokenBoundedWait.run(seconds: operations.timeoutSeconds) {
+                try await deletion.value
+            }
         }
+        #if DEBUG
+        print("[Push] R6: released push token for ending session \(outgoingUid.prefix(8))")
         #endif
+    }
+
+    /// R6 for the LOCAL-ONLY identity detach (`FirebaseAuthService.detachAnonymousIdentityLocally`):
+    /// the account is gone server-side, or may hold another person's data, so no Firestore write
+    /// is aimed at it — only this device's token is invalidated, which already stops any stored
+    /// copy from reaching the device. Runs whether or not Auth still holds the session, and
+    /// never waits: the detach is local, and re-registration waits for it instead.
+    func releaseDeviceTokenForDetachedIdentity() {
+        let operations = tokenReleaseOperations
+        guard operations.currentDeviceToken() != nil else { return }
+        invalidateDeviceToken(using: operations)
+    }
+
+    /// Starts `Messaging.deleteToken()` as the tracked in-flight invalidation.
+    private func invalidateDeviceToken(using operations: PushTokenReleaseOperations) {
+        pendingDeviceTokenDeletion = Task {
+            do {
+                try await operations.deleteDeviceToken()
+            } catch {
+                operations.recordFailure(error, "fcm_token_delete_local")
+                throw error
+            }
+        }
+    }
+
+    /// R6: no token is minted or stored while a session release is running, or while the
+    /// previous session's device-token invalidation is in flight — the token it would read is
+    /// about to die, or is the very one being taken away from the old account. A failed
+    /// invalidation is retried once here (a registration means the network is back); if it
+    /// still has not succeeded, this registration is skipped rather than handing the next
+    /// account a token the old account's stored copy may still point at.
+    func previousTokenDeletionHasSettled() async -> Bool {
+        guard !isReleasingSession else { return false }
+        for attempt in 0..<2 {
+            guard let deletion = pendingDeviceTokenDeletion else { return true }
+            let outcome = await PushTokenBoundedWait.run(seconds: tokenReleaseOperations.timeoutSeconds) {
+                try await deletion.value
+            }
+            switch outcome {
+            case .finished:
+                if pendingDeviceTokenDeletion == deletion { pendingDeviceTokenDeletion = nil }
+                return true
+            case .timedOut:
+                return false
+            case .failed:
+                guard attempt == 0, pendingDeviceTokenDeletion == deletion else { return false }
+                invalidateDeviceToken(using: tokenReleaseOperations)
+            }
+        }
+        return false
     }
 
     /// Account deletion: the server already removed users/{uid} and its `private/*` docs
@@ -190,6 +443,12 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
+        guard await previousTokenDeletionHasSettled() else {
+            #if DEBUG
+            print("[Push] R6: token refresh deferred — the previous session's token is still being released")
+            #endif
+            return
+        }
         #if canImport(FirebaseMessaging)
         do {
             let token = try await Messaging.messaging().token()
@@ -220,6 +479,7 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
+        guard await previousTokenDeletionHasSettled() else { return }
         #if canImport(FirebaseAuth)
         guard let userId = Auth.auth().currentUser?.uid else { return }
         do {

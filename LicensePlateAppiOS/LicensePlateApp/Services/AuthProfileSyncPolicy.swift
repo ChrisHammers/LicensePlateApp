@@ -76,7 +76,8 @@ enum AuthProfileSyncPolicy {
         if !isAnonymous {
             local.email = cloud.email
         }
-        local.phoneNumber = cloud.phoneNumber
+        // N3: no phone path exists — clear any value a pre-removal build kept locally.
+        local.phoneNumber = nil
         local.linkedPlatforms = cloud.linkedPlatforms
         local.avatarId = cloud.avatarId
         local.equippedBadgeId = cloud.equippedBadgeId

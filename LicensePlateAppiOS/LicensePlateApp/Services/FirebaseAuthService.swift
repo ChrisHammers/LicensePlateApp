@@ -512,6 +512,11 @@ class FirebaseAuthService: ObservableObject {
         // promising an answer from a captain who is looking at nothing.
         ChildRestrictedModeService.shared.clearFamilyApprovalPending()
 
+        // R6: a detach ends the session too, so this device's token is invalidated first — even
+        // when Auth no longer holds the session (the vanished and session-lost cases). LOCAL ONLY
+        // like the rest of the detach: no `private/fcm` write is aimed at the detached account.
+        FirebaseMessagingService.shared.releaseDeviceTokenForDetachedIdentity()
+
         do {
             try auth.signOut()
         } catch {
@@ -1029,7 +1034,11 @@ class FirebaseAuthService: ObservableObject {
 
         let adopted: User
         do {
-            adopted = try await auth.signIn(withCustomToken: transfer.customToken).user
+            // R6: the session about to be replaced — a registered adult's, on a hand-me-down
+            // phone — must not keep routing that adult's notifications to the child's device.
+            adopted = try await replacingSession(knownIncomingUid: childUserId) {
+                try await auth.signIn(withCustomToken: transfer.customToken).user
+            }
         } catch {
             DeviceTransferDiagnostics.log("adopt: custom-token sign-in FAILED — \(error)")
             throw error
@@ -1194,7 +1203,12 @@ class FirebaseAuthService: ObservableObject {
         }
         
         do {
-            let result = try await auth.signInAnonymously()
+            // R6: Firebase hands back the SAME user when the live session is already anonymous
+            // (nothing ends, the token stays); any other live session is replaced.
+            let liveAnonymousUid = auth.currentUser.flatMap { $0.isAnonymous ? $0.uid : nil }
+            let result = try await replacingSession(knownIncomingUid: liveAnonymousUid) {
+                try await auth.signInAnonymously()
+            }
             let firebaseUID = result.user.uid
 
             // This flow owns the uid from here until it publishes. Without this the
@@ -1405,9 +1419,13 @@ class FirebaseAuthService: ObservableObject {
         }
         
         do {
-            let result = try await auth.signIn(withEmail: email, password: password)
-            await loadUserFromFirebase(result.user)
-            // updateLoginTracking is called in loadUserFromFirebase
+            // R6: signing in replaces whatever session is live (a guest's anonymous uid, or
+            // another account), so the outgoing account's push token goes first.
+            try await replacingSession {
+                let result = try await auth.signIn(withEmail: email, password: password)
+                await loadUserFromFirebase(result.user)
+                // updateLoginTracking is called in loadUserFromFirebase
+            }
         } catch {
             if let error = error as NSError? {
                 switch error.code {
@@ -1500,7 +1518,11 @@ class FirebaseAuthService: ObservableObject {
                     // is a declared child). `createUser` replaces the session itself, so it is
                     // NOT signed out first: a `createUser` failure then leaves the anonymous
                     // session intact rather than stranding the user with no session at all.
-                    let result = try await auth.createUser(withEmail: email, password: password)
+                    // R6: the uid changes here, so the anonymous uid's push token goes first
+                    // (re-registered for it if `createUser` fails and it stays live).
+                    let result = try await replacingSession {
+                        try await auth.createUser(withEmail: email, password: password)
+                    }
                     await bindLocalIdentityToRegisteredAccount(
                         result.user,
                         email: email,
@@ -1511,8 +1533,12 @@ class FirebaseAuthService: ObservableObject {
             } else {
                 // No anonymous session to upgrade (registration straight from an
                 // unprovisioned local guest). The local play history still has to follow the
-                // player onto the uid this creates.
-                let result = try await auth.createUser(withEmail: email, password: password)
+                // player onto the uid this creates. R6: any non-anonymous session still live
+                // here (e.g. a transferred child's custom-token session) is replaced, so its push
+                // token goes first; with no session the release is a no-op.
+                let result = try await replacingSession {
+                    try await auth.createUser(withEmail: email, password: password)
+                }
                 await bindLocalIdentityToRegisteredAccount(
                     result.user,
                     email: email,
@@ -1633,12 +1659,63 @@ class FirebaseAuthService: ObservableObject {
         }
     }
 
+    // MARK: - Push routing follows the account (R6)
+
+    /// R6 (owner 2026-11-18) — every path that ends this session's account, or replaces it with
+    /// another, calls this exactly once, while Auth still represents the outgoing account (only
+    /// the owner may delete `private/fcm`). The rule itself lives in
+    /// `PushTokenSessionEndPolicy`; the release is best effort and bounded (offline it waits on
+    /// no network call), so it never blocks the sign-out that follows it. The local-only detach
+    /// is the one exception: it invalidates only the device token
+    /// (`releaseDeviceTokenForDetachedIdentity`).
+    ///
+    /// - Parameter incomingUid: the uid the session will represent afterwards when known in
+    ///   advance (the same uid means nothing ends and the token stays).
+    private func releasePushTokenBeforeSessionChange(incomingUid: String? = nil) async {
+        await FirebaseMessagingService.shared.releaseTokenForEndingSession(
+            outgoingUid: auth.currentUser?.uid,
+            incomingUid: incomingUid,
+            isOnline: isOnline
+        )
+    }
+
+    /// R6 for the paths that REPLACE the session by signing in, where the next account is only
+    /// known once Firebase answers: release the outgoing account's token, run the sign-in, then
+    /// register a token for the live session in the cases `RootView` cannot see
+    /// (`PushTokenSessionEndPolicy.mustRegisterAfterSignIn`) — including a failed sign-in that
+    /// left the released session in place. Registration stays behind FR-73's eligibility gate.
+    private func replacingSession<T>(
+        knownIncomingUid: String? = nil,
+        _ signIn: () async throws -> T
+    ) async throws -> T {
+        let outgoingUid = auth.currentUser?.uid
+        let localPlayerUid = currentUser.map { $0.firebaseUID ?? $0.id }
+        await releasePushTokenBeforeSessionChange(incomingUid: knownIncomingUid)
+        let result: Result<T, Error>
+        do {
+            result = .success(try await signIn())
+        } catch {
+            result = .failure(error)
+        }
+        if PushTokenSessionEndPolicy.mustRegisterAfterSignIn(
+            liveUid: auth.currentUser?.uid,
+            outgoingUid: outgoingUid,
+            localPlayerUid: localPlayerUid
+        ) {
+            await FirebaseMessagingService.shared.refreshAndPersistTokenIfPossible()
+        }
+        return try result.get()
+    }
+
     /// Sign out (keeps local user, clears Firebase auth)
     func signOut() async throws {
         guard let modelContext = modelContext else {
             throw AuthError.noModelContext
         }
-        
+
+        // R6: the account's push token goes before its session does.
+        await releasePushTokenBeforeSessionChange()
+
         // §3.1.1 item 8 (2026-09-07): Firebase sign-out is LOCAL — never gate it on
         // connectivity, or an offline sign-out leaves the session to be re-adopted on relaunch.
         do {
@@ -1688,10 +1765,9 @@ class FirebaseAuthService: ObservableObject {
         isAuthenticated = false
         try await Task.yield()
 
-        // Clear push routing while Auth still matches the signed-out account.
-        if user.firebaseUID != nil {
-            await FirebaseMessagingService.shared.clearTokenForSignOut(userId: oldUserId)
-        }
+        // R6: clear push routing while Auth still matches the signed-out account — here rather
+        // than beside `auth.signOut()` below, so a purge failure cannot leave the token behind.
+        await releasePushTokenBeforeSessionChange()
 
         // §3.1.1 item 22: the purge suspends the gameplay queue. A throw anywhere below used
         // to leave it suspended — silently, for the rest of the process — so no find could
@@ -1710,6 +1786,7 @@ class FirebaseAuthService: ObservableObject {
 
         // §3.1.1 item 8 (2026-09-07): Firebase sign-out is LOCAL — never gate it on
         // connectivity, or an offline sign-out leaves the session to be re-adopted on relaunch.
+        // (R6: the push token was already released above — once per session end.)
         do {
             do {
                 try auth.signOut()
@@ -1885,9 +1962,12 @@ class FirebaseAuthService: ObservableObject {
                          // Update login tracking
                          await updateLoginTracking()
                      } else {
-                let authResult = try await auth.signIn(with: credential)
-                await loadUserFromFirebase(authResult.user)
-                // updateLoginTracking is called in loadUserFromFirebase
+                // R6: a sign-in (not a link) replaces the live session's account.
+                try await replacingSession {
+                    let authResult = try await auth.signIn(with: credential)
+                    await loadUserFromFirebase(authResult.user)
+                    // updateLoginTracking is called in loadUserFromFirebase
+                }
             }
         } catch {
             if let error = error as NSError? {
@@ -1917,45 +1997,43 @@ class FirebaseAuthService: ObservableObject {
         
         let appleIDProvider = ASAuthorizationAppleIDProvider()
         let request = appleIDProvider.createRequest()
-        request.requestedScopes = [.fullName, .email]
+        request.requestedScopes = Self.appleSignInScopes
         let nonce = Self.randomNonceString()
         request.nonce = Self.sha256(nonce)
-        
+
         let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-        
+
         do {
             let result = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ASAuthorization, Error>) in
                 authorizationController.delegate = AppleSignInDelegate(continuation: continuation)
                 authorizationController.presentationContextProvider = AppleSignInPresentationContextProvider()
                 authorizationController.performRequests()
             }
-            
+
             guard let appleIDCredential = result.credential as? ASAuthorizationAppleIDCredential,
                   let identityToken = appleIDCredential.identityToken,
                   let idTokenString = String(data: identityToken, encoding: .utf8) else {
                 throw AuthError.networkError
             }
-            
-            let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: appleIDCredential.fullName)
-            
+
+            // N1: no name is requested, so none is passed on.
+            let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: nil)
+
             let email = appleIDCredential.email
-            let displayName = appleIDCredential.fullName.map { name in
-                let given = name.givenName ?? ""
-                let family = name.familyName ?? ""
-                return "\(given) \(family)".trimmingCharacters(in: .whitespaces)
-            }
-            let finalDisplayName = displayName?.isEmpty == false ? displayName : nil
-            
+
           // Check if anonymous, link if so
                      if let firebaseUser = auth.currentUser, firebaseUser.isAnonymous {
                          let result = try await firebaseUser.link(with: credential)
-                         await updateUserFromOAuth(result.user, email: email, displayName: finalDisplayName)
+                         await updateUserFromOAuth(result.user, email: email, displayName: nil)
                          // Update login tracking
                          await updateLoginTracking()
                      } else {
-                let authResult = try await auth.signIn(with: credential)
-                await loadUserFromFirebase(authResult.user)
-                // updateLoginTracking is called in loadUserFromFirebase
+                // R6: a sign-in (not a link) replaces the live session's account.
+                try await replacingSession {
+                    let authResult = try await auth.signIn(with: credential)
+                    await loadUserFromFirebase(authResult.user)
+                    // updateLoginTracking is called in loadUserFromFirebase
+                }
             }
         } catch {
             if let error = error as NSError? {
@@ -2010,7 +2088,8 @@ class FirebaseAuthService: ObservableObject {
 
         let appleIDProvider = ASAuthorizationAppleIDProvider()
         let request = appleIDProvider.createRequest()
-        request.requestedScopes = [.fullName, .email]
+        // N1: re-authentication proves who the user is; it needs no shared data at all.
+        request.requestedScopes = []
         let nonce = Self.randomNonceString()
         request.nonce = Self.sha256(nonce)
 
@@ -2028,7 +2107,7 @@ class FirebaseAuthService: ObservableObject {
             throw AuthError.networkError
         }
 
-        let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: appleIDCredential.fullName)
+        let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: nil)
         do {
             _ = try await firebaseUser.reauthenticate(with: credential)
         } catch {
@@ -2153,12 +2232,12 @@ class FirebaseAuthService: ObservableObject {
         
         let appleIDProvider = ASAuthorizationAppleIDProvider()
         let request = appleIDProvider.createRequest()
-        request.requestedScopes = [.fullName, .email]
+        request.requestedScopes = Self.appleSignInScopes
         let nonce = Self.randomNonceString()
         request.nonce = Self.sha256(nonce)
-        
+
         let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-        
+
         // Store delegate and controller to prevent deallocation
         var storedDelegate: AppleSignInDelegate?
         
@@ -2185,18 +2264,13 @@ class FirebaseAuthService: ObservableObject {
                 throw AuthError.networkError
             }
             
-            let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: appleIDCredential.fullName)
+            // N1: no name is requested, so none is passed on.
+            let credential = OAuthProvider.appleCredential(withIDToken: idTokenString, rawNonce: nonce, fullName: nil)
             print("🔗 Apple credential received, provider: \(credential.provider)")
-            
+
             let email = appleIDCredential.email
-            let displayName = appleIDCredential.fullName.map { name in
-                let given = name.givenName ?? ""
-                let family = name.familyName ?? ""
-                return "\(given) \(family)".trimmingCharacters(in: .whitespaces)
-            }
-            let finalDisplayName = displayName?.isEmpty == false ? displayName : nil
-            
-            try await linkPlatformCredential(credential, platform: .apple, email: email, displayName: finalDisplayName)
+
+            try await linkPlatformCredential(credential, platform: .apple, email: email, displayName: nil)
         } catch {
             print("❌ Apple linking failed: \(error.localizedDescription)")
             // Ensure delegate is cleaned up
@@ -2426,16 +2500,15 @@ class FirebaseAuthService: ObservableObject {
              let linkedUser = result.user
              
              var platformEmail = email
-             var platformPhone: String? = nil
              // Provider display names are discarded — real names are never stored
              // locally or in Firestore (owner decision, F-6 rework).
              _ = displayName
 
-             // Extract provider data - look for the provider we just linked
+             // Extract provider data - look for the provider we just linked. N3: a provider's
+             // phone number is never copied (no phone path exists; owner "Delete it").
              for providerData in linkedUser.providerData {
                  if providerData.providerID == expectedProviderID {
                      platformEmail = platformEmail ?? providerData.email
-                     platformPhone = providerData.phoneNumber
                      break
                  }
              }
@@ -2457,19 +2530,15 @@ class FirebaseAuthService: ObservableObject {
                  platformUserId: linkedUser.uid,
                  linkedAt: .now,
                  email: platformEmail,
-                 phoneNumber: platformPhone,
                  displayName: nil
              )
-             
+
              if !user.linkedPlatforms.contains(where: { $0.platform == platform }) {
                  user.linkedPlatforms.append(platformInfo)
              }
-             
+
              if let email = platformEmail, user.email == nil {
                  user.email = email
-             }
-             if let phone = platformPhone, user.phoneNumber == nil {
-                 user.phoneNumber = phone
              }
              
              try modelContext.save()
@@ -3010,9 +3079,7 @@ class FirebaseAuthService: ObservableObject {
                 if let email = contact["email"] as? String, !email.isEmpty {
                     user.email = email
                 }
-                if let phone = contact["phoneNumber"] as? String, !phone.isEmpty {
-                    user.phoneNumber = phone
-                }
+                // N3: a phone number is never read back (a stale dev `phoneNumber` here is ignored).
                 // Linked-platform contact is owner-only too (public doc keeps identity only).
                 user.linkedPlatforms = LinkedPlatformFirestore.merging(
                     user.linkedPlatforms,
@@ -3136,11 +3203,11 @@ class FirebaseAuthService: ObservableObject {
 
     /// Writes normalized contact under users/{uid}/private/contact for search indexes,
     /// plus the owner-only linked-platform contact rows (FR-43).
-    /// Non-destructive: missing local email/phone are omitted (never cleared with null).
+    /// Non-destructive: a missing local email is omitted (never cleared with null).
+    /// N3: no phone number is ever written.
     private func savePrivateContact(for user: AppUser, userId: String) async throws {
         var contact: [String: Any] = ContactSearchNormalization.privateContactMergeFields(
-            email: user.email,
-            phoneNumber: user.phoneNumber
+            email: user.email
         ) ?? [:]
 
         if let platformContacts = LinkedPlatformFirestore.privateContactEntries(from: user.linkedPlatforms) {
@@ -3213,7 +3280,7 @@ class FirebaseAuthService: ObservableObject {
             // Merge all fields from Firestore (names are never stored — F-6 rework)
             existingUser.userName = firestoreUser.userName
             existingUser.email = firestoreUser.email
-            existingUser.phoneNumber = firestoreUser.phoneNumber
+            existingUser.phoneNumber = nil // N3: never kept (scrubs a pre-removal local value)
             existingUser.linkedPlatforms = firestoreUser.linkedPlatforms
             existingUser.avatarId = firestoreUser.avatarId
             existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
@@ -3265,7 +3332,8 @@ class FirebaseAuthService: ObservableObject {
         // existing dev-doc values on sync (same migration pattern as email/phone).
         data["firstName"] = FieldValue.delete()
         data["lastName"] = FieldValue.delete()
-        // Email/phone live on private/contact only (not peer-readable public profile).
+        // Email lives on private/contact only (not peer-readable public profile). A phone
+        // number is never stored (N3); the delete strips one an old dev document still carries.
         data["email"] = FieldValue.delete()
         data["phoneNumber"] = FieldValue.delete()
         // No profile-image feature exists (F-37 / FR-81(d)); strip any dev-doc value.
@@ -3318,7 +3386,7 @@ class FirebaseAuthService: ObservableObject {
         let userName = (data["userName"] as? String) ?? (data["username"] as? String) ?? "User"
         // firstName/lastName are never read: real names are not collected (F-6 rework).
         let email = data["email"] as? String
-        let phoneNumber = data["phoneNumber"] as? String
+        // N3: `phoneNumber` is never read (an old dev document may still carry one).
         let avatarId = data["avatarId"] as? String
         let equippedBadgeId = data["equippedBadgeId"] as? String
         let equippedLicenseCosmeticId = data["equippedLicenseCosmeticId"] as? String
@@ -3373,8 +3441,8 @@ class FirebaseAuthService: ObservableObject {
                 
                 // Legacy pre-FR-43 docs may still carry contact subfields here; reading them
                 // keeps the data until the next profile sync moves it to private/contact.
+                // N3: except a phone number, which is never read.
                 let platformEmail = platformData["email"] as? String
-                let platformPhone = platformData["phoneNumber"] as? String
                 let platformDisplayName = platformData["displayName"] as? String
 
                 linkedPlatforms.append(LinkedPlatform(
@@ -3382,7 +3450,6 @@ class FirebaseAuthService: ObservableObject {
                     platformUserId: platformUserId,
                     linkedAt: linkedAt,
                     email: platformEmail,
-                    phoneNumber: platformPhone,
                     displayName: platformDisplayName
                 ))
             }
@@ -3397,7 +3464,6 @@ class FirebaseAuthService: ObservableObject {
             id: id,
             userName: userName,
             email: email,
-            phoneNumber: phoneNumber,
             createdAt: createdAt,
             lastUpdated: lastUpdated,
             deviceIdentifier: deviceIdentifier,
@@ -3421,6 +3487,12 @@ class FirebaseAuthService: ObservableObject {
     
     // MARK: - Apple Nonce Helpers
     
+    /// N1 (owner 2026-11-18, "drop it if we can"): Sign in with Apple never asks for the user's
+    /// name — the app's own username is the only name an account has (F-6 rework), so Apple's
+    /// name-sharing choice is not shown. Email stays: it is the account email the profile shows
+    /// and the opt-in email-discovery index keys on (`private/contact`).
+    static let appleSignInScopes: [ASAuthorization.Scope] = [.email]
+
     private static func sha256(_ input: String) -> String {
         guard let inputData = input.data(using: .utf8) else { return "" }
         let hashed = SHA256.hash(data: inputData)

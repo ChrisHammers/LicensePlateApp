@@ -29,9 +29,10 @@ describe("auditValueHash", () => {
 });
 
 describe("auditQueryFingerprint", () => {
-  const cases: { kind: "email" | "phone" | "username"; query: string; secrets: string[] }[] = [
+  const cases: { kind: "email" | "username"; query: string; secrets: string[] }[] = [
     { kind: "email", query: "john.doe@example.com", secrets: ["john", "doe", "example.com"] },
-    { kind: "phone", query: "(203) 555-1111", secrets: ["203", "555", "1111"] },
+    // A phone-shaped query is a username query now (N3); its digits still never leak.
+    { kind: "username", query: "(203) 555-1111", secrets: ["203", "555", "1111"] },
     { kind: "username", query: "RoadTripKid2015", secrets: ["roadtrip", "kid", "2015"] },
   ];
 

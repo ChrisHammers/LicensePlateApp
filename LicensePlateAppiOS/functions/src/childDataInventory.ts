@@ -24,11 +24,12 @@ import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { authorizeParentalRights } from "./familyChildStatusFlows";
 import { discoverAffectedSessionIds } from "./accountDeletionDeidentify";
+import { findJoinRequestRowsForUser } from "./admissionRequestRetention";
+import { CONSENT_REQUESTS_COLLECTION } from "./consentRequestsCore";
 import { currentRevenueCatApiKey } from "./accountDeletion";
 import { searchIndexHintsForUser } from "./userResidueCleanup";
 import {
   COLLECTION_LOOKUP_EMAIL,
-  COLLECTION_LOOKUP_PHONE,
   COLLECTION_USERNAMES,
   PRIVATE_CONTACT_DOC,
 } from "./userSearchIndex";
@@ -37,7 +38,6 @@ import {
   inviteRateLimitDocIdsForUser,
 } from "./inviteRateLimitCore";
 import { LOCATION_PAYLOAD_KEYS } from "./payloadKeys";
-import { phoneLookupDocId } from "./userSearchCore";
 
 type Firestore = admin.firestore.Firestore;
 
@@ -54,6 +54,7 @@ export const PER_UID_DATA_LOCATION_KEYS = [
   "search_indexes",
   "friend_edges",
   "family_membership",
+  "family_admission_requests",
   "progression",
   "achievements",
   "public_lifetime_stats",
@@ -104,6 +105,7 @@ function emptySections(): Record<PerUidDataLocationKey, Record<string, unknown>>
     search_indexes: { present: false },
     friend_edges: { present: false, edgeCount: 0 },
     family_membership: { present: false },
+    family_admission_requests: { present: false, consentRequestCount: 0, joinRequestCount: 0 },
     progression: { present: false },
     achievements: { present: false },
     public_lifetime_stats: { present: false },
@@ -226,17 +228,13 @@ export async function buildChildDataInventoryFlow(
   const emailRow = hints.emailLower
     ? await db.collection(COLLECTION_LOOKUP_EMAIL).doc(hints.emailLower).get()
     : null;
-  const phoneRow = hints.phoneE164
-    ? await db.collection(COLLECTION_LOOKUP_PHONE).doc(phoneLookupDocId(hints.phoneE164)).get()
-    : null;
   const usernameIndexed = usernameRow?.exists === true && usernameRow.data()?.userId === childUserId;
   const emailIndexed = emailRow?.exists === true && emailRow.data()?.userId === childUserId;
-  const phoneIndexed = phoneRow?.exists === true && phoneRow.data()?.userId === childUserId;
+  // N3 (owner 2026-11-18): there is no phone lookup index any more, so none is reported.
   sections.search_indexes = {
-    present: usernameIndexed || emailIndexed || phoneIndexed,
+    present: usernameIndexed || emailIndexed,
     usernameIndexed,
     emailIndexed,
-    phoneIndexed,
   };
 
   // ---- friend_edges: counted, never named (the other side is someone else's data)
@@ -260,6 +258,19 @@ export async function buildChildDataInventoryFlow(
         consentPending: memberDoc.data()?.consentPending === true,
       }
     : { present: false };
+
+  // ---- family_admission_requests: counted, never named — the consent requests about this
+  // child (they hold the guardian's uid and address) and the join-request rows the child
+  // made, found with the same queries the deletion phase uses.
+  const [consentRequests, joinRequestRows] = await Promise.all([
+    db.collection(CONSENT_REQUESTS_COLLECTION).where("childUserId", "==", childUserId).get(),
+    findJoinRequestRowsForUser(db, childUserId),
+  ]);
+  sections.family_admission_requests = {
+    present: consentRequests.size + joinRequestRows.length > 0,
+    consentRequestCount: consentRequests.size,
+    joinRequestCount: joinRequestRows.length,
+  };
 
   // ---- progression (+ xp_grants ledger)
   const progressionRef = db.collection("user_progression").doc(childUserId);

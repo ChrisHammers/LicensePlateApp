@@ -99,8 +99,10 @@ export async function checkFriendCap(
  * legacy top-level isEmailPublic / isPhonePublic for older docs.
  *
  * FR-10 (COPPA F-5b): a child is never contact-searchable, whatever the privacy flags
- * say. This gate is shared by the `searchUsers` email/phone modalities and by
- * `sendFamilyInvite` / `sendFriendInvite`, so the child exclusion lands on all of them.
+ * say. This gate is shared by the `searchUsers` email modality (the only contact modality
+ * search has — N3 removed phone search) and by `sendFamilyInvite` / `sendFriendInvite`,
+ * so the child exclusion lands on all of them. The `"phone"` branch remains only as a
+ * deny-side gate for those invite paths.
  */
 export function isContactSearchableFromUserData(
   data: Record<string, unknown> | undefined | null,

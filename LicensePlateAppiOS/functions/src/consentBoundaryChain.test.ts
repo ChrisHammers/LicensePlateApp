@@ -213,7 +213,9 @@ describe("CB-7 link (a): a self-injected join request cannot be approved", () =>
       { familyId, requestId: "forged", response: "decline" },
       context("attackerAdult")
     );
-    expect(db().store.get(`families/${familyId}/pending/forged`)?.status).toBe("declined");
+    // The decline ends the never-consented account (FR-60(c)) and, with it (R9 / FR-50),
+    // the declined row itself: the queue is clear either way.
+    expect(db().store.has(`families/${familyId}/pending/forged`)).toBe(false);
   });
 
   it("stamps lineage on the legitimate invite path, so real requests still approve", async () => {

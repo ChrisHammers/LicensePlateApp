@@ -21,6 +21,13 @@
  * consent purpose until that notice goes out — and it must reach the SAME address
  * that confirmed; re-resolving at send time could deliver the revocation notice to a
  * different inbox than the one that clicked the link.
+ *
+ * R5 (owner 2026-11-18) extends that to the whole document: once a request is final and
+ * its last duty is done, everything that names a person or a family goes with the
+ * address. An expired or superseded request is deleted; a confirmed one is stripped to a
+ * tombstone after its plus notice (enough for a re-opened link to say "Already
+ * confirmed") and deleted once its link has expired. See `consentRequestRetentionAction`
+ * (consentRequestsCore) and admissionRequestRetention.ts.
  */
 
 import * as functions from "firebase-functions/v1";
@@ -84,11 +91,15 @@ import {
 } from "./consentNoticeStrings";
 import { CHILD_DECLARED_AT_FIELD, deleteProvisionalChildAccountIfNeverConsented } from "./provisionalChildAccounts";
 import { PENDING_FAMILY_REQUEST_FIELD, findLivePendingJoinRequestsInOtherFamilies } from "./familyJoinRequestIntegrity";
-import { stageJoinRequestRetirement } from "./pendingJoinRequestExpiry";
 import { applyChildProtectionsAfterFlagSet } from "./familyChildStatusFlows";
 import { sweepLiveTripsAfterFamilyMembershipExit } from "./childTripRosterInvariants";
 import { getFCMTokenForSocialPush, sendPushNotification } from "./utils/notifications";
 import { currentRevenueCatApiKey } from "./accountDeletion";
+import {
+  pendingRequestIdentityRemoval,
+  stageJoinRequestRetirement,
+} from "./pendingJoinRequestExpiry";
+import { finishConsentRequest } from "./admissionRequestRetention";
 
 const resendApiKey = defineSecret("RESEND_API_KEY");
 const welcomeEmailFrom = defineSecret("WELCOME_EMAIL_FROM");
@@ -243,17 +254,12 @@ export async function createConsentRequestForApproval(
       return { requestId: doc.id, reusedExisting: true };
     }
     // Lapsed but not yet swept, or live with different evidence (F-21): retire it so
-    // exactly one live request exists, for the terms just approved. The superseded
-    // request will never send another notice, so its copy of the guardian's address
-    // has no remaining §312.5(c)(1) purpose — purge it here. Its raw link nonce goes too:
-    // a request superseded before its email trigger ran is skipped by the claim, which
-    // would otherwise leave that copy of the credential in place.
-    await doc.ref.update({
-      status: CONSENT_REQUEST_STATUS.superseded,
-      resolvedAtMillis: now,
-      guardianEmail: admin.firestore.FieldValue.delete(),
-      pendingLinkNonce: admin.firestore.FieldValue.delete(),
-    });
+    // exactly one live request exists, for the terms just approved. R5: retiring it is
+    // DELETING it. A superseded request never sends another notice, its link is refused
+    // uniformly — exactly what the endpoint answers for a missing request — and its email
+    // trigger, if it has not run yet, finds nothing to claim, so no copy of the address,
+    // the names or the raw link nonce outlives this line.
+    await doc.ref.delete();
   }
 
   const nonce = mintConsentNonce();
@@ -293,8 +299,9 @@ export async function createConsentRequestForApproval(
     // deletes it the moment the send is claimed. It never outlives delivery, so no
     // durable copy of the credential exists server-side.
     pendingLinkNonce: nonce,
-    // F-21 evidence, frozen at creation and never purged (only guardianEmail is). The
-    // FR-64 transaction copies these, re-validated, into the GRANTED row and guardianship.
+    // F-21 evidence, frozen at creation and never changed. The FR-64 transaction copies
+    // these, re-validated, into the GRANTED row and guardianship — the durable record —
+    // so R5 drops them from the request with everything else once it is finished.
     scopeVector: evidence.scopeVector,
     consentTextVersion: evidence.consentTextVersion,
     noticeTextVersion: evidence.noticeTextVersion,
@@ -397,6 +404,24 @@ export async function claimConsentRequestEmail(
   });
 }
 
+/**
+ * The trigger's delivery stamp, written only while the request is still pending. R5: a
+ * request superseded or cancelled (deleted) while its email was in flight must not be
+ * recreated by this update, and a provider message id must never land on a request that
+ * has already been finished.
+ */
+export async function recordConsentEmailDelivery(
+  db: Firestore,
+  requestRef: admin.firestore.DocumentReference,
+  delivery: Record<string, unknown>
+): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    const fresh = await tx.get(requestRef);
+    if (!fresh.exists || fresh.data()?.status !== CONSENT_REQUEST_STATUS.pending) return;
+    tx.update(requestRef, delivery);
+  });
+}
+
 export const onConsentRequestCreatedSendEmail = functions
   .runWith({ secrets: [resendApiKey, welcomeEmailFrom] })
   .firestore.document(`${CONSENT_REQUESTS_COLLECTION}/{requestId}`)
@@ -440,7 +465,7 @@ export const onConsentRequestCreatedSendEmail = functions
         html: content.html,
         text: content.text,
       });
-      await snapshot.ref.update({
+      await recordConsentEmailDelivery(db, snapshot.ref, {
         "emailDelivery.state": "sent",
         "emailDelivery.sentAtMillis": Date.now(),
         "emailDelivery.providerMessageId": result.providerMessageId ?? null,
@@ -450,7 +475,7 @@ export const onConsentRequestCreatedSendEmail = functions
       functions.logger.error(
         `consent email send failed for ${requestId}: ${redactEmailAddresses(String(error))}`
       );
-      await snapshot.ref.update({
+      await recordConsentEmailDelivery(db, snapshot.ref, {
         "emailDelivery.state": "failed",
         "emailDelivery.failedAtMillis": Date.now(),
       });
@@ -600,6 +625,25 @@ function guardianshipConsentEvidence(
   };
 }
 
+/**
+ * Both FR-64 commits re-check the request they read inside their own transaction: still
+ * `pending`, link not lapsed, guardian uid still present. The last two close a race the
+ * endpoint's decision transaction cannot see — a link expiring, or the guardian's account
+ * being deleted (`retireConsentRequestsForDeletedUser` removes `guardianUid` and brings the
+ * expiry to now), between that decision and this commit. Returns the guardian uid to
+ * record, taken from this fresh read, or null to refuse.
+ */
+function committableGuardianUid(
+  fresh: Record<string, unknown> | undefined,
+  nowMillis: number
+): string | null {
+  if (fresh?.status !== CONSENT_REQUEST_STATUS.pending) return null;
+  if (typeof fresh.expiresAtMillis !== "number" || nowMillis > fresh.expiresAtMillis) return null;
+  return typeof fresh.guardianUid === "string" && fresh.guardianUid.length > 0
+    ? fresh.guardianUid
+    : null;
+}
+
 export interface ConfirmableRequest {
   familyId: string;
   childUserId: string;
@@ -646,7 +690,8 @@ export async function commitGuardianConfirmation(
       tx.get(requestRef),
     ]);
 
-    if (freshRequest.data()?.status !== CONSENT_REQUEST_STATUS.pending) {
+    const guardianUid = committableGuardianUid(freshRequest.data(), nowMillis);
+    if (guardianUid === null) {
       return { committed: false, reason: "request_not_pending" };
     }
     if (!childDoc.exists) {
@@ -722,6 +767,8 @@ export async function commitGuardianConfirmation(
     tx.update(rowRef, {
       status: "approved",
       resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+      // E2: decided, so the row's FR-86 identity stamp goes in the same commit.
+      ...pendingRequestIdentityRemoval(),
     });
     tx.update(requestRef, {
       status: CONSENT_REQUEST_STATUS.confirmed,
@@ -734,7 +781,7 @@ export async function commitGuardianConfirmation(
     // FR-62 groundwork: the durable guardianship record (uid-only), owner-invisible to
     // clients via the private/{docId} whitelist.
     tx.set(guardianshipRef, {
-      guardianUid: request.guardianUid,
+      guardianUid,
       familyId: request.familyId,
       method: "email_plus",
       assuranceLevel: request.assuranceLevel,
@@ -743,7 +790,7 @@ export async function commitGuardianConfirmation(
     });
     tx.set(auditRef, {
       eventType: AUDIT_PARENTAL_CONSENT_GRANTED,
-      actorId: request.guardianUid,
+      actorId: guardianUid,
       subjectType: "user",
       subjectId: request.childUserId,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -784,7 +831,8 @@ async function commitMemberFlagConfirmation(
       tx.get(requestRef),
     ]);
 
-    if (freshRequest.data()?.status !== CONSENT_REQUEST_STATUS.pending) {
+    const guardianUid = committableGuardianUid(freshRequest.data(), nowMillis);
+    if (guardianUid === null) {
       return { committed: false, reason: "request_not_pending" };
     }
     if (!childDoc.exists) {
@@ -834,7 +882,7 @@ async function commitMemberFlagConfirmation(
       // Retained for the plus notice, exactly like the join shape — see the file header.
     });
     tx.set(guardianshipRef, {
-      guardianUid: request.guardianUid,
+      guardianUid,
       familyId: request.familyId,
       method: "email_plus",
       assuranceLevel: request.assuranceLevel,
@@ -843,7 +891,7 @@ async function commitMemberFlagConfirmation(
     });
     tx.set(auditRef, {
       eventType: AUDIT_PARENTAL_CONSENT_GRANTED,
-      actorId: request.guardianUid,
+      actorId: guardianUid,
       subjectType: "user",
       subjectId: request.childUserId,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1062,6 +1110,13 @@ export const confirmParentalConsent = functions.https.onRequest(async (req, res)
     }
 
     const requestDoc = await requestRef.get();
+    if (!requestDoc.exists) {
+      // R5: a supersede, a decline or the child's account deletion DELETES the request; one
+      // landing after the decision transaction gets the same answer a superseded request
+      // got from the commit's own status re-check.
+      res.status(409).send(confirmationFailurePage("request_not_pending", pageLanguage));
+      return;
+    }
     const data = requestDoc.data()!;
     const request: ConfirmableRequest = {
       familyId: data.familyId,
@@ -1121,12 +1176,17 @@ export interface PlusNoticePassResult {
 }
 
 /**
- * One pass over confirmed requests: send every due plus notice, stamp the evidence
- * (`plusNoticeSentAtMillis` + provider message id), and purge the guardian's address
- * in the same update — the §312.5(c)(1) purpose ends with this send. Failures retry
- * on later passes (the address is kept for exactly that reason) up to
- * CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS, then the request is marked abandoned and
- * purged anyway, loudly — an unsent plus notice is a lawfulness gap, not a hiccup.
+ * One pass over confirmed requests: send every due plus notice and stamp
+ * `plusNoticeSentAtMillis`. That send is the request's last duty, so the same write
+ * finishes it (R5, `finishConsentRequest`): stripped to the tombstone while its link could
+ * still be opened, deleted when the link has already expired — the guardian's address,
+ * both names, the uids, the vector and every provider message id go (the §312.5(c)(1)
+ * purpose ends with this send; the consent evidence lives in the GRANTED row and the
+ * guardianship). Failures retry on later passes (the address is kept for exactly that
+ * reason) up to CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS, then the request is marked abandoned
+ * and finished the same way, loudly — an unsent plus notice is a lawfulness gap, not a
+ * hiccup. Both outcomes are also stamped on the child's guardianship record, so the
+ * reconcile keeps listing an abandoned notice after the request itself is deleted.
  *
  * Query shape follows the expiry sweep: one equality filter, due-ness decided in
  * code (`isPlusNoticeDue`) — no composite index, and the harness stays faithful.
@@ -1172,16 +1232,17 @@ export async function sendDueConsentPlusNotices(
         scopeVector: vector.vector,
         language: resolveConsentNoticeLanguage(data.noticeLanguage),
       });
-      const delivery = await input.sendEmail({
+      await input.sendEmail({
         to,
         subject: content.subject,
         html: content.html,
         text: content.text,
       });
-      await doc.ref.update({
-        plusNoticeSentAtMillis: input.nowMillis,
-        plusNoticeProviderMessageId: delivery.providerMessageId ?? null,
-        guardianEmail: admin.firestore.FieldValue.delete(),
+      // R5: the provider message id is not stored; nothing reads it, and the tombstone
+      // keeps no provider ids.
+      await finishConsentRequest(db, doc.ref, {
+        nowMillis: input.nowMillis,
+        patch: { plusNoticeSentAtMillis: input.nowMillis },
       });
       result.sent += 1;
     } catch (error) {
@@ -1192,20 +1253,25 @@ export async function sendDueConsentPlusNotices(
         `consent plus notice send failed for ${doc.id} (attempt ${attempts}/${CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS}): ${redactEmailAddresses(String(error))}`
       );
       if (attempts >= CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS) {
-        await doc.ref.update({
-          plusNoticeAttempts: attempts,
-          plusNoticeAbandonedAtMillis: input.nowMillis,
-          guardianEmail: admin.firestore.FieldValue.delete(),
+        await finishConsentRequest(db, doc.ref, {
+          nowMillis: input.nowMillis,
+          patch: { plusNoticeAttempts: attempts, plusNoticeAbandonedAtMillis: input.nowMillis },
         });
         functions.logger.error(
-          "consent plus notice ABANDONED — the email_plus record for this grant is missing its second notice; the FR-64 reconcile must surface it",
+          "consent plus notice ABANDONED — the email_plus record for this grant is missing its second notice; the FR-64 reconcile surfaces it from the guardianship stamp for as long as the child is a member",
           { requestId: doc.id, childUserId: data.childUserId, familyId: data.familyId }
         );
         result.abandoned += 1;
       } else {
-        await doc.ref.update({
-          plusNoticeAttempts: attempts,
-          plusNoticeLastFailedAtMillis: input.nowMillis,
+        // A request deleted mid-pass (the child's account deletion) has nothing to retry;
+        // a plain update would throw NOT_FOUND and end the pass for every later request.
+        await db.runTransaction(async (tx) => {
+          const fresh = await tx.get(doc.ref);
+          if (!fresh.exists) return;
+          tx.update(doc.ref, {
+            plusNoticeAttempts: attempts,
+            plusNoticeLastFailedAtMillis: input.nowMillis,
+          });
         });
         result.failed += 1;
       }
@@ -1252,7 +1318,10 @@ export interface ConsentReconcileResult {
   missingRecord: string[];
   /** Child uids whose best grant row is below the required assurance level. */
   belowRequiredLevel: string[];
-  /** Consent-request ids whose plus notice was abandoned after the attempt cap. */
+  /**
+   * Consent-request ids whose plus notice was abandoned: from a confirmed request that
+   * still exists, or from an active child's guardianship stamp once the request is gone.
+   */
   plusNoticeAbandoned: string[];
   /** Consent-request ids confirmed long ago with no plus notice sent — the delivery job is broken. */
   plusNoticeOverdue: string[];
@@ -1415,10 +1484,19 @@ export async function reconcileConsentRecords(
     )
   );
   const missingCandidates: Array<{ uid: string; familyId: string }> = [];
+  // R5 review fix: the request is deleted at its link expiry, so an abandoned plus notice
+  // stays a finding through the stamp `finishConsentRequest` copies onto the guardianship.
+  const abandonedRequestIds = new Set<string>();
   activeChildren.forEach((child, index) => {
     const guardianship = guardianships[index].data();
     if (hasNonUnavailableFrozenScope(guardianship?.consentScopes)) {
       frozenScopeChildren.add(child.uid);
+    }
+    if (
+      guardianship?.plusNoticeAbandonedAtMillis !== undefined &&
+      typeof guardianship.consentRequestId === "string"
+    ) {
+      abandonedRequestIds.add(guardianship.consentRequestId);
     }
     const coreLive =
       guardianship !== undefined &&
@@ -1455,7 +1533,7 @@ export async function reconcileConsentRecords(
   for (const doc of confirmed.docs) {
     const data = doc.data();
     if (data.plusNoticeAbandonedAtMillis !== undefined) {
-      result.plusNoticeAbandoned.push(doc.id);
+      abandonedRequestIds.add(doc.id);
       continue;
     }
     if (data.plusNoticeSentAtMillis !== undefined) continue;
@@ -1466,6 +1544,7 @@ export async function reconcileConsentRecords(
       result.plusNoticeOverdue.push(doc.id);
     }
   }
+  result.plusNoticeAbandoned = [...abandonedRequestIds];
 
   return result;
 }
@@ -1475,11 +1554,13 @@ export async function reconcileConsentRecords(
 // ---------------------------------------------------------------------------
 
 /**
- * Sweeps lapsed consent requests: request → expired, row (+ FR-88 stamp + origin
- * invite) retired via the shared helper, then FR-60(c) provisional cleanup — same
- * inline-deletion semantics as a decline, because a guardian who let the link lapse
- * has refused by silence and the child's pending footprint has no basis to persist.
- * Called from `expiration.ts`'s existing pass.
+ * Sweeps lapsed consent requests: request DELETED (R5 — it is past its expiry, so no link
+ * is owed an answer and nothing else reads it), row (+ FR-88 stamp + origin invite)
+ * retired via the shared helper, then FR-60(c) provisional cleanup — same inline-deletion
+ * semantics as a decline, because a guardian who let the link lapse has refused by
+ * silence and the child's pending footprint has no basis to persist. A link opened after
+ * this pass gets the uniform refusal page; before it, the endpoint still answers
+ * "expired". Called from retention.ts's `expireLapsedConsentRequests`.
  */
 export async function sweepExpiredConsentRequests(
   db: Firestore,
@@ -1504,11 +1585,7 @@ export async function sweepExpiredConsentRequests(
       // were applied at flag time and `isChildAccount` never lifts here), matching
       // FR-60(c)'s refusal semantics without deleting an established account.
       const batch = db.batch();
-      batch.update(doc.ref, {
-        status: CONSENT_REQUEST_STATUS.expired,
-        resolvedAtMillis: nowMillis,
-        guardianEmail: admin.firestore.FieldValue.delete(),
-      });
+      batch.delete(doc.ref);
       batch.delete(
         db.collection(`families/${data.familyId}/members`).doc(data.childUserId)
       );
@@ -1551,11 +1628,7 @@ export async function sweepExpiredConsentRequests(
     }
 
     const batch = db.batch();
-    batch.update(doc.ref, {
-      status: CONSENT_REQUEST_STATUS.expired,
-      resolvedAtMillis: nowMillis,
-      guardianEmail: admin.firestore.FieldValue.delete(),
-    });
+    batch.delete(doc.ref);
     const rowRef = db
       .collection(`families/${data.familyId}/pending`)
       .doc(data.joinRequestId);

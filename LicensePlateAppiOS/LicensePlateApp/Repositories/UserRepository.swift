@@ -407,7 +407,7 @@ class UserRepository: ObservableObject {
     /// Combined search via `searchUsers` Cloud Function (public DTO only).
     /// - Parameters:
     ///   - query: Search query string
-    ///   - searchType: Retained for analytics; server classifies email/phone/username from the query
+    ///   - searchType: Retained for analytics; server classifies email/username from the query
     ///   - excludeUserId: Optional user ID to exclude from results (typically current user)
     func searchUsers(query: String, searchType: SearchType, excludeUserId: String? = nil, searchingUser: AppUser? = nil) async throws -> [UserSearchResult] {
         // FR-71 (F-27): a session that is not a fresh-confirmed adult must never
@@ -516,7 +516,6 @@ class UserRepository: ObservableObject {
     enum SearchType {
         case username
         case email
-        case phone
         case all
     }
     
@@ -529,17 +528,15 @@ class UserRepository: ObservableObject {
         enum MatchField {
             case username
             case email
-            case phone
             
             var displayName: String {
                 switch self {
                 case .username: return "Username".localized
                 case .email: return "Email".localized
-                case .phone: return "Phone".localized
                 }
             }
 
-            /// Invite method for Cloud Functions. Always `"search"` so email/phone
+            /// Invite method for Cloud Functions. Always `"search"` so email
             /// discovery does not re-trigger opt-in privacy gates or break InviteMethod parsing.
             var inviteMethod: String { "search" }
         }
@@ -565,7 +562,6 @@ class UserRepository: ObservableObject {
             let raw = data["matchedField"] as? String ?? "username"
             switch raw {
             case "email": self.matchedField = .email
-            case "phone": self.matchedField = .phone
             default: self.matchedField = .username
             }
         }
@@ -583,14 +579,14 @@ class UserRepository: ObservableObject {
         
         let privacyFlags = UserPrivacyFirestore.decode(from: data)
 
-        // Peer-readable docs no longer carry contact identifiers (FR-43); these stay only to
+        // Peer-readable docs no longer carry contact identifiers (FR-43); `email` stays only to
         // read legacy docs that have not been migrated by a profile sync yet. `cacheUsers`
-        // therefore never clears a locally known email/phone from a nil remote value.
+        // therefore never clears a locally known email from a nil remote value. N3: a phone
+        // number is never read.
         let user = AppUser(
             id: id,
             userName: userName,
             email: data["email"] as? String,
-            phoneNumber: data["phoneNumber"] as? String,
             createdAt: (data["createdAt"] as? Timestamp)?.dateValue() ?? .now,
             lastUpdated: (data["updatedAt"] as? Timestamp)?.dateValue() ?? .now,
             isEmailPublic: privacyFlags.isEmailPublic,
@@ -652,9 +648,6 @@ class UserRepository: ObservableObject {
                 // only overwrite when the remote actually carried a value (FR-43).
                 if let email = user.email, !email.isEmpty {
                     existing.email = email
-                }
-                if let phoneNumber = user.phoneNumber, !phoneNumber.isEmpty {
-                    existing.phoneNumber = phoneNumber
                 }
                 existing.isEmailPublic = user.isEmailPublic
                 existing.isPhonePublic = user.isPhonePublic
@@ -733,10 +726,26 @@ class UserRepository: ObservableObject {
         await purgeLegacyPublicFCMToken(userId: userId)
     }
 
-    /// Removes push routing for this user (hard sign-out). Call while Auth still matches `userId`.
-    func clearFCMToken(userId: String) async throws {
-        try await privateFCMTokenRef(userId: userId).delete()
-        await purgeLegacyPublicFCMToken(userId: userId)
+    /// R6: the stored push token, so a release removes it only when it is this device's.
+    /// `cacheOnly` offline, where a server read would not answer.
+    func storedFCMToken(userId: String, cacheOnly: Bool) async throws -> String? {
+        let snapshot = try await privateFCMTokenRef(userId: userId)
+            .getDocument(source: cacheOnly ? .cache : .default)
+        return snapshot.data()?["token"] as? String
+    }
+
+    /// Removes push routing for this user (R6: every sign-out and account change, through
+    /// `FirebaseMessagingService.releaseTokenForEndingSession`). Call while Auth still matches
+    /// `userId`: both writes are ENQUEUED before this returns, so they belong to that session
+    /// even if it ends before the server answers; `acknowledged` reports the token delete.
+    func clearFCMToken(userId: String, acknowledged: @escaping (Error?) -> Void) {
+        privateFCMTokenRef(userId: userId).delete { error in acknowledged(error) }
+        // Best effort, like `purgeLegacyPublicFCMToken`: a missing doc or a rules rejection
+        // must not fail the sign-out.
+        db.collection("users").document(userId).updateData([
+            "fcmToken": FieldValue.delete(),
+            "fcmTokenUpdatedAt": FieldValue.delete()
+        ]) { _ in }
     }
 
     /// Migration: drops the pre-FR-43 top-level `fcmToken` from the peer-readable profile doc.
