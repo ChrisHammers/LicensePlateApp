@@ -1,0 +1,616 @@
+{
+  "channels": [
+    {
+      "category": "internalOperations",
+      "declaredClasses": [
+        "device_id",
+        "persistent_identifier"
+      ],
+      "id": "firebase_installations",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.firebase_installations.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseCore"
+      ]
+    },
+    {
+      "category": "internalOperations",
+      "declaredClasses": [
+        "device_id",
+        "free_text",
+        "persistent_identifier"
+      ],
+      "id": "crashlytics",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.crashlytics.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseCrashlytics"
+      ]
+    },
+    {
+      "category": "internalOperations",
+      "declaredClasses": [
+        "device_id",
+        "persistent_identifier"
+      ],
+      "id": "app_check",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.app_check.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseAppCheck"
+      ]
+    },
+    {
+      "category": "internalOperations",
+      "declaredClasses": [
+        "device_id",
+        "persistent_identifier"
+      ],
+      "id": "remote_config",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.remote_config.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseRemoteConfig"
+      ]
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "coarse_location",
+        "device_id",
+        "free_text",
+        "gameplay_content",
+        "persistent_identifier",
+        "purchase_history"
+      ],
+      "id": "firebase_analytics",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.firebase_analytics.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseAnalyticsCore"
+      ]
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "coarse_location",
+        "device_id"
+      ],
+      "id": "admob",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.admob.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "GoogleMobileAds"
+      ]
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "persistent_identifier",
+        "purchase_history"
+      ],
+      "id": "revenuecat_client",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.revenuecat_client.purpose",
+      "recipient": "revenueCat",
+      "sdkProducts": [
+        "RevenueCat"
+      ]
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "device_id",
+        "persistent_identifier"
+      ],
+      "id": "firebase_messaging",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "blocked",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.firebase_messaging.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseMessaging"
+      ]
+    },
+    {
+      "category": "firstPartyCloud",
+      "declaredClasses": [
+        "device_id",
+        "free_text",
+        "online_contact",
+        "persistent_identifier",
+        "user_handle"
+      ],
+      "id": "firestore_profile_writes",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.firestore_profile_writes.purpose",
+      "recipient": "ownProject",
+      "sdkProducts": [
+        "FirebaseFirestore",
+        "FirebaseFirestoreCombine-Community"
+      ]
+    },
+    {
+      "category": "firstPartyCloud",
+      "declaredClasses": [
+        "device_id",
+        "free_text",
+        "gameplay_content",
+        "persistent_identifier",
+        "precise_location"
+      ],
+      "id": "gameplay_sync",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "redacted:precise_location",
+        "ratcheted": "redacted:precise_location",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "blocked",
+        "unresolved": "redacted:precise_location",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.gameplay_sync.purpose",
+      "recipient": "ownProject",
+      "sdkProducts": [
+        "FirebaseFirestore",
+        "FirebaseFunctions"
+      ]
+    },
+    {
+      "category": "firstPartyCloud",
+      "declaredClasses": [
+        "device_id",
+        "free_text",
+        "gameplay_content",
+        "persistent_identifier",
+        "user_handle"
+      ],
+      "id": "cloud_functions_callables",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.cloud_functions_callables.purpose",
+      "recipient": "ownProject",
+      "sdkProducts": [
+        "FirebaseFunctions",
+        "FirebaseFunctionsCombine-Community"
+      ]
+    },
+    {
+      "category": "firstPartyCloud",
+      "declaredClasses": [
+        "free_text",
+        "user_handle"
+      ],
+      "id": "user_search",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.user_search.purpose",
+      "recipient": "ownProject",
+      "sdkProducts": []
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "online_contact",
+        "persistent_identifier",
+        "user_handle"
+      ],
+      "id": "firebase_auth_sign_in",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.firebase_auth_sign_in.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "FirebaseAuth",
+        "FirebaseAuthCombine-Community",
+        "GoogleSignIn",
+        "GoogleSignInSwift"
+      ]
+    },
+    {
+      "category": "thirdPartySDK",
+      "declaredClasses": [
+        "coarse_location",
+        "device_id",
+        "user_handle"
+      ],
+      "id": "google_maps",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.google_maps.purpose",
+      "recipient": "google",
+      "sdkProducts": [
+        "GoogleMaps",
+        "GoogleMapsUtils"
+      ]
+    },
+    {
+      "category": "platform",
+      "declaredClasses": [
+        "coarse_location"
+      ],
+      "id": "apple_mapkit",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.apple_mapkit.purpose",
+      "recipient": "apple",
+      "sdkProducts": []
+    },
+    {
+      "category": "localOnly",
+      "declaredClasses": [],
+      "id": "on_device_speech",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.on_device_speech.purpose",
+      "recipient": "none",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "free_text",
+        "gameplay_content",
+        "user_handle"
+      ],
+      "id": "trip_summary_share_sheet",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.trip_summary_share_sheet.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "free_text",
+        "gameplay_content",
+        "user_handle"
+      ],
+      "id": "trip_summary_photo_save",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.trip_summary_photo_save.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "free_text",
+        "persistent_identifier"
+      ],
+      "id": "family_share_code_export",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.family_share_code_export.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "persistent_identifier"
+      ],
+      "id": "device_transfer_code_clipboard",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.device_transfer_code_clipboard.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "free_text",
+        "gameplay_content",
+        "user_handle"
+      ],
+      "id": "child_inventory_export",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.child_inventory_export.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "osMediated",
+      "declaredClasses": [
+        "online_contact"
+      ],
+      "id": "unmanaged_exits",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "blocked",
+        "ratcheted": "blocked",
+        "ratcheted_adult_evidence": "blocked",
+        "unconsented_child": "blocked",
+        "unresolved": "blocked",
+        "unresolved_adult_evidence": "blocked",
+        "unresolved_unconsented_child_answer": "blocked"
+      },
+      "purposeKey": "family.child_privacy.egress.unmanaged_exits.purpose",
+      "recipient": "apple",
+      "sdkProducts": []
+    },
+    {
+      "category": "osMediated",
+      "declaredClasses": [],
+      "id": "consent_policy_links",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.consent_policy_links.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "osMediated",
+      "declaredClasses": [],
+      "id": "app_update_store_link",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.app_update_store_link.purpose",
+      "recipient": "apple",
+      "sdkProducts": []
+    },
+    {
+      "category": "export",
+      "declaredClasses": [
+        "gameplay_content",
+        "persistent_identifier"
+      ],
+      "id": "debug_xp_export",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.debug_xp_export.purpose",
+      "recipient": "userChosenDestination",
+      "sdkProducts": []
+    },
+    {
+      "category": "localOnly",
+      "declaredClasses": [],
+      "id": "os_settings_link",
+      "plans": {
+        "adult": "permitted",
+        "consented_child": "permitted",
+        "ratcheted": "permitted",
+        "ratcheted_adult_evidence": "permitted",
+        "unconsented_child": "permitted",
+        "unresolved": "permitted",
+        "unresolved_adult_evidence": "permitted",
+        "unresolved_unconsented_child_answer": "permitted"
+      },
+      "purposeKey": "family.child_privacy.egress.os_settings_link.purpose",
+      "recipient": "apple",
+      "sdkProducts": []
+    }
+  ],
+  "gameplayPayloadKeyClasses": {
+    "discoveryEventId": "gameplay_content",
+    "gameInstanceId": "gameplay_content",
+    "gameMode": "gameplay_content",
+    "inputMethod": "gameplay_content",
+    "leaveReason": "gameplay_content",
+    "locationLatitude": "precise_location",
+    "locationLongitude": "precise_location",
+    "locationTimestamp": "precise_location",
+    "participantCount": "gameplay_content",
+    "participantId": "persistent_identifier",
+    "regionId": "gameplay_content",
+    "rejectionReason": "gameplay_content",
+    "removedDiscoveryEventId": "gameplay_content",
+    "xpDayKey": "gameplay_content"
+  },
+  "invariants": {
+    "crashlytics": [
+      "EgressTextSanitizerTests"
+    ],
+    "firebase_analytics": [
+      "EgressTextSanitizerTests",
+      "AnalyticsParameterClassTests"
+    ],
+    "gameplay_sync": [
+      "EgressTripwireTests"
+    ]
+  },
+  "schema": 1
+}
