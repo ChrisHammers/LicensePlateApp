@@ -1150,11 +1150,26 @@ class AnalyticsService: AnalyticsLogging {
     
     /// Log an analytics event
     func log(_ event: Event) {
-        let parameters = event.parameters ?? [:]
+        let parameters = Self.outgoingParameters(event.parameters ?? [:])
         Analytics.logEvent(event.name, parameters: parameters)
         #if DEBUG
         Self.debugPrintEvent(event.name, parameters: parameters)
         #endif
+    }
+
+    /// COPPA F-62 S1 (FR-102): the parameters exactly as they leave the device. Every String
+    /// value gets the structural scrub; the free-text keys get the stricter free-text scrub.
+    /// Non-String values pass through. The same in every session posture.
+    nonisolated static func outgoingParameters(_ parameters: [String: Any]) -> [String: Any] {
+        parameters.reduce(into: [:]) { result, entry in
+            guard let text = entry.value as? String else {
+                result[entry.key] = entry.value
+                return
+            }
+            result[entry.key] = EgressTextSanitizer.freeTextParameterKeys.contains(entry.key)
+                ? EgressTextSanitizer.scrubFreeText(text)
+                : EgressTextSanitizer.scrubStructure(text)
+        }
     }
 
     #if DEBUG
@@ -1173,6 +1188,7 @@ class AnalyticsService: AnalyticsLogging {
 
     /// Set a Firebase user property for segmentation. Names should be snake_case (e.g. "trip_mode", "has_family").
     func setUserProperty(_ value: String?, forName name: String) {
+        let value = value.map(EgressTextSanitizer.scrubStructure)
         Analytics.setUserProperty(value, forName: name)
         #if DEBUG
         print("[Analytics] set_user_property: name=\(name), value=\(value ?? "nil")")

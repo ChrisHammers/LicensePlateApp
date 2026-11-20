@@ -549,3 +549,135 @@ struct FR72ChildAnalyticsTests {
         return result
     }
 }
+
+// MARK: - COPPA F-62 S1 (FR-102): the analytics chokepoint sanitizes every String it sends
+
+struct AnalyticsEgressSanitizerTests {
+
+    static let uid = EgressTextSanitizerTests.uid
+    static let dirty = "No document: projects/p/databases/(default)/documents/users/\(uid) for a@b.com"
+
+    /// Every String argument of each event is dirty; no outgoing String value may still
+    /// carry the uid or the email, whichever scrub its key gets.
+    @Test @MainActor func everyOutgoingStringParameterIsScrubbed() {
+        let d = Self.dirty
+        let events: [AnalyticsService.Event] = [
+            .familyCreateFailed(error: d),
+            .familyJoinFailed(error: d),
+            .tripInviteSendFailed(tripSessionId: d, error: d),
+            .persistenceSaveFailed(context: d, error: d),
+            .notificationDeliveryFailed(error: d),
+            .remoteConfigFetchFailed(error: d),
+            .adLoadFailed(surface: d, error: d),
+            .creditResolutionFailed(discoveryId: d, error: d),
+            .summaryProjectionMismatch(sessionId: d, error: d),
+            .gameConfigChangeFailed(gameInstanceId: d, settingKey: d, error: d),
+            .gameConfigPayloadDecodeFailed(gameInstanceId: d, error: d),
+            .analyticsPropertyBuildFailed(eventName: d, error: d),
+            .lifetimeStatsRecomputeFailed(error: d),
+            .achievementUnlockSyncFailed(candidateCount: 3, errorSummary: d),
+            .returnStreakDailyXpClaimFailed(dayKey: d, currentStreak: 2, errorSummary: d),
+            .crashReportingNonFatalRecorded(context: d),
+            .purchaseFailed(packageId: d, error: d),
+            .restoreFailed(error: d),
+            .accountDeletionFailed(error: d),
+            .screenView(screenName: d, screenClass: d),
+            .gameplayEventServerSuperseded(tripSessionId: d, gameInstanceId: d, serverRejectionEventId: d, reason: d),
+        ]
+        for event in events {
+            let outgoing = AnalyticsService.outgoingParameters(event.parameters ?? [:])
+            #expect(Set(outgoing.keys) == Set((event.parameters ?? [:]).keys), "\(event.name) changed its keys")
+            for (key, value) in outgoing {
+                guard let text = value as? String else { continue }
+                #expect(!text.contains(Self.uid), "\(event.name).\(key) carries the uid")
+                #expect(!text.contains("a@b.com"), "\(event.name).\(key) carries the email")
+                #expect(!text.contains("projects/p"), "\(event.name).\(key) carries the document root")
+            }
+        }
+    }
+
+    @Test @MainActor func freeTextKeysGetTheStricterScrub() {
+        #expect(EgressTextSanitizer.freeTextParameterKeys == ["error", "error_summary"])
+        let bare = "denied for \(Self.uid) on write"
+        let failed = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.familyCreateFailed(error: bare).parameters ?? [:]
+        )
+        #expect(failed["error"] as? String == "denied for <id> on write")
+        let summary = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.achievementUnlockSyncFailed(candidateCount: 3, errorSummary: bare).parameters ?? [:]
+        )
+        #expect(summary["error_summary"] as? String == "denied for <id> on write")
+        #expect(summary["candidate_count"] as? Int == 3)
+        let structural = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.familyCreateFailed(error: Self.dirty).parameters ?? [:]
+        )
+        #expect(structural["error"] as? String == "No document: <doc>/users/<id> for <email>")
+        let long = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.restoreFailed(error: String(repeating: "e", count: 300)).parameters ?? [:]
+        )
+        #expect((long["error"] as? String)?.count == 100)
+    }
+
+    @Test @MainActor func nonFreeTextKeysGetTheStructuralScrubOnly() {
+        let outgoing = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.persistenceSaveFailed(context: "users/\(Self.uid)", error: "x").parameters ?? [:]
+        )
+        #expect(outgoing["context"] as? String == "users/<id>")
+        // No truncation outside the free-text keys.
+        let longId = String(repeating: "t", count: 300)
+        let trip = AnalyticsService.outgoingParameters(
+            AnalyticsService.Event.tripSessionEnded(tripId: longId).parameters ?? [:]
+        )
+        #expect(trip["trip_session_id"] as? String == longId)
+    }
+
+    /// ADULT-PARITY pins: ids, domains, screen names, package ids, numbers and booleans
+    /// leave the device byte-identical.
+    @Test @MainActor func adultParametersPassThroughUnchanged() {
+        let trip = "3F2504E0-4F89-11D3-9A0C-0305E82C3301"
+        let game = "9C1B7E44-2D3A-4F6B-8E21-77A0C5D3B9F2"
+        let rejection = "E7D1A2B3-C4D5-4E6F-8A9B-0C1D2E3F4A5B"
+        let events: [AnalyticsService.Event] = [
+            .gameplayEventServerSuperseded(tripSessionId: trip, gameInstanceId: game, serverRejectionEventId: rejection, reason: "duplicate"),
+            .gameplayEventServerRejected(tripSessionId: trip, eventKind: "region_found", errorCode: 7, errorDomain: "FIRFirestoreErrorDomain"),
+            .screenView(screenName: "family_child_privacy_review", screenClass: "FamilyChildPrivacyReviewView"),
+            .purchaseStarted(packageId: "$rc_annual"),
+            .purchaseCompleted(packageId: "$rc_monthly"),
+            .tripParticipantLeaveInitiated(tripSessionId: trip, offline: true),
+            .combinedTripCreated(gameTypes: ["license_plate"], tripSessionId: trip, participantCount: 2, gameCount: 1, gameModes: ["solo"], hasTeams: false),
+            .onboardingCompleted(flowVariant: FirstSessionFlowVariant.legacy.rawValue, elapsedMs: 1234, offline: false),
+            .discoveryOutcomeRecorded(tripId: trip, gameInstanceId: game, targetId: "CA", outcome: "accepted", participantIdLength: 28),
+            .persistenceSaveFailed(context: "trip_tracker_discovery", error: "The operation couldn’t be completed. (FIRFirestoreErrorDomain error 7.)"),
+        ]
+        for event in events {
+            let original = event.parameters ?? [:]
+            let outgoing = AnalyticsService.outgoingParameters(original)
+            #expect(NSDictionary(dictionary: outgoing).isEqual(to: original), "\(event.name)")
+        }
+        #expect(EgressTextSanitizer.scrubStructure(FirstSessionFlowVariant.legacy.rawValue) == "legacy")
+    }
+
+    /// The live `log` and `setUserProperty` send the sanitized values (and the DEBUG print
+    /// shows them), so no unsanitized String reaches the SDK.
+    @Test func liveSendPathsUseTheSanitizer() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("LicensePlateApp/Services/AnalyticsService.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+
+        let logStart = try #require(source.range(of: "    func log(_ event: Event) {"))
+        let logRest = source[logStart.upperBound...]
+        let logBody = logRest[..<(logRest.range(of: "\n    }\n")?.lowerBound ?? logRest.endIndex)]
+        let sanitize = try #require(logBody.range(of: "let parameters = Self.outgoingParameters(event.parameters ?? [:])"))
+        let send = try #require(logBody.range(of: "Analytics.logEvent(event.name, parameters: parameters)"))
+        #expect(sanitize.upperBound < send.lowerBound)
+
+        let propStart = try #require(source.range(of: "    func setUserProperty(_ value: String?, forName name: String) {"))
+        let propRest = source[propStart.upperBound...]
+        let propBody = propRest[..<(propRest.range(of: "\n    }\n")?.lowerBound ?? propRest.endIndex)]
+        let scrub = try #require(propBody.range(of: "let value = value.map(EgressTextSanitizer.scrubStructure)"))
+        let set = try #require(propBody.range(of: "Analytics.setUserProperty(value, forName: name)"))
+        #expect(scrub.upperBound < set.lowerBound)
+    }
+}
