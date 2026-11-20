@@ -476,7 +476,10 @@ export function buildConsentRequestEmailContent(
     `<p>${escapeHtml(notCollected)}</p>`,
     `<p><strong>${escapeHtmlText(whoCanSee.label)}</strong> ${escapeHtmlText(whoCanSee.body)}</p>`,
     `<p><strong>${escapeHtmlText(howUsed.label)}</strong> ${escapeHtmlText(howUsed.body)}</p>`,
-    `<p style="text-align:center;margin:32px 0;"><a href="${escapeHtml(input.confirmUrl)}" style="background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:600;">${escapeHtmlText(strings.consentButton)}</a></p>`,
+    // A table cell with an inline-block link: a label that wraps (Spanish and French on a
+    // phone) stays inside one box. A plain padded <a> is inline, so each wrapped line drew
+    // its own box over the other (owner device pass 2026-11-19, Gmail iOS).
+    `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:32px auto;"><tr><td align="center" bgcolor="#1d4ed8" style="border-radius:10px;"><a href="${escapeHtml(input.confirmUrl)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:600;line-height:1.3;text-align:center;">${escapeHtmlText(strings.consentButton)}</a></td></tr></table>`,
     `<p style="font-size:13px;color:#6b7280;">${fillNoticeTemplate(strings.request.linkExpiry, hours, escapeHtmlText)} ${escapeHtml(refusalConsequence)}</p>`,
     `</div>`,
   ].join("");

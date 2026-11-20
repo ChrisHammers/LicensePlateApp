@@ -11,6 +11,8 @@
  *  - The pre-button page carries all three languages, each restating before its own button.
  *  - English output is byte-identical to what the builders produced before this slice
  *    (testSupport/consentNoticeEnglishGolden.json was captured from the pre-slice code).
+ *    The four request.* html values were re-captured on 2026-11-19 for the email button
+ *    markup only (table cell + inline-block link, so a wrapped label stays in one box).
  *
  * The endpoint, trigger, plus-sender and stored-field wiring is pinned in
  * consentRequests.test.ts and familyChildStatusFlows.test.ts.
