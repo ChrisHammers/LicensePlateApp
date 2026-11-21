@@ -193,6 +193,11 @@ final class DeferredSDKStartupService {
         /// FR-56: `MobileAds.start()`, carrying the posture that released it so the
         /// pre-start TFCD stamp is derived from the same value the routine just applied.
         var startAds: (ChildSessionPosture) -> Void
+        /// SRS v3 §3.1.1 item 38 (R3, liveness): asks for this session's push token when
+        /// messaging RE-opens after a hold — the first start is `configureMessaging`'s job.
+        /// Called after `isMessagingEnabled` is already true, so the token guard lets it
+        /// through. No-op default keeps existing constructions source-compatible.
+        var refreshMessagingToken: () -> Void = {}
 
         @MainActor static func live() -> Dependencies {
             Dependencies(
@@ -222,7 +227,10 @@ final class DeferredSDKStartupService {
                 identifyPurchases: { userId in
                     Task { await RevenueCatEntitlementBridge.shared.identify(userId: userId) }
                 },
-                startAds: { AdMobService.shared.startIfNeeded(posture: $0) }
+                startAds: { AdMobService.shared.startIfNeeded(posture: $0) },
+                refreshMessagingToken: {
+                    Task { await FirebaseMessagingService.shared.refreshAndPersistTokenIfPossible() }
+                }
             )
         }
     }
@@ -241,6 +249,12 @@ final class DeferredSDKStartupService {
     private var hasIdentifiedPurchases = false
     private var identifiedPurchaseUserId: String?
     private var hasStartedAds = false
+    /// Item 38 (R1): the account Auth held when a session-end hold was raised. While Auth still
+    /// holds it, no posture application re-opens messaging — an application computed for the
+    /// OUTGOING account (a profile merge, a late listener run during a sign-in's network wait)
+    /// is not one for the next session. Cleared by the first application under another
+    /// identity, or by `cancelSessionEndHold` when that account continues.
+    private var heldForOutgoingUid: String?
 
     init(dependencies: Dependencies? = nil) {
         self.deps = dependencies ?? Dependencies.live()
@@ -260,9 +274,43 @@ final class DeferredSDKStartupService {
         self.isFirebaseConfigured = isFirebaseConfigured
         applied = .allDeferred
         isMessagingEnabled = false
+        heldForOutgoingUid = nil
         guard isFirebaseConfigured else { return }
         deps.setMessagingAutoInitEnabled(false)
         deps.setAnalyticsCollectionEnabled(false)
+    }
+
+    /// SRS v3 §3.1.1 item 38 (R1): a session is ending, or its account is changing. Messaging
+    /// is held back AT ONCE — the stored flag every token guard reads goes false and FCM
+    /// auto-init goes off — so no `Messaging.token()` and no token write can be judged under
+    /// the OUTGOING session's posture. Before this, the flag changed only in `applyPlan`, and
+    /// after a sign-out the only re-application was the Auth listener's deferred task.
+    ///
+    /// Only a posture application (`apply` → `applyPlan`) re-opens it, and that re-open asks
+    /// for the token (R3). The applied plan is deliberately untouched: analytics, purchases
+    /// and ads are left to the posture routine, and the next `applyPlan` still sees the
+    /// messaging change as a delta against this flag. A hold while held writes nothing.
+    ///
+    /// The hold remembers the account Auth holds now: a posture application while Auth still
+    /// holds it does not re-open messaging (`heldForOutgoingUid`). Raised with no Auth account,
+    /// it has no identity to wait out and the next application decides.
+    func holdMessagingForSessionEnd() {
+        if let outgoing = deps.currentAuthUserId(), !outgoing.isEmpty {
+            heldForOutgoingUid = outgoing
+        }
+        guard isMessagingEnabled else { return }
+        isMessagingEnabled = false
+        #if DEBUG
+        print("[Push] FR-46: messaging held back — the session is ending")
+        #endif
+        deps.setMessagingAutoInitEnabled(false)
+    }
+
+    /// Item 38 (R3): the session end did not happen — a sign-in failed, or named the account
+    /// already held — so the outgoing account CONTINUES. Its own next posture application may
+    /// re-open messaging again; the caller re-applies the posture right after this.
+    func cancelSessionEndHold() {
+        heldForOutgoingUid = nil
     }
 
     /// Called by `ChildSessionPostureCoordinator.applyPostures` for every trigger.
@@ -305,15 +353,40 @@ final class DeferredSDKStartupService {
             startsMessaging: plan.startsMessaging,
             isUnconsentedChild: deps.isUnconsentedChild()
         ) && (posture != .childDirected || deps.isConsentedChild())
-        if allowsMessaging != isMessagingEnabled {
-            isMessagingEnabled = allowsMessaging
+        // Item 38: the posture term above stays exactly as the egress cross-check pins it
+        // (`EgressPlanMatrixTests`); the session-end hold can only narrow it, never widen it.
+        var opensMessaging = allowsMessaging
+        // Item 38 (R1): a session-end hold outlives every application for the account being
+        // left; the first application under another identity is the next session's, and ends it.
+        if let held = heldForOutgoingUid {
+            if deps.currentAuthUserId() == held {
+                #if DEBUG
+                if opensMessaging {
+                    print("[Push] FR-46: messaging stays held — Auth still holds the session that is ending")
+                }
+                #endif
+                opensMessaging = false
+            } else {
+                heldForOutgoingUid = nil
+            }
+        }
+        if opensMessaging != isMessagingEnabled {
+            isMessagingEnabled = opensMessaging
             #if DEBUG
-            print("[Push] FR-46: messaging \(allowsMessaging ? "allowed" : "held back") for this session (posture \(posture), plan starts messaging: \(plan.startsMessaging), first start: \(allowsMessaging && !hasConfiguredMessaging))")
+            print("[Push] FR-46: messaging \(opensMessaging ? "allowed" : "held back") for this session (posture \(posture), plan starts messaging: \(plan.startsMessaging), first start: \(opensMessaging && !hasConfiguredMessaging))")
             #endif
-            deps.setMessagingAutoInitEnabled(allowsMessaging)
-            if allowsMessaging, !hasConfiguredMessaging {
+            deps.setMessagingAutoInitEnabled(opensMessaging)
+            if opensMessaging, !hasConfiguredMessaging {
                 hasConfiguredMessaging = true
                 deps.configureMessaging()
+            } else if opensMessaging {
+                // Item 38 (R3): a RE-open — after a session-end hold, or a posture that had
+                // closed it. `configure` ran once and will not fetch again, and every explicit
+                // refresh during the hold was refused, so this asks once, now the flag is true.
+                #if DEBUG
+                print("[Push] FR-46: messaging re-opened — asking for this session's token")
+                #endif
+                deps.refreshMessagingToken()
             }
         }
 

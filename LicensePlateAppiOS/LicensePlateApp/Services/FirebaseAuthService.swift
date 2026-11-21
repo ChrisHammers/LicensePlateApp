@@ -515,6 +515,8 @@ class FirebaseAuthService: ObservableObject {
         // R6: a detach ends the session too, so this device's token is invalidated first — even
         // when Auth no longer holds the session (the vanished and session-lost cases). LOCAL ONLY
         // like the rest of the detach: no `private/fcm` write is aimed at the detached account.
+        // Item 38 (R1): messaging is held first; the posture applied at the end re-opens it.
+        DeferredSDKStartupService.shared.holdMessagingForSessionEnd()
         FirebaseMessagingService.shared.releaseDeviceTokenForDetachedIdentity()
 
         do {
@@ -1669,14 +1671,31 @@ class FirebaseAuthService: ObservableObject {
     /// is the one exception: it invalidates only the device token
     /// (`releaseDeviceTokenForDetachedIdentity`).
     ///
+    /// Item 38 (R1): when the session ends or its account changes, push messaging is HELD
+    /// first — synchronously, before any await and before Auth changes — so no token can be
+    /// requested or written under the outgoing session's posture. Only the next posture
+    /// application re-opens it. A same-uid continuation ends nothing and holds nothing.
+    ///
     /// - Parameter incomingUid: the uid the session will represent afterwards when known in
     ///   advance (the same uid means nothing ends and the token stays).
-    private func releasePushTokenBeforeSessionChange(incomingUid: String? = nil) async {
+    /// - Returns: whether the session ends or changes account (the R6 rule) — the hold was
+    ///   raised, even if messaging was already closed and it wrote nothing.
+    @discardableResult
+    private func releasePushTokenBeforeSessionChange(incomingUid: String? = nil) async -> Bool {
+        let outgoingUid = auth.currentUser?.uid
+        let sessionEnds = PushTokenSessionEndPolicy.mustReleaseToken(
+            outgoingUid: outgoingUid,
+            incomingUid: incomingUid
+        )
+        if sessionEnds {
+            DeferredSDKStartupService.shared.holdMessagingForSessionEnd()
+        }
         await FirebaseMessagingService.shared.releaseTokenForEndingSession(
-            outgoingUid: auth.currentUser?.uid,
+            outgoingUid: outgoingUid,
             incomingUid: incomingUid,
             isOnline: isOnline
         )
+        return sessionEnds
     }
 
     /// R6 for the paths that REPLACE the session by signing in, where the next account is only
@@ -1690,12 +1709,35 @@ class FirebaseAuthService: ObservableObject {
     ) async throws -> T {
         let outgoingUid = auth.currentUser?.uid
         let localPlayerUid = currentUser.map { $0.firebaseUID ?? $0.id }
-        await releasePushTokenBeforeSessionChange(incomingUid: knownIncomingUid)
+        if outgoingUid == nil {
+            // Item 38: Auth holds no account, so an earlier hold has nothing left to protect —
+            // its account already left Auth. Cleared so a sign-in back into that same account
+            // is not taken for it (the listener run for the empty session may not have landed).
+            DeferredSDKStartupService.shared.cancelSessionEndHold()
+        }
+        let sessionEnded = await releasePushTokenBeforeSessionChange(incomingUid: knownIncomingUid)
         let result: Result<T, Error>
         do {
             result = .success(try await signIn())
         } catch {
             result = .failure(error)
+        }
+        // Item 38 (R3): the release held messaging. When the outgoing account is still the live
+        // one (the sign-in failed), no Auth change will re-run the routine, so the hold is
+        // cancelled and the posture re-applied here — which re-opens messaging and asks for
+        // the token. Otherwise the listener applies
+        // the incoming account's posture, and that application is what re-opens it.
+        if PushTokenSessionEndPolicy.mustReapplyPosturesAfterSignIn(
+            liveUid: auth.currentUser?.uid,
+            outgoingUid: outgoingUid,
+            heldMessaging: sessionEnded
+        ) {
+            #if DEBUG
+            print("[Push] R6: after sign-in — the previous session continues; re-applying its posture")
+            #endif
+            DeferredSDKStartupService.shared.cancelSessionEndHold()
+            ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
+            return try result.get()
         }
         let registersHere = PushTokenSessionEndPolicy.mustRegisterAfterSignIn(
             liveUid: auth.currentUser?.uid,
@@ -1798,6 +1840,11 @@ class FirebaseAuthService: ObservableObject {
                 print("⚠️ Firebase sign out failed during hard sign-out: \(error)")
             }
         }
+        // Item 38 (R2): the release above held messaging; the next session's posture is
+        // applied HERE, synchronously, before this function asks for a token below — the
+        // detach path's precedent. It reads what the listener's deferred run would read (no
+        // Auth user, the answer cleared), so it only brings that run forward.
+        ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
         GIDSignIn.sharedInstance.signOut()
         await RevenueCatEntitlementBridge.shared.identify(userId: nil)
 
@@ -1828,6 +1875,9 @@ class FirebaseAuthService: ObservableObject {
         isAuthenticated = false
         try await Task.yield()
 
+        // Item 38 (R1): the session is ending — hold push messaging before anything awaits or
+        // Auth changes. This path does not run through `releasePushTokenBeforeSessionChange`.
+        DeferredSDKStartupService.shared.holdMessagingForSessionEnd()
         // Server already deleted users/{uid} (incl. fcmToken); drop only the device token.
         await FirebaseMessagingService.shared.deleteDeviceTokenAfterAccountDeletion()
         // COPPA F-28 (FR-72(d)): the account is gone server-side, so the device analytics
@@ -1853,6 +1903,9 @@ class FirebaseAuthService: ObservableObject {
         } catch {
             print("⚠️ Firebase sign out failed after account deletion: \(error)")
         }
+        // Item 38 (R2): as in `hardSignOutAndResetToGuest` — the next session's posture is
+        // applied synchronously before this function asks for a token below.
+        ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
         GIDSignIn.sharedInstance.signOut()
         await RevenueCatEntitlementBridge.shared.identify(userId: nil)
 

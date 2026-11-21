@@ -248,6 +248,10 @@ struct DeferredSDKStartupServiceTests {
         var consentedChild = true
         var analyticsScopeGranted = false
         var events: [String] = []
+        /// Item 38: opt-in, so the event lists the older tests pin stay exactly as they were.
+        /// When on, a re-open's token refresh is logged with the messaging flag it saw.
+        var recordsTokenRefresh = false
+        weak var service: DeferredSDKStartupService?
 
         func makeService() -> DeferredSDKStartupService {
             var deps = DeferredSDKStartupService.Dependencies(
@@ -264,7 +268,13 @@ struct DeferredSDKStartupServiceTests {
             deps.isUnconsentedChild = { [weak self] in self?.unconsentedChild ?? false }
             deps.isConsentedChild = { [weak self] in self?.consentedChild ?? false }
             deps.isConsentedChildAnalyticsScopeGranted = { [weak self] in self?.analyticsScopeGranted ?? false }
-            return DeferredSDKStartupService(dependencies: deps)
+            deps.refreshMessagingToken = { [weak self] in
+                guard let self, self.recordsTokenRefresh else { return }
+                self.events.append("fcmTokenRefresh(enabled=\(self.service?.isMessagingEnabled == true))")
+            }
+            let service = DeferredSDKStartupService(dependencies: deps)
+            self.service = service
+            return service
         }
     }
 
@@ -757,5 +767,295 @@ struct DeferredSDKStartupPostureOrderingTests {
         coordinator.applyPostures(trigger: .ageResolution)
 
         #expect(log.events == ["release(confirmedNonChild)"])
+    }
+}
+
+// MARK: - Item 38: a session end holds messaging at once; only a posture re-opens it
+
+/// SRS v3 §3.1.1 item 38. `isMessagingEnabled` is the stored half of every token guard and
+/// used to change only when a posture was applied, so between a sign-out and the Auth
+/// listener's deferred posture run the PREVIOUS account's "allowed" answered for the next
+/// session. The hold closes it synchronously; a posture application is the only way back,
+/// and a re-open asks for the token itself (liveness).
+@MainActor
+struct DeferredSDKStartupSessionEndHoldTests {
+
+    typealias World = DeferredSDKStartupServiceTests.World
+
+    /// An adult session with messaging allowed and configured; events cleared.
+    private func allowedAdult() -> (World, DeferredSDKStartupService) {
+        let world = World()
+        world.recordsTokenRefresh = true
+        world.hasAPIKey = false
+        let service = world.makeService()
+        service.installAtLaunch(isFirebaseConfigured: true)
+        world.ageResolved = true
+        world.authUserId = "u1"
+        service.apply(posture: .confirmedNonChild)
+        world.events.removeAll()
+        return (world, service)
+    }
+
+    /// R1: the hold closes the stored flag and turns Messaging auto-init off, once, and
+    /// touches no other startup.
+    @Test func theHoldClosesTheFlagAndAutoInitOnce() {
+        let (world, service) = allowedAdult()
+        #expect(service.isMessagingEnabled)
+
+        service.holdMessagingForSessionEnd()
+
+        #expect(service.isMessagingEnabled == false)
+        #expect(world.events == ["fcmAutoInit(false)"])
+    }
+
+    /// A hold while already held does nothing (no auto-init write, no log of a change).
+    @Test func aHoldWhileHeldDoesNothing() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        service.holdMessagingForSessionEnd()
+        #expect(world.events.isEmpty)
+
+        let fresh = World()
+        let unopened = fresh.makeService()
+        unopened.installAtLaunch(isFirebaseConfigured: true)
+        fresh.events.removeAll()
+        unopened.holdMessagingForSessionEnd()
+        #expect(fresh.events.isEmpty)
+        #expect(unopened.isMessagingEnabled == false)
+    }
+
+    /// R2 + R3: after the hold, the next posture application re-opens an eligible session and
+    /// asks for the token exactly once, AFTER the flag is true; no second `configure`.
+    @Test func aPostureApplicationReopensAndRequestsOneRefresh() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        world.authUserId = "u2"   // the next session
+        service.apply(posture: .confirmedNonChild)
+        service.apply(posture: .confirmedNonChild)
+
+        #expect(world.events == ["fcmAutoInit(true)", "fcmTokenRefresh(enabled=true)"])
+        #expect(service.isMessagingEnabled)
+    }
+
+    /// The first start is `configure`'s job (it fetches the token itself): no extra refresh.
+    @Test func theFirstStartConfiguresAndRequestsNoSecondRefresh() {
+        let world = World()
+        world.recordsTokenRefresh = true
+        world.hasAPIKey = false
+        let service = world.makeService()
+        service.installAtLaunch(isFirebaseConfigured: true)
+        world.events.removeAll()
+        world.ageResolved = true
+
+        service.apply(posture: .confirmedNonChild)
+
+        #expect(world.events.filter { $0.hasPrefix("fcm") } == ["fcmAutoInit(true)", "fcmConfigure"])
+    }
+
+    /// The sign-out shape: hold, then the next session is age-unresolved — nothing re-opens and
+    /// nothing is asked for; a later adult resolution re-opens and asks once.
+    @Test func anUnresolvedNextSessionStaysHeldUntilItResolves() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        world.ageResolved = false
+        world.authUserId = nil
+        service.apply(posture: .unresolved)
+        #expect(world.events.contains { $0.hasPrefix("fcm") } == false)
+        #expect(service.isMessagingEnabled == false)
+
+        world.events.removeAll()
+        world.ageResolved = true
+        world.authUserId = "u2"
+        service.apply(posture: .confirmedNonChild)
+        #expect(world.events.filter { $0.hasPrefix("fcm") } == ["fcmAutoInit(true)", "fcmTokenRefresh(enabled=true)"])
+    }
+
+    /// R4: an unconsented child next is never re-opened and never asked for a token.
+    @Test func anUnconsentedChildNextIsNeverReopened() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        world.authUserId = "child1"
+        world.unconsentedChild = true
+        service.apply(posture: .childDirected)
+        service.apply(posture: .childDirected)
+
+        #expect(world.events.contains { $0.hasPrefix("fcm") } == false)
+        #expect(service.isMessagingEnabled == false)
+    }
+
+    /// Reviewer finding (fixer pass): a posture application computed for the OUTGOING account —
+    /// a `.userProfilesMerged` for it, or a late Auth-listener run, while `replacingSession` is
+    /// still waiting on the sign-in and Auth still holds that account — must not re-open the
+    /// hold, and must not ask for a token. Only an application under another identity does.
+    @Test func anApplicationForTheOutgoingAccountDoesNotReopen() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        service.apply(posture: .confirmedNonChild)   // Auth still "u1"
+        service.apply(posture: .confirmedNonChild)
+        #expect(world.events.contains { $0.hasPrefix("fcm") } == false)
+        #expect(service.isMessagingEnabled == false)
+
+        world.authUserId = "u2"   // the sign-in landed: the next session's posture re-opens it
+        service.apply(posture: .confirmedNonChild)
+        #expect(world.events.filter { $0.hasPrefix("fcm") } == ["fcmAutoInit(true)", "fcmTokenRefresh(enabled=true)"])
+    }
+
+    /// T4, the startup half: a sign-in that FAILED left the previous account in place, so no
+    /// Auth change re-runs the routine. Until `replacingSession` cancels the hold, an
+    /// application for that account keeps it held; after the cancel, its re-application
+    /// re-opens the previous account's messaging and asks for its token once.
+    @Test func aFailedSignInsReapplicationReopensThePreviousAccount() {
+        let (world, service) = allowedAdult()
+        service.holdMessagingForSessionEnd()   // `replacingSession` → release → hold
+        world.events.removeAll()
+
+        service.apply(posture: .confirmedNonChild)   // mid-sign-in, same uid: stays held
+        #expect(world.events.isEmpty)
+
+        service.cancelSessionEndHold()               // the sign-in failed; "u1" continues
+        service.apply(posture: .confirmedNonChild)
+
+        #expect(world.events == ["fcmAutoInit(true)", "fcmTokenRefresh(enabled=true)"])
+    }
+
+    /// A hold raised while Auth holds no account (a detach whose session was already lost)
+    /// has no outgoing identity to wait out: the next application decides, as before.
+    @Test func aHoldWithNoAuthAccountIsLiftedByTheNextApplication() {
+        let (world, service) = allowedAdult()
+        world.authUserId = nil
+        service.holdMessagingForSessionEnd()
+        world.events.removeAll()
+
+        service.apply(posture: .confirmedNonChild)
+        #expect(world.events.filter { $0.hasPrefix("fcm") } == ["fcmAutoInit(true)", "fcmTokenRefresh(enabled=true)"])
+    }
+}
+
+// MARK: - Item 38: the guard in front of Messaging.token()
+
+/// T1. An isolated `FirebaseMessagingService` whose eligibility reads a test startup service
+/// exactly as production's reads `DeferredSDKStartupService.shared`, and whose token request
+/// is counted instead of reaching FCM (it hands back no token, so nothing is ever persisted).
+@MainActor
+struct PushTokenRequestAfterHoldTests {
+
+    @MainActor
+    final class Counter {
+        var requests = 0
+        var eligibilityChecks = 0
+    }
+
+    @Test func afterTheHoldARefreshRequestsNoToken() async {
+        let world = DeferredSDKStartupServiceTests.World()
+        world.hasAPIKey = false
+        let startup = world.makeService()
+        startup.installAtLaunch(isFirebaseConfigured: true)
+        world.ageResolved = true
+        world.authUserId = "u1"
+        startup.apply(posture: .confirmedNonChild)
+
+        let counter = Counter()
+        let messaging = FirebaseMessagingService(
+            tokenRegistrationEligibility: {
+                PushTokenEligibilityPolicy.allowsTokenRegistration(
+                    startsMessaging: startup.isMessagingEnabled,
+                    isUnconsentedChild: false
+                )
+            },
+            requestToken: {
+                counter.requests += 1
+                return nil
+            }
+        )
+
+        // Control: with messaging allowed the seam is reached.
+        await messaging.refreshAndPersistTokenIfPossible()
+        #expect(counter.requests == 1)
+
+        // The session ends: from here no request may happen until a posture is applied.
+        startup.holdMessagingForSessionEnd()
+        await messaging.refreshAndPersistTokenIfPossible()
+        #expect(counter.requests == 1, "a token was requested after the session-end hold")
+
+        // The next session resolves adult: the posture application re-opens it.
+        world.authUserId = "u2"
+        startup.apply(posture: .confirmedNonChild)
+        await messaging.refreshAndPersistTokenIfPossible()
+        #expect(counter.requests == 2)
+    }
+    @MainActor
+    final class Gate {
+        private var waiter: CheckedContinuation<Void, Never>?
+        private var isOpen = false
+        func wait() async {
+            guard !isOpen else { return }
+            await withCheckedContinuation { waiter = $0 }
+        }
+        func open() {
+            isOpen = true
+            waiter?.resume()
+            waiter = nil
+        }
+    }
+
+    /// Reviewer finding (fixer pass): a refresh that passed the eligibility guard and is
+    /// suspended waiting for the previous token deletion to settle must not mint once it
+    /// resumes after a session-end hold — the guard is asked again right before the request.
+    @Test func aRefreshAlreadyPastTheGuardRequestsNoTokenAfterTheHold() async {
+        let world = DeferredSDKStartupServiceTests.World()
+        world.hasAPIKey = false
+        let startup = world.makeService()
+        startup.installAtLaunch(isFirebaseConfigured: true)
+        world.ageResolved = true
+        world.authUserId = "u1"
+        startup.apply(posture: .confirmedNonChild)
+
+        let counter = Counter()
+        let messaging = FirebaseMessagingService(
+            tokenRegistrationEligibility: {
+                counter.eligibilityChecks += 1
+                return PushTokenEligibilityPolicy.allowsTokenRegistration(
+                    startsMessaging: startup.isMessagingEnabled,
+                    isUnconsentedChild: false
+                )
+            },
+            requestToken: {
+                counter.requests += 1
+                return nil
+            }
+        )
+        // A previous session's device-token invalidation still in flight.
+        let gate = Gate()
+        messaging.setTokenReleaseOperations(PushTokenReleaseOperations(
+            currentAuthUid: { "u1" },
+            currentDeviceToken: { "device-token" },
+            readStoredToken: { _, _ in nil },
+            enqueueStoredTokenDelete: { _, acknowledged in acknowledged(nil) },
+            deleteDeviceToken: { await gate.wait() },
+            recordFailure: { _, _ in },
+            timeoutSeconds: 30
+        ))
+        messaging.releaseDeviceTokenForDetachedIdentity()
+        #expect(messaging.pendingDeviceTokenDeletion != nil)
+
+        let refresh = Task { await messaging.refreshAndPersistTokenIfPossible() }
+        for _ in 0..<20 where counter.eligibilityChecks == 0 { await Task.yield() }
+        #expect(counter.eligibilityChecks == 1, "the refresh had not passed its first guard yet")
+
+        startup.holdMessagingForSessionEnd()   // the session ends while it waits
+        gate.open()
+        await refresh.value
+
+        #expect(counter.requests == 0, "a token was minted after the session-end hold")
     }
 }

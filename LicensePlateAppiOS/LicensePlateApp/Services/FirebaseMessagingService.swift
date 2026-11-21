@@ -89,6 +89,20 @@ enum PushTokenSessionEndPolicy {
         guard let liveUid, !liveUid.isEmpty else { return false }
         return liveUid == outgoingUid || liveUid == localPlayerUid
     }
+
+    /// SRS v3 §3.1.1 item 38 (R3): after a sign-in that held messaging, whether this flow must
+    /// re-apply the posture itself. Only when the OUTGOING account is still the live one (the
+    /// sign-in failed, or named the account already held): no Auth change happened, so the
+    /// listener will not re-run the routine, and the hold would otherwise outlive the session it
+    /// was meant to protect. The re-application re-opens messaging and asks for the token.
+    static func mustReapplyPosturesAfterSignIn(
+        liveUid: String?,
+        outgoingUid: String?,
+        heldMessaging: Bool
+    ) -> Bool {
+        guard heldMessaging, let liveUid, !liveUid.isEmpty else { return false }
+        return liveUid == outgoingUid
+    }
 }
 
 /// R6: what a release does, as injectable operations so the rule is testable without Firebase.
@@ -220,6 +234,16 @@ final class FirebaseMessagingService: NSObject {
     /// R6: the last `Messaging.deleteToken()`, kept until it is known to have succeeded.
     private(set) var pendingDeviceTokenDeletion: Task<Void, Error>?
 
+    /// Item 38 seam: the one `Messaging.token()` call `refreshAndPersistTokenIfPossible`
+    /// makes, injectable so a test can count token requests without Firebase.
+    private var requestToken: @MainActor () async throws -> String? = {
+        #if canImport(FirebaseMessaging)
+        return try await Messaging.messaging().token()
+        #else
+        return nil
+        #endif
+    }
+
     private override init() {
         super.init()
         self.isTokenRegistrationAllowedProvider = {
@@ -228,6 +252,18 @@ final class FirebaseMessagingService: NSObject {
                 isUnconsentedChild: ChildRestrictedModeService.shared.isRestrictedUnconsentedChild
             )
         }
+    }
+
+    /// Tests only: an instance that shares no state with `shared` — its own eligibility
+    /// answer and its own token request — so a test can count `Messaging.token()` requests
+    /// while the app host's own instance keeps running untouched.
+    init(
+        tokenRegistrationEligibility: @escaping () -> Bool,
+        requestToken: @escaping @MainActor () async throws -> String?
+    ) {
+        super.init()
+        self.isTokenRegistrationAllowedProvider = tokenRegistrationEligibility
+        self.requestToken = requestToken
     }
 
     /// Test seam for R6. Production wiring is `PushTokenReleaseOperations.live`. Swapping the
@@ -468,6 +504,12 @@ final class FirebaseMessagingService: NSObject {
     ///
     /// The guard is placed BEFORE `Messaging.token()`, not merely before the write: minting
     /// is itself the act of creating the persistent identifier.
+    ///
+    /// Item 38: the guard's startup half is a STORED flag, so it is only as fresh as the last
+    /// writer. Every session end holds it synchronously
+    /// (`DeferredSDKStartupService.holdMessagingForSessionEnd`) before Auth changes, and only a
+    /// posture application re-opens it — so a call made between a sign-out and the next
+    /// session's posture is refused rather than judged under the previous account.
     func refreshAndPersistTokenIfPossible() async {
         guard isTokenRegistrationAllowed else {
             #if DEBUG
@@ -481,12 +523,19 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
-        #if canImport(FirebaseMessaging)
+        // Item 38: the wait above suspends, and a session can end (and hold messaging) during
+        // it, so eligibility is asked again right before the mint, not only at entry.
+        guard isTokenRegistrationAllowed else {
+            #if DEBUG
+            print("[Push] FR-73: token refresh suppressed — session may hold no push token")
+            #endif
+            return
+        }
         do {
             #if DEBUG
             print("[Push] token refresh: asking FCM for a token")
             #endif
-            let token = try await Messaging.messaging().token()
+            let token = try await requestToken()
             await persistTokenIfPossible(token)
         } catch {
             CrashReportingService.shared.record(error: error, context: "fcm_token_refresh")
@@ -494,7 +543,6 @@ final class FirebaseMessagingService: NSObject {
             print("[Push] FCM token refresh FAILED: \(error.localizedDescription)")
             #endif
         }
-        #endif
     }
 
     /// FR-73(a), second half of the closure: the LAST gate before a token reaches Firestore.
@@ -522,6 +570,13 @@ final class FirebaseMessagingService: NSObject {
         guard await previousTokenDeletionHasSettled() else {
             #if DEBUG
             print("[Push] R6: token persist deferred — the previous session's token is still being released")
+            #endif
+            return
+        }
+        // Item 38: asked again after the wait, as in `refreshAndPersistTokenIfPossible`.
+        guard isTokenRegistrationAllowed else {
+            #if DEBUG
+            print("[Push] FR-73: token persist suppressed — session may hold no push token")
             #endif
             return
         }

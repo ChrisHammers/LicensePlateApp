@@ -466,3 +466,160 @@ struct NoPhonePathTests {
         #expect(source.contains(#"data["phoneNumber"] = FieldValue.delete()"#))
     }
 }
+
+// MARK: - Item 38: messaging is held at once when a session ends
+
+/// T4, the decision half: after a sign-in attempt, the posture is re-applied by
+/// `replacingSession` itself only when it held messaging AND the outgoing account is still the
+/// live one (the sign-in failed, or named the account already held) — the one case no Auth
+/// change will make the listener re-run the routine.
+@MainActor
+struct PushTokenSessionEndReapplyPolicyTests {
+
+    private func reapplies(live: String?, outgoing: String?, held: Bool) -> Bool {
+        PushTokenSessionEndPolicy.mustReapplyPosturesAfterSignIn(
+            liveUid: live,
+            outgoingUid: outgoing,
+            heldMessaging: held
+        )
+    }
+
+    @Test func aFailedSignInAfterTheHoldReappliesThePreviousAccountsPosture() {
+        #expect(reapplies(live: "uid-a", outgoing: "uid-a", held: true))
+    }
+
+    /// A new account changed Auth: the listener applies its posture; this flow does not.
+    @Test func aNewAccountIsLeftToTheListener() {
+        #expect(!reapplies(live: "uid-b", outgoing: "uid-a", held: true))
+        #expect(!reapplies(live: nil, outgoing: "uid-a", held: true))
+    }
+
+    /// Nothing was held (no outgoing session, or a same-uid continuation): nothing to re-open.
+    @Test func withoutAHoldNothingIsReapplied() {
+        #expect(!reapplies(live: "uid-a", outgoing: "uid-a", held: false))
+        #expect(!reapplies(live: "uid-a", outgoing: nil, held: false))
+    }
+}
+
+/// T3. Source pins over `FirebaseAuthService.swift` (same style as `SessionEndPathPinTests`):
+/// on every session-end path the hold comes BEFORE the Auth change, and no token request in
+/// those functions precedes the posture application for the next session. Behaviour of the
+/// hold itself is covered by `DeferredSDKStartupSessionEndHoldTests` and
+/// `PushTokenRequestAfterHoldTests`; these pin only the call order the Auth paths need
+/// (they cannot run without a live Firebase Auth).
+@MainActor
+struct SessionEndMessagingHoldPinTests {
+
+    private static let hold = "holdMessagingForSessionEnd()"
+    private static let apply = "applyPostures(trigger: .identityTransition)"
+    private static let refresh = "refreshAndPersistTokenIfPossible()"
+
+    private func body(_ name: String) throws -> String {
+        let source = try SessionEndPathPinTests.authServiceSource()
+        return try #require(SessionEndPathPinTests.functionBody(named: name, in: source), "missing \(name)")
+    }
+
+    private func position(of needle: String, in body: String, _ name: String) throws -> String.Index {
+        try #require(body.range(of: needle), "\(name): missing \(needle)").lowerBound
+    }
+
+    /// The shared helper holds — keyed on the same R6 rule, so a same-uid continuation (a
+    /// credential linked to the anonymous user) holds nothing — before any await of the release.
+    @Test func theReleaseHelperHoldsFirstUnderTheSessionEndRule() throws {
+        let name = "releasePushTokenBeforeSessionChange"
+        let helper = try body(name)
+        let rule = try position(of: "PushTokenSessionEndPolicy.mustReleaseToken(", in: helper, name)
+        let hold = try position(of: Self.hold, in: helper, name)
+        let release = try position(of: "releaseTokenForEndingSession(", in: helper, name)
+        #expect(rule < hold)
+        #expect(hold < release)
+    }
+
+    /// Hard sign-out and deletion finalize ask for a token themselves: the posture for the next
+    /// session is applied synchronously after Auth sign-out and the cleared answer, BEFORE that
+    /// request — the detach path's precedent.
+    @Test func sessionEndsThatAskForATokenApplyTheNextPostureFirst() throws {
+        for name in ["hardSignOutAndResetToGuest", "finalizeDeletedAccountLocally"] {
+            let fn = try body(name)
+            let cleared = try position(of: "AgeGateStore.shared.clearAnswer()", in: fn, name)
+            let signOut = try position(of: "try auth.signOut()", in: fn, name)
+            let apply = try position(of: Self.apply, in: fn, name)
+            let refresh = try position(of: Self.refresh, in: fn, name)
+            #expect(cleared < apply, "\(name): the answer is cleared before the posture is applied")
+            #expect(signOut < apply, "\(name): Auth is signed out before the posture is applied")
+            #expect(apply < refresh, "\(name): a token is asked for only after the next posture")
+        }
+    }
+
+    /// Deletion finalize does not run through the R6 release (the server already deleted
+    /// `private/fcm`), so it holds explicitly, before Auth changes.
+    @Test func deletionFinalizeHoldsBeforeAuthChanges() throws {
+        let name = "finalizeDeletedAccountLocally"
+        let fn = try body(name)
+        let hold = try position(of: Self.hold, in: fn, name)
+        let signOut = try position(of: "try auth.signOut()", in: fn, name)
+        #expect(hold < signOut)
+    }
+
+    /// The local detach holds explicitly before Auth changes, and keeps applying the posture
+    /// synchronously at its end.
+    @Test func detachHoldsBeforeAuthChanges() throws {
+        let name = "detachAnonymousIdentityLocally"
+        let fn = try body(name)
+        let hold = try position(of: Self.hold, in: fn, name)
+        let signOut = try position(of: "try auth.signOut()", in: fn, name)
+        let apply = try position(of: Self.apply, in: fn, name)
+        #expect(hold < signOut)
+        #expect(signOut < apply)
+        #expect(!fn.contains(Self.refresh))
+    }
+
+    /// Sign-in over a session: the release (which holds) precedes the sign-in; afterwards a
+    /// continued session (failed sign-in) has its hold cancelled and its posture re-applied —
+    /// which re-opens and asks for the token — and that branch is decided before the explicit
+    /// refresh. (`apply < refresh` compares text positions across the two branches: it pins
+    /// that the decision comes first, not a runtime sequence.)
+    @Test func replacingSessionHoldsBeforeSignInAndReopensAContinuedSession() throws {
+        let name = "replacingSession<T>"
+        let fn = try body(name)
+        let release = try position(of: "releasePushTokenBeforeSessionChange(incomingUid:", in: fn, name)
+        let signIn = try position(of: "try await signIn()", in: fn, name)
+        let decision = try position(of: "mustReapplyPosturesAfterSignIn(", in: fn, name)
+        // A sign-in from no Auth account first clears a stale hold (its account already left).
+        let staleCancel = try position(of: "cancelSessionEndHold()", in: fn, name)
+        let cancel = try #require(
+            fn.range(of: "cancelSessionEndHold()", range: decision..<fn.endIndex),
+            "\(name): a continued session's hold is not cancelled"
+        ).lowerBound
+        let apply = try position(of: Self.apply, in: fn, name)
+        let refresh = try position(of: Self.refresh, in: fn, name)
+        #expect(staleCancel < release)
+        #expect(release < signIn)
+        #expect(signIn < decision)
+        #expect(cancel < apply)
+        #expect(apply < refresh)
+    }
+
+    /// The transferred-child adoption replaces the session through `replacingSession` (so it
+    /// holds before the custom-token sign-in), applies the child's posture at its end, and asks
+    /// for no token itself.
+    @Test func adoptionHoldsThroughReplacingSessionAndAsksForNoToken() throws {
+        let name = "adoptTransferredChildIdentity"
+        let fn = try body(name)
+        let replace = try position(of: "replacingSession(knownIncomingUid: childUserId)", in: fn, name)
+        let apply = try position(of: Self.apply, in: fn, name)
+        #expect(replace < apply)
+        #expect(!fn.contains(Self.refresh))
+    }
+
+    /// Liveness wiring: the production re-open asks the messaging service for the token.
+    @Test func theLiveReopenAsksForTheToken() throws {
+        let url = SessionEndPathPinTests.authServiceURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("DeferredSDKStartupService.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let wiring = try #require(source.range(of: "refreshMessagingToken: {"))
+        let rest = source[wiring.upperBound...].prefix(400)
+        #expect(rest.contains("FirebaseMessagingService.shared.refreshAndPersistTokenIfPossible()"))
+    }
+}
