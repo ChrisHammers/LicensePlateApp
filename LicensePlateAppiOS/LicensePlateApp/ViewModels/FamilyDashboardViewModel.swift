@@ -593,28 +593,17 @@ class FamilyDashboardViewModel: ObservableObject {
         }
     }
     
-    /// Clear activeFamilyId from user document (both SwiftData and Firestore)
+    /// Clear the LOCAL activeFamilyId (display state). The cloud field is server-only
+    /// (SRS v3 item 40): every server path that ends a membership or inactivates a family
+    /// deletes it in the same batch, and the rules refuse a client write, so there is
+    /// nothing for the device to clear upstream. The next hydrate overwrites this copy.
     private func clearActiveFamilyId() async {
-        guard let user = authService.currentUser,
-              let firebaseUID = user.firebaseUID ?? Auth.auth().currentUser?.uid else {
-            return
-        }
-        
+        guard let user = authService.currentUser else { return }
+
         // Clear from SwiftData; sticky family unlock until cloud hydrate
         await MainActor.run {
             user.activeFamilyId = nil
             user.wasEverInFamily = true
-        }
-        
-        do {
-            try await userRepository.clearActiveFamilyIdFromServer(firebaseUID: firebaseUID)
-            try? await authService.saveUserDataToFirestore(user)
-        } catch {
-            // If update fails, mark for sync
-            await MainActor.run {
-                user.needsSync = true
-            }
-            try? await authService.saveUserDataToFirestore(user)
         }
     }
     

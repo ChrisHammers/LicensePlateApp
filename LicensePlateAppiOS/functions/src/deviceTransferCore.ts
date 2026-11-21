@@ -115,8 +115,9 @@ export function normalizeDeviceTransferCode(code: unknown): string | null {
  * child sits in the FR-28 restricted state waiting out FR-77's window, and moving that
  * account onto a fresh device is not something the requirement asks for.
  *
- * `activeFamilyId` alone is never trusted — it is client-writable on one's own user doc
- * (see the `firestore.rules` note on `callerIsConsentedChildMemberOf`). The caller pairs
+ * `activeFamilyId` alone is never trusted — it is server-only since SRS v3 item 40, but
+ * the member doc stays the authority (defence in depth; see the `firestore.rules` note on
+ * `callerIsConsentedChildMemberOf`). The caller pairs
  * this with a member-doc `exists()`, which is server-written only (FR-8).
  */
 export function isTransferEligibleChildUserData(

@@ -376,6 +376,95 @@ describe("FR-7: users diff-guard protects isChildAccount and entitlementTags", (
       updateDoc(doc(registered("waiting"), "users/waiting"), { userName: "Kid_v2" })
     );
   });
+
+  /**
+   * SRS v3 §3.1.1 item 40 (FR-28): `activeFamilyId` is the consent proxy every FR-28 gate
+   * reads — `callerIsUnconsentedChild()` here, `assertNotUnconsentedChild` on the server.
+   * An unconsented child (flag true, no family) that could write it would make itself
+   * "consented" to every gate; one whose consent was withdrawn could put it back from a
+   * stale local copy. Every legitimate write is the server's (Admin SDK), so the field is
+   * server-controlled, both twins.
+   *
+   * RED FIRST: against the rules before item 40 the self-write below SUCCEEDED and the
+   * push-token write that followed it succeeded too.
+   */
+  it("denies an unconsented child adding activeFamilyId, so the push-token gate stays shut (item 40)", async () => {
+    await seed({ "users/lonekid40": { userName: "LoneKid", isChildAccount: true } });
+
+    await assertFails(
+      updateDoc(doc(anonymous("lonekid40"), "users/lonekid40"), { activeFamilyId: "fam1" })
+    );
+    // `callerIsUnconsentedChild` tests key PRESENCE, so null or "" would have been the
+    // cheapest forgery. The guard is key-based, so any value is refused.
+    await assertFails(
+      updateDoc(doc(anonymous("lonekid40"), "users/lonekid40"), { activeFamilyId: null })
+    );
+    await assertFails(
+      updateDoc(doc(anonymous("lonekid40"), "users/lonekid40"), { activeFamilyId: "" })
+    );
+    await assertFails(
+      setDoc(doc(anonymous("lonekid40"), "users/lonekid40/private/fcm"), { token: "t" })
+    );
+  });
+
+  it("denies a create carrying activeFamilyId (item 40)", async () => {
+    await assertFails(
+      setDoc(doc(registered("fresh40"), "users/fresh40"), {
+        userName: "Fresh40",
+        activeFamilyId: "fam1",
+      })
+    );
+  });
+
+  it("denies changing or removing an existing activeFamilyId (item 40)", async () => {
+    await seed({
+      "users/famkid40": { userName: "FamKid", isChildAccount: true, activeFamilyId: "fam1" },
+      "users/member40": { userName: "Member", activeFamilyId: "fam1" },
+    });
+
+    // Re-point it at another family.
+    await assertFails(
+      updateDoc(doc(anonymous("famkid40"), "users/famkid40"), { activeFamilyId: "fam2" })
+    );
+    // Remove it with a field delete (an adult self-clearing on leave used to do this).
+    await assertFails(
+      updateDoc(doc(registered("member40"), "users/member40"), { activeFamilyId: deleteField() })
+    );
+    // Remove it by omission on a full set (affectedKeys catches deletes).
+    await assertFails(
+      setDoc(doc(registered("member40"), "users/member40"), { userName: "Member_v2" })
+    );
+  });
+
+  /**
+   * The update guard is a diff: `request.resource.data.diff(resource.data).affectedKeys()`.
+   * A merge write that re-sends the value the document already holds does not make the key
+   * an affected key, so it is not refused. (The app no longer sends it at all; this pins
+   * that an older merge result carrying the server's own value is not collateral damage.)
+   */
+  it("allows re-sending the unchanged activeFamilyId with an ordinary profile change (item 40)", async () => {
+    await seed({
+      "users/famkid40b": { userName: "FamKid", isChildAccount: true, activeFamilyId: "fam1" },
+    });
+    await assertSucceeds(
+      setDoc(
+        doc(anonymous("famkid40b"), "users/famkid40b"),
+        { activeFamilyId: "fam1", avatarId: "avatar_fox" },
+        { merge: true }
+      )
+    );
+  });
+
+  it("allows an adult's ordinary profile update that does not touch activeFamilyId (item 40)", async () => {
+    await seed({ "users/adult40": { userName: "Grown", activeFamilyId: "fam1" } });
+    await assertSucceeds(
+      setDoc(
+        doc(registered("adult40"), "users/adult40"),
+        { userName: "Grown", avatarId: "avatar_owl", friendCount: 2 },
+        { merge: true }
+      )
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1286,8 +1375,9 @@ describe("FR-71: usernames index is closed to every client read", () => {
  * `retiredGeneral` is the member who holds a member doc but carries NO `activeFamilyId` —
  * the case that forces membership to be proved by the member doc rather than by the peer's
  * own `activeFamilyId` field.
- * `forgedkid` is the attack: a child who self-wrote `activeFamilyId: "fam1"` (the one field
- * of the three a client CAN write on its own user doc) with no member doc to back it.
+ * `forgedkid` is the attack: a child whose user doc names `activeFamilyId: "fam1"` with no
+ * member doc to back it. (Seeded via the admin context: since SRS v3 item 40 a client can no
+ * longer write the field at all — see the FR-7 block — so this now pins defence in depth.)
  */
 async function seedFr85Fixtures(): Promise<void> {
   await seed({

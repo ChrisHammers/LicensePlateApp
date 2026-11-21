@@ -160,8 +160,8 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
   });
 
   // FR-84: "for a child currently consented in that family". Both facts are checked because
-  // `activeFamilyId` is client-writable on one's own user doc while the member doc is
-  // server-written only (FR-8) — the member doc is the authority, the field is the index.
+  // `activeFamilyId` is only the index (server-only since SRS v3 item 40, still never
+  // trusted alone) while the member doc (server-written only, FR-8) is the authority.
   const childUserDoc = await db.collection("users").doc(childUserId).get();
   const childMemberDoc = await db
     .collection(`families/${familyId}/members`)

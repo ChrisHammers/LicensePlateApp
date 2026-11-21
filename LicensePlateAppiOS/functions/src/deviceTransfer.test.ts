@@ -289,8 +289,9 @@ describe("FR-84 target eligibility", () => {
   });
 
   /**
-   * The member doc is the authority, `activeFamilyId` only the index: it is client-writable
-   * on one's own user doc, so a revoked child who forged the field back must still be refused.
+   * The member doc is the authority, `activeFamilyId` only the index: the field is
+   * server-only since SRS v3 item 40, but in depth a revoked child whose field came back by
+   * any route must still be refused.
    */
   it("refuses a revoked child who forged activeFamilyId back (no member doc)", async () => {
     db().store.delete("families/fam1/members/kid");

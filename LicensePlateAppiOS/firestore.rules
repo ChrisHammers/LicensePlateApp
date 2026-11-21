@@ -140,16 +140,21 @@ service cloud.firestore {
     // verify that a family is still deciding — `families/{id}/pending` is member-read-only
     // and a pending child is not a member — so a client that could write it could fake a
     // consent request in progress, and one that could clear it could hide a real one.
+    // SRS v3 item 40 adds `activeFamilyId`: the consent proxy every FR-28 gate reads
+    // (`callerIsUnconsentedChild` below, `assertNotUnconsentedChild` on the server). It is
+    // written only by the server's membership grant/leave updates; a client that could add
+    // it would make an unconsented child "consented", and one re-sending a stale copy would
+    // undo a withdrawal. Re-sending the value already held is not a diff, so it passes.
     function userDocPreservesServerControlledFields() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis"]);
+        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "activeFamilyId"]);
     }
 
     // Create-time twin of the diff-guard: a brand-new user doc cannot smuggle any of the
     // keys in (there is no `resource.data` to diff against on create).
     function userDocCreateOmitsServerControlledFields() {
       return !request.resource.data.keys()
-        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis"]);
+        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "activeFamilyId"]);
     }
 
     // FR-28 (COPPA F-5a): an unconsented child — `isChildAccount == true` with no active
@@ -183,11 +188,11 @@ service cloud.firestore {
     // registration-gated at all — FR-71 closes them to deny for everyone, so there is no
     // widening question there either.
     //
-    // Server-verified end to end. Two of the three facts are server-written only:
-    // `isChildAccount` (FR-7 diff-guard) and the member doc (FR-8, client write:false).
-    // The third — `activeFamilyId` — IS client-writable on one's own user doc, so it is
-    // never trusted alone: the member-doc `exists()` is the authority, and a child that
-    // forges `activeFamilyId` gains nothing because no member doc will back it.
+    // Server-verified end to end. All three facts are server-written only:
+    // `isChildAccount` and `activeFamilyId` (FR-7 diff-guard; the latter since SRS v3
+    // item 40) and the member doc (FR-8, client write:false). `activeFamilyId` is still
+    // never trusted alone: the member-doc `exists()` is the authority, so a stale or
+    // seeded `activeFamilyId` with no member doc behind it gains nothing.
     //
     // Ordering discipline, same as FR-12/FR-37 above:
     //   1. every call site puts `isRegisteredAccount()` first, so a registered caller —

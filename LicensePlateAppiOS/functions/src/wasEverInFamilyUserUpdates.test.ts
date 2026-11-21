@@ -45,6 +45,14 @@ describe("familyMembershipLeaveUserUpdate", () => {
       wasEverInFamily: true,
     });
   });
+
+  // SRS v3 item 40: isRetiredGeneral is client-writable; a child's claim to it must not
+  // keep the consent proxy (activeFamilyId) alive past a membership exit.
+  it("always deletes activeFamilyId for a child, even one claiming retired general", () => {
+    const update = familyMembershipLeaveUserUpdate({ isRetiredGeneral: true, isChild: true });
+    expect(update.wasEverInFamily).toBe(true);
+    expect(update.activeFamilyId).toEqual(admin.firestore.FieldValue.delete());
+  });
 });
 
 describe("familyMembershipGrantUserUpdate isChild stamp (COPPA FR-25)", () => {

@@ -494,6 +494,7 @@ export async function requestChildDataDeletionFlow(
     childUserRef,
     familyMembershipLeaveUserUpdate({
       isRetiredGeneral: childUserDoc.data()?.isRetiredGeneral === true,
+      isChild: true,
     })
   );
   await batch.commit();

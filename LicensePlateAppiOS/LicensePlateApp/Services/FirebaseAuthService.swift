@@ -3248,6 +3248,9 @@ class FirebaseAuthService: ObservableObject {
         // profile write may ever carry it.
         assert(data["isChildAccount"] == nil, "isChildAccount is server-owned (COPPA FR-7); never written by the client")
         data["isChildAccount"] = nil
+        // SRS v3 item 40: same for the consent proxy — the rules refuse any change to it.
+        assert(data["activeFamilyId"] == nil, "activeFamilyId is server-owned (SRS v3 item 40); never written by the client")
+        data["activeFamilyId"] = nil
         try await docRef.setData(data, merge: true)
         try await savePrivateContact(for: user, userId: firebaseUID)
         await ensureUserProgressionDocumentIfPossible(userId: firebaseUID)
@@ -3372,7 +3375,8 @@ class FirebaseAuthService: ObservableObject {
         }
     }
     
-    private func firestoreDataFromAppUser(_ user: AppUser) -> [String: Any] {
+    /// Internal (not private) so `ActiveFamilyIdServerOnlyTests` can assert the outgoing keys.
+    func firestoreDataFromAppUser(_ user: AppUser) -> [String: Any] {
         var data: [String: Any] = [
             "userName": user.userName,
             "userNameLower": ContactSearchNormalization.userNameLower(user.userName),
@@ -3420,10 +3424,9 @@ class FirebaseAuthService: ObservableObject {
         data["fcmToken"] = FieldValue.delete()
         data["fcmTokenUpdatedAt"] = FieldValue.delete()
 
-        // Friends & Family fields
-        if let activeFamilyId = user.activeFamilyId {
-            data["activeFamilyId"] = activeFamilyId
-        }
+        // Friends & Family fields. `activeFamilyId` is server-only (SRS v3 item 40): it is the
+        // FR-28 consent proxy, written by the server's membership grant/leave updates and
+        // refused by the rules from any client. The local copy is display state, hydrated.
         data["friendCount"] = user.friendCount
         data["isRetiredGeneral"] = user.isRetiredGeneral
         // Credentialed, not merely non-anonymous: a transferred child must never write

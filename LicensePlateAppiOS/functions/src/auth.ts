@@ -61,6 +61,8 @@ export const onAuthUserDeleted = functions.auth
             db.collection("users").doc(memberId),
             familyMembershipLeaveUserUpdate({
               isRetiredGeneral: !!userData.isRetiredGeneral,
+              isChild:
+                memberDoc.data()?.isChild === true || userData.isChildAccount === true,
             })
           );
         }

@@ -64,11 +64,18 @@ export function familyMembershipGrantUserUpdate(args: {
 
 export function familyMembershipLeaveUserUpdate(args: {
   isRetiredGeneral: boolean;
+  /**
+   * SRS v3 item 40: true when the leaving member is a child (member doc `isChild` or the
+   * server-controlled `users/{uid}.isChildAccount`). `isRetiredGeneral` is client-written,
+   * so a child's claim to it must never keep `activeFamilyId` — the FR-28 consent proxy —
+   * alive past a membership exit. A child always has the field cleared.
+   */
+  isChild?: boolean;
 }): Record<string, unknown> {
   const update: Record<string, unknown> = {
     wasEverInFamily: true,
   };
-  if (!args.isRetiredGeneral) {
+  if (args.isChild === true || !args.isRetiredGeneral) {
     update.activeFamilyId = admin.firestore.FieldValue.delete();
   }
   return update;

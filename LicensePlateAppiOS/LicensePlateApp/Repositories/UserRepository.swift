@@ -699,12 +699,6 @@ class UserRepository: ObservableObject {
         return user
     }
 
-    func clearActiveFamilyIdFromServer(firebaseUID: String) async throws {
-        try await db.collection("users").document(firebaseUID).updateData([
-            "activeFamilyId": FieldValue.delete()
-        ])
-    }
-
     // MARK: - Push routing token (owner-only)
 
     /// Push token doc. `users/{uid}` is peer-readable and Firestore reads are document-level,

@@ -239,6 +239,8 @@ export async function executeAccountDeletionForUser(
             db.collection("users").doc(member.id),
             familyMembershipLeaveUserUpdate({
               isRetiredGeneral: !!memberUserData.isRetiredGeneral,
+              isChild:
+                member.data()?.isChild === true || memberUserData.isChildAccount === true,
             })
           );
         }

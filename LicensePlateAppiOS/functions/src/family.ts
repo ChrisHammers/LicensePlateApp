@@ -1439,6 +1439,7 @@ export const removeFamilyMember = enforcedCallable(
         db.collection("users").doc(memberId),
         familyMembershipLeaveUserUpdate({
           isRetiredGeneral: !!userData.isRetiredGeneral,
+          isChild: targetWasChild || userData.isChildAccount === true,
         })
       );
     }
@@ -1683,6 +1684,7 @@ export const inactivateFamily = enforcedCallable(
       if (userData) {
         const leaveUpdate: Record<string, unknown> = familyMembershipLeaveUserUpdate({
           isRetiredGeneral: !!userData.isRetiredGeneral,
+          isChild: memberDoc.data()?.isChild === true || userData.isChildAccount === true,
         });
         if (orphanedRequesterIds.delete(memberId)) {
           leaveUpdate[PENDING_FAMILY_REQUEST_FIELD] =
