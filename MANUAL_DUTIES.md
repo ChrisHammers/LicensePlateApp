@@ -214,7 +214,7 @@ unless the text version is bumped in the same commit.
 | ID | Do | Source |
 |---|---|---|
 | F1 | A deeper counsel review, or a safe-harbour programme. Reminder owed to the owner before submission; counsel has given a quick review only | Owner request 2026-11-17; `SECURITY_PROGRAM.md` §7.2 |
-| F2 | Create the RevenueCat secret key on the production project, declare it on the deletion functions, and confirm with a test deletion. Until then row 9 of the policy is not true in production | `functions/src/accountDeletion.ts`; `RETENTION_POLICY.md` row 9 |
+| F2 | Create the RevenueCat secret key on the production project, declare it on the deletion functions, and confirm with a test deletion. Until then row 9 of the policy is not true in production **[2026-11-21, owner: AFTER RELEASE. Read the same day: the app carries no RevenueCat app key, so nothing is sent to RevenueCat and there is no record to delete. CONDITION: the day the app key (`RevenueCatAPIKey`) is added to the build, this secret goes in with it, in the same change — otherwise row 9 becomes untrue.]** | `functions/src/accountDeletion.ts`; `RETENTION_POLICY.md` row 9 |
 | F3 | Production project set-up: the token-creator role for the functions service account; the Resend key, sender and domain; indexes deployed before functions and rules; the owner's approval of the deploy | `COPPA_SRS_v3.md` §7.1 ("Console / account work only the owner can do") |
 | F4 | Accept Google's data-processing terms for production; save RevenueCat's and Resend's terms; cite them in the security program | `SECURITY_PROGRAM.md` §7.2 ("Vendor data-handling terms not collected") |
 | F5 | Set up the alert in D1, or decide to read the log daily | `SECURITY_PROGRAM.md` §7.2 |
