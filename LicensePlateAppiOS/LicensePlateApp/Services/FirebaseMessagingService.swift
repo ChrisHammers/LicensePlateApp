@@ -11,6 +11,7 @@
 
 import Foundation
 import UIKit
+import UserNotifications
 
 #if canImport(FirebaseMessaging)
 import FirebaseMessaging
@@ -244,6 +245,40 @@ final class FirebaseMessagingService: NSObject {
         #endif
     }
 
+    /// Item 39 seams. FCM cannot hand over a token before Apple's (APNs) token is set, so a
+    /// request is made only once it is (`isAppleTokenSet`), and Apple's token arriving asks
+    /// (`didRegisterForRemoteNotifications`). Registration with Apple is repeated when the
+    /// notification answer has changed, or while notifications are allowed and Apple's token
+    /// has still not arrived this run (`registerAgainIfNotificationsAllowed`).
+    private var isAppleTokenSet: @MainActor () -> Bool = {
+        #if canImport(FirebaseMessaging)
+        return Messaging.messaging().apnsToken != nil
+        #else
+        return false
+        #endif
+    }
+    private var setAppleToken: @MainActor (Data) -> Void = { deviceToken in
+        #if canImport(FirebaseMessaging)
+        Messaging.messaging().apnsToken = deviceToken
+        #endif
+    }
+    private var registerWithApple: @MainActor () -> Void = {
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+    private var notificationsAllowDelivery: @MainActor () async -> Bool = {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        default: return false
+        }
+    }
+    /// The write `persistTokenIfPossible` ends in, after every guard.
+    private var storeToken: @MainActor (String) async -> Void = { await FirebaseMessagingService.storeTokenForSignedInAccount($0) }
+    private var recordFailure: (Error, String) -> Void = { CrashReportingService.shared.record(error: $0, context: $1) }
+    /// Item 39: whether notifications allowed delivery the last time this run registered with
+    /// Apple, or looked. nil until known. Registering again is useful when it was not, or
+    /// when it was and Apple's token has still not arrived.
+    private var lastKnownDeliveryAllowed: Bool?
+
     private override init() {
         super.init()
         self.isTokenRegistrationAllowedProvider = {
@@ -256,14 +291,28 @@ final class FirebaseMessagingService: NSObject {
 
     /// Tests only: an instance that shares no state with `shared` — its own eligibility
     /// answer and its own token request — so a test can count `Messaging.token()` requests
-    /// while the app host's own instance keeps running untouched.
+    /// while the app host's own instance keeps running untouched. The item 39 seams default
+    /// to "Apple's token is set" and to doing nothing with Apple or the notification centre,
+    /// so tests written before item 39 keep exercising exactly what they did.
     init(
         tokenRegistrationEligibility: @escaping () -> Bool,
-        requestToken: @escaping @MainActor () async throws -> String?
+        requestToken: @escaping @MainActor () async throws -> String?,
+        isAppleTokenSet: @escaping @MainActor () -> Bool = { true },
+        setAppleToken: @escaping @MainActor (Data) -> Void = { _ in },
+        registerWithApple: @escaping @MainActor () -> Void = {},
+        notificationsAllowDelivery: @escaping @MainActor () async -> Bool = { true },
+        storeToken: (@MainActor (String) async -> Void)? = nil,
+        recordFailure: ((Error, String) -> Void)? = nil
     ) {
         super.init()
         self.isTokenRegistrationAllowedProvider = tokenRegistrationEligibility
         self.requestToken = requestToken
+        self.isAppleTokenSet = isAppleTokenSet
+        self.setAppleToken = setAppleToken
+        self.registerWithApple = registerWithApple
+        self.notificationsAllowDelivery = notificationsAllowDelivery
+        if let storeToken { self.storeToken = storeToken }
+        if let recordFailure { self.recordFailure = recordFailure }
     }
 
     /// Test seam for R6. Production wiring is `PushTokenReleaseOperations.live`. Swapping the
@@ -305,37 +354,80 @@ final class FirebaseMessagingService: NSObject {
         configure(application: .shared)
     }
 
+    /// Item 39: registers with Apple and asks FCM for NOTHING — FCM cannot answer before
+    /// Apple's token is set, which happens later, in `didRegisterForRemoteNotifications`, and
+    /// that is where the token is asked for.
     func configure(application: UIApplication) {
         application.registerForRemoteNotifications()
         #if canImport(FirebaseMessaging)
         Messaging.messaging().delegate = self
+        #endif
         #if DEBUG
-        print("[Push] messaging started for a resolved session — asking FCM for a token")
+        print("[Push] messaging started for a resolved session — registered with Apple; the token is asked for when Apple's token arrives")
         #endif
-        Messaging.messaging().token { token, error in
-            if let error {
-                #if DEBUG
-                print("[Push] FCM token fetch at messaging start FAILED: \(error.localizedDescription)")
-                #endif
-                Task { @MainActor in
-                    AnalyticsService.shared.log(.notificationDeliveryFailed(error: error.localizedDescription))
-                }
-                return
-            }
-            Task { @MainActor in
-                await self.persistTokenIfPossible(token)
-            }
-        }
-        #endif
+        Task { lastKnownDeliveryAllowed = await notificationsAllowDelivery() }
     }
 
-    func didRegisterForRemoteNotifications(deviceToken: Data) {
-        #if canImport(FirebaseMessaging)
-        Messaging.messaging().apnsToken = deviceToken
+    /// Item 39 (R1): Apple's token has arrived, so FCM can now answer — ask for this session's
+    /// token through the one guarded refresh (eligibility, the item 38 hold, the R6 release).
+    /// The refresh never registers with Apple, so this cannot loop.
+    func didRegisterForRemoteNotifications(deviceToken: Data) async {
+        setAppleToken(deviceToken)
         #if DEBUG
         print("[Push] APNs device token set (\(deviceToken.count) bytes)")
         #endif
+        guard isTokenRegistrationAllowed else {
+            #if DEBUG
+            print("[Push] FR-73: Apple's token arrived — no token asked for, session may hold no push token")
+            #endif
+            return
+        }
+        #if DEBUG
+        print("[Push] Apple's token arrived — asking for this session's token")
         #endif
+        await refreshAndPersistTokenIfPossible()
+    }
+
+    /// Item 39 (R3): what may have changed the notification answer.
+    enum RegistrationTrigger {
+        /// The user answered the notification prompt (onboarding or Privacy & Permissions).
+        case notificationPromptAnswered
+        /// The app came back to the foreground — the user may have changed it in iOS Settings.
+        case returnedToForeground
+    }
+
+    /// Item 39 (R3): registers with Apple again when notifications now allow delivery AND
+    /// either they did not when this run last registered or looked, or Apple's token is still
+    /// not set in this run (an earlier registration failed or went unanswered, e.g. offline) —
+    /// the one call the views and the foreground hook make. Once Apple's token is set and the
+    /// answer is unchanged, it does nothing. Never for a session that may hold no token (an
+    /// unconsented child, an age-unresolved session, a session-end hold): the same eligibility
+    /// every token path asks, checked before and again after the notification-status read.
+    /// Asks for no token itself; Apple's answer does (`didRegisterForRemoteNotifications`).
+    @discardableResult
+    func registerAgainIfNotificationsAllowed(after trigger: RegistrationTrigger) async -> Bool {
+        guard isTokenRegistrationAllowed else {
+            #if DEBUG
+            print("[Push] FR-73: not registering with Apple again (\(trigger)) — session may hold no push token")
+            #endif
+            return false
+        }
+        let allowsDelivery = await notificationsAllowDelivery()
+        // Asked again after the suspension: a session can end (and hold messaging) during it.
+        guard isTokenRegistrationAllowed else {
+            #if DEBUG
+            print("[Push] FR-73: not registering with Apple again (\(trigger)) — session became ineligible during the notification-status read")
+            #endif
+            return false
+        }
+        let allowedBefore = lastKnownDeliveryAllowed
+        lastKnownDeliveryAllowed = allowsDelivery
+        guard allowsDelivery, allowedBefore != true || !isAppleTokenSet() else { return false }
+        registerWithApple()
+        #if DEBUG
+        print("[Push] registered with Apple again (\(trigger)) — notifications are allowed and \(allowedBefore != true ? "were not before" : "Apple's token is not set yet")")
+        #endif
+        return true
     }
 
     /// R6 — THE release every session end and account change runs through
@@ -517,6 +609,14 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
+        // Item 39 (R2): before Apple's token is set FCM cannot answer; that is an expected
+        // wait, not a failure. Apple's token arriving asks again.
+        guard isAppleTokenSet() else {
+            #if DEBUG
+            print("[Push] token refresh: waiting for Apple's token")
+            #endif
+            return
+        }
         guard await previousTokenDeletionHasSettled() else {
             #if DEBUG
             print("[Push] R6: token refresh deferred — the previous session's token is still being released")
@@ -538,7 +638,7 @@ final class FirebaseMessagingService: NSObject {
             let token = try await requestToken()
             await persistTokenIfPossible(token)
         } catch {
-            CrashReportingService.shared.record(error: error, context: "fcm_token_refresh")
+            recordFailure(error, "fcm_token_refresh")
             #if DEBUG
             print("[Push] FCM token refresh FAILED: \(error.localizedDescription)")
             #endif
@@ -549,8 +649,7 @@ final class FirebaseMessagingService: NSObject {
     ///
     /// `refreshAndPersistTokenIfPossible` covers the three explicit bypass call sites, but it
     /// is not the only way a token arrives — `MessagingDelegate.didReceiveRegistrationToken`
-    /// fires on every FCM token ROTATION, unprompted, for as long as the SDK is configured,
-    /// and `configure(application:)`'s initial `Messaging.token()` completion lands here too.
+    /// fires on every FCM token ROTATION, unprompted, for as long as the SDK is configured.
     /// A session that was eligible when messaging started and is not eligible now (consent
     /// revoked mid-session, a correction, a rebirth) must not have a rotation write for it.
     /// So eligibility is re-asked at the write, not cached from the start.
@@ -580,6 +679,11 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
+        await storeToken(token)
+    }
+
+    /// The live `storeToken`: writes `private/fcm` for the account Auth holds now.
+    private static func storeTokenForSignedInAccount(_ token: String) async {
         #if canImport(FirebaseAuth)
         guard let userId = Auth.auth().currentUser?.uid else {
             #if DEBUG

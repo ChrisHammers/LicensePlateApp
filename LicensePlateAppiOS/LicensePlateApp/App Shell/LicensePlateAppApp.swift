@@ -139,7 +139,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Task { @MainActor in
-            FirebaseMessagingService.shared.didRegisterForRemoteNotifications(deviceToken: deviceToken)
+            await FirebaseMessagingService.shared.didRegisterForRemoteNotifications(deviceToken: deviceToken)
         }
     }
 

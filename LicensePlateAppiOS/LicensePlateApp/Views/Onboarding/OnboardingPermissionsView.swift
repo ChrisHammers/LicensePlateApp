@@ -420,6 +420,7 @@ struct OnboardingPermissionsView: View {
                 await MainActor.run {
                     checkPermissions()
                 }
+                await FirebaseMessagingService.shared.registerAgainIfNotificationsAllowed(after: .notificationPromptAnswered)
             }
         case .denied:
             // iOS won't re-show the popup once denied — must open Settings

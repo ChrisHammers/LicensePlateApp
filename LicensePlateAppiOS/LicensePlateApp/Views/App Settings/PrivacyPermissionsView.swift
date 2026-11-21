@@ -565,6 +565,7 @@ struct PrivacyPermissionsView: View {
             Task {
                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
                 await MainActor.run { checkPermissions() }
+                await FirebaseMessagingService.shared.registerAgainIfNotificationsAllowed(after: .notificationPromptAnswered)
             }
         case .denied:
             if let url = URL(string: UIApplication.openSettingsURLString) {

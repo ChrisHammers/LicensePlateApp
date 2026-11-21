@@ -155,6 +155,8 @@ struct RootView: View {
             // the repository listener may have been torn down while the pending row's
             // status changed underneath a stale surface.
             SocialInboxBadgeService.shared.reassertBoundFamilyListening()
+            // Item 39 (R3): notifications may have been turned on in iOS Settings meanwhile.
+            Task { await FirebaseMessagingService.shared.registerAgainIfNotificationsAllowed(after: .returnedToForeground) }
             if authService.isOnline {
                 Task { await SyncCoordinator.shared.processPendingSyncItems() }
             } else {

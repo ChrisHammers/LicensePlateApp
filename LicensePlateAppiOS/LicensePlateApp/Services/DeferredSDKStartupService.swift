@@ -342,7 +342,8 @@ final class DeferredSDKStartupService {
         applied = plan
 
         // FCM. Auto-init is toggled in both directions; `configure` (APNs registration +
-        // delegate + first token fetch) is a one-time bootstrap — re-registering on every
+        // delegate; the token is asked for when Apple's token arrives — item 39) is a
+        // one-time bootstrap — re-registering on every
         // later transition would be pointless network work, and sign-out token clearing
         // is already owned by `FirebaseAuthService`.
         // FR-73: gated on push eligibility, not the plan alone. Minting is itself the act of
