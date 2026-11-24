@@ -56,6 +56,44 @@ enum PushTokenEligibilityPolicy {
     }
 }
 
+// MARK: - A push token exists only while notifications are allowed (pure policy)
+
+/// SRS v3 §3.1.1 item 42 (owner D42 = (a), 2026-11-21): the code follows the notice. The
+/// Privacy Policy and the parent's consent card say a child's data includes a notification
+/// token "if notifications are on"; one rule for every account. "Allowed" has ONE definition,
+/// `FirebaseMessagingService.notificationsAllowDelivery`; this policy only combines it.
+enum PushTokenNotificationPolicy {
+    /// Whether a token may be asked for or stored now: the session may hold one (FR-73 /
+    /// FR-46 / the item 38 hold — `isTokenRegistrationAllowed`) AND notifications are allowed.
+    static func allowsToken(sessionMayHoldToken: Bool, notificationsAllowDelivery: Bool) -> Bool {
+        sessionMayHoldToken && notificationsAllowDelivery
+    }
+
+    /// Whether this device's token is released (through the R6 release) because notifications
+    /// are not allowed. Only for a signed-in session that may hold a token — an ineligible one
+    /// (unconsented child, age-unresolved, a session-end hold) is owned by R6 / FR-73 — and
+    /// never while a release runs or a device-token deletion is still tracked: that one is not
+    /// disturbed, and a deletion started by this rule stays tracked until a token is next
+    /// registered, so a release runs at most once while notifications stay off.
+    static func mustReleaseBecauseNotificationsAreOff(
+        notificationsAllowDelivery: Bool,
+        sessionMayHoldToken: Bool,
+        signedInUid: String?,
+        isReleaseOrDeletionInFlight: Bool
+    ) -> Bool {
+        guard !notificationsAllowDelivery, sessionMayHoldToken, !isReleaseOrDeletionInFlight,
+              let signedInUid, !signedInUid.isEmpty else { return false }
+        return true
+    }
+
+    /// FCM auto-init follows what the session asked for, except while notifications are KNOWN
+    /// not to be allowed (nil = not looked yet): with auto-init on, the SDK requests a token
+    /// on its own (`setAutoInitEnabled` false → true), so it stays off then.
+    static func allowsAutoInit(requested: Bool, notificationsAllowDelivery: Bool?) -> Bool {
+        requested && notificationsAllowDelivery != false
+    }
+}
+
 // MARK: - Push routing ends with the account that registered it (pure policy)
 
 /// R6 (owner 2026-11-18): the single definition of "this session change takes the outgoing
@@ -278,6 +316,24 @@ final class FirebaseMessagingService: NSObject {
     /// Apple, or looked. nil until known. Registering again is useful when it was not, or
     /// when it was and Apple's token has still not arrived.
     private var lastKnownDeliveryAllowed: Bool?
+    /// Item 42 seam: the SDK's auto-init switch. What the session asked for
+    /// (`setAutoInitEnabled`) and what was last written are kept apart, because notifications
+    /// being off holds it off whatever the session asked (`PushTokenNotificationPolicy`).
+    private var setSDKAutoInit: @MainActor (Bool) -> Void = { enabled in
+        #if canImport(FirebaseMessaging)
+        Messaging.messaging().isAutoInitEnabled = enabled
+        #endif
+    }
+    private var autoInitRequested = false
+    private var autoInitWritten: Bool?
+    /// Item 42: a token request deferred behind a device-token deletion asks again once that
+    /// deletion has finished (at most one waits at a time).
+    private var askAgainAfterDeletion: Task<Void, Never>?
+    /// Item 42: whether the SDK has handed this run an FCM token that has not been deleted since.
+    /// The R6 release reads the SDK's token (`Messaging.fcmToken`), and that read makes the SDK
+    /// fetch one when it holds none and Apple's token is set — so the notifications-off release
+    /// reads it only when this is true or Apple's token is not set (the SDK then declines).
+    private var deviceTokenSeenThisRun = false
 
     private override init() {
         super.init()
@@ -293,7 +349,10 @@ final class FirebaseMessagingService: NSObject {
     /// answer and its own token request — so a test can count `Messaging.token()` requests
     /// while the app host's own instance keeps running untouched. The item 39 seams default
     /// to "Apple's token is set" and to doing nothing with Apple or the notification centre,
-    /// so tests written before item 39 keep exercising exactly what they did.
+    /// so tests written before item 39 keep exercising exactly what they did. Item 42: the
+    /// SDK auto-init switch defaults to doing nothing, and the release operations to an
+    /// instance with no account and no device token, so a test instance never reaches the
+    /// app host's Messaging, Auth or Firestore (`setTokenReleaseOperations` replaces them).
     init(
         tokenRegistrationEligibility: @escaping () -> Bool,
         requestToken: @escaping @MainActor () async throws -> String?,
@@ -302,7 +361,8 @@ final class FirebaseMessagingService: NSObject {
         registerWithApple: @escaping @MainActor () -> Void = {},
         notificationsAllowDelivery: @escaping @MainActor () async -> Bool = { true },
         storeToken: (@MainActor (String) async -> Void)? = nil,
-        recordFailure: ((Error, String) -> Void)? = nil
+        recordFailure: ((Error, String) -> Void)? = nil,
+        setAutoInit: @escaping @MainActor (Bool) -> Void = { _ in }
     ) {
         super.init()
         self.isTokenRegistrationAllowedProvider = tokenRegistrationEligibility
@@ -313,6 +373,16 @@ final class FirebaseMessagingService: NSObject {
         self.notificationsAllowDelivery = notificationsAllowDelivery
         if let storeToken { self.storeToken = storeToken }
         if let recordFailure { self.recordFailure = recordFailure }
+        self.setSDKAutoInit = setAutoInit
+        self.tokenReleaseOperations = PushTokenReleaseOperations(
+            currentAuthUid: { nil },
+            currentDeviceToken: { nil },
+            readStoredToken: { _, _ in nil },
+            enqueueStoredTokenDelete: { _, acknowledged in acknowledged(nil) },
+            deleteDeviceToken: {},
+            recordFailure: { _, _ in },
+            timeoutSeconds: 5
+        )
     }
 
     /// Test seam for R6. Production wiring is `PushTokenReleaseOperations.live`. Swapping the
@@ -338,10 +408,30 @@ final class FirebaseMessagingService: NSObject {
     /// explicitly in both directions rather than turning it off once — otherwise a
     /// previously resolved install would auto-generate a token during the next cold
     /// start's pre-resolution window.
+    ///
+    /// Item 42: while notifications are known not to be allowed it is held off whatever the
+    /// session asked — the SDK requests a token by itself when auto-init turns on — and follows
+    /// the session's request again once they are (`PushTokenNotificationPolicy.allowsAutoInit`).
     func setAutoInitEnabled(_ enabled: Bool) {
-        #if canImport(FirebaseMessaging)
-        Messaging.messaging().isAutoInitEnabled = enabled
+        autoInitRequested = enabled
+        autoInitWritten = nil          // the session's own call always writes, as before
+        applyAutoInit()
+    }
+
+    /// Writes the effective auto-init switch when it differs from what was last written.
+    private func applyAutoInit() {
+        let effective = PushTokenNotificationPolicy.allowsAutoInit(
+            requested: autoInitRequested,
+            notificationsAllowDelivery: lastKnownDeliveryAllowed
+        )
+        guard effective != autoInitWritten else { return }
+        autoInitWritten = effective
+        #if DEBUG
+        if autoInitRequested && !effective {
+            print("[Push] FCM auto-init kept off — notifications are not allowed on this device")
+        }
         #endif
+        setSDKAutoInit(effective)
     }
 
     /// FR-46 release point, called by `DeferredSDKStartupService` once the session's age
@@ -356,22 +446,50 @@ final class FirebaseMessagingService: NSObject {
 
     /// Item 39: registers with Apple and asks FCM for NOTHING — FCM cannot answer before
     /// Apple's token is set, which happens later, in `didRegisterForRemoteNotifications`, and
-    /// that is where the token is asked for.
+    /// that is where the token is asked for. Item 42: the registration itself waits for the
+    /// notification answer (`startMessagingForResolvedSession`).
     func configure(application: UIApplication) {
-        application.registerForRemoteNotifications()
         #if canImport(FirebaseMessaging)
         Messaging.messaging().delegate = self
         #endif
+        Task { await startMessagingForResolvedSession() }
+    }
+
+    /// Item 42: registers with Apple only while notifications are allowed. When they are not,
+    /// nothing is registered, auto-init is held off, and a token this device may still hold for
+    /// the signed-in account (an earlier run's) is released through the R6 release.
+    func startMessagingForResolvedSession() async {
+        let allowsDelivery = await notificationsAllowDelivery()
+        lastKnownDeliveryAllowed = allowsDelivery
+        applyAutoInit()
+        guard allowsDelivery else {
+            #if DEBUG
+            print("[Push] messaging started for a resolved session — NOT registering with Apple: notifications are not allowed on this device")
+            #endif
+            await releaseTokenIfNotificationsAreOff(after: "messaging start")
+            return
+        }
+        registerWithApple()
         #if DEBUG
         print("[Push] messaging started for a resolved session — registered with Apple; the token is asked for when Apple's token arrives")
         #endif
-        Task { lastKnownDeliveryAllowed = await notificationsAllowDelivery() }
     }
 
     /// Item 39 (R1): Apple's token has arrived, so FCM can now answer — ask for this session's
     /// token through the one guarded refresh (eligibility, the item 38 hold, the R6 release).
     /// The refresh never registers with Apple, so this cannot loop.
     func didRegisterForRemoteNotifications(deviceToken: Data) async {
+        // Item 42: handing Apple's token to FCM is itself enough for the SDK to fetch a token
+        // when it holds none (FIRMessagingTokenManager `setAPNSToken:withUserInfo:`), so it is
+        // not handed over while notifications are not allowed.
+        guard await notificationsAllowDelivery() else {
+            lastKnownDeliveryAllowed = false
+            applyAutoInit()
+            #if DEBUG
+            print("[Push] Apple's token arrived while notifications are not allowed — not handed to FCM, no token asked for")
+            #endif
+            return
+        }
         setAppleToken(deviceToken)
         #if DEBUG
         print("[Push] APNs device token set (\(deviceToken.count) bytes)")
@@ -422,12 +540,85 @@ final class FirebaseMessagingService: NSObject {
         }
         let allowedBefore = lastKnownDeliveryAllowed
         lastKnownDeliveryAllowed = allowsDelivery
-        guard allowsDelivery, allowedBefore != true || !isAppleTokenSet() else { return false }
+        applyAutoInit()
+        // Item 42: found not allowed — release what this device may still hold (once).
+        guard allowsDelivery else {
+            await releaseTokenIfNotificationsAreOff(after: "\(trigger)")
+            return false
+        }
+        guard allowedBefore != true || !isAppleTokenSet() else { return false }
         registerWithApple()
         #if DEBUG
+        if allowedBefore == false {
+            print("[Push] notifications are allowed again (\(trigger)) — registering with Apple; a new token is asked for when Apple's token arrives")
+        }
         print("[Push] registered with Apple again (\(trigger)) — notifications are allowed and \(allowedBefore != true ? "were not before" : "Apple's token is not set yet")")
         #endif
         return true
+    }
+
+    /// Item 42: notifications were found not allowed (at messaging start, or by the one
+    /// foreground / prompt entry point). This device's token goes through THE R6 release —
+    /// the stored record is deleted only when it holds this device's token, the device token
+    /// is invalidated, and that deletion is tracked as R6 tracks it. Never during a release or
+    /// a tracked deletion (including the one this started: it stays tracked until a token is
+    /// next registered), so it runs at most once while notifications stay off; never for a
+    /// session that may hold no token (the session-end hold, FR-73), which R6 owns.
+    private func releaseTokenIfNotificationsAreOff(after reason: String) async {
+        let uid = tokenReleaseOperations.currentAuthUid()
+        let inFlight = isReleasingSession || pendingDeviceTokenDeletion != nil
+        guard PushTokenNotificationPolicy.mustReleaseBecauseNotificationsAreOff(
+            notificationsAllowDelivery: false,
+            sessionMayHoldToken: isTokenRegistrationAllowed,
+            signedInUid: uid,
+            isReleaseOrDeletionInFlight: inFlight
+        ), let uid else {
+            #if DEBUG
+            if inFlight {
+                print("[Push] notifications are off (\(reason)) — no release: one already ran in this run or a token deletion is in flight")
+            }
+            #endif
+            return
+        }
+        // Reading the SDK's token would make it fetch a new one while Apple's token is set and
+        // it holds none — never create a token in order to release one.
+        guard !isAppleTokenSet() || deviceTokenSeenThisRun else {
+            #if DEBUG
+            print("[Push] notifications are off (\(reason)) — no release: this run holds no FCM token, and reading one with Apple's token set would make the SDK create one")
+            #endif
+            return
+        }
+        #if DEBUG
+        print("[Push] notifications are off (\(reason)) — releasing this device's push token for \(uid.prefix(8))")
+        #endif
+        await releaseTokenForEndingSession(outgoingUid: uid)
+        #if DEBUG
+        print("[Push] notifications are off — release done for \(uid.prefix(8)): \(pendingDeviceTokenDeletion != nil ? "device token deletion started; stored record deleted only if it was this device's (R6 line above)" : "this device held no push token")")
+        #endif
+        // Notifications were allowed again while the release ran: the token request that came
+        // in then was deferred while no deletion was tracked yet, so ask once this one settles.
+        if lastKnownDeliveryAllowed == true {
+            #if DEBUG
+            print("[Push] notifications were allowed again during the release — a new token is asked for once the deletion finishes")
+            #endif
+            askAgainOnceTheDeletionSettles()
+        }
+    }
+
+    /// Item 42: a token request deferred behind a device-token deletion still in flight (a
+    /// release, then notifications allowed again within seconds, or offline) asks again once
+    /// that deletion has succeeded — every guard is asked again then. One waits at a time.
+    private func askAgainOnceTheDeletionSettles() {
+        guard askAgainAfterDeletion == nil, let deletion = pendingDeviceTokenDeletion else { return }
+        askAgainAfterDeletion = Task {
+            let succeeded = (try? await deletion.value) != nil
+            askAgainAfterDeletion = nil
+            guard succeeded else { return }
+            #if DEBUG
+            print("[Push] the previous token's deletion finished — asking for this session's token again")
+            #endif
+            await refreshAndPersistTokenIfPossible()
+        }
     }
 
     /// R6 — THE release every session end and account change runs through
@@ -533,6 +724,7 @@ final class FirebaseMessagingService: NSObject {
 
     /// Starts `Messaging.deleteToken()` as the tracked in-flight invalidation.
     private func invalidateDeviceToken(using operations: PushTokenReleaseOperations) {
+        deviceTokenSeenThisRun = false
         pendingDeviceTokenDeletion = Task {
             do {
                 try await operations.deleteDeviceToken()
@@ -609,6 +801,28 @@ final class FirebaseMessagingService: NSObject {
             #endif
             return
         }
+        // Item 42: no token is asked for while notifications are not allowed on this device.
+        let notificationsAllowed = await notificationsAllowDelivery()
+        guard notificationsAllowed else {
+            #if DEBUG
+            print("[Push] token refresh: no token asked for — notifications are not allowed on this device")
+            #endif
+            return
+        }
+        // Item 42: this run last found notifications off (so it did not register with Apple),
+        // and they were allowed again where the one foreground / prompt entry point could not
+        // act (a session-end hold). A re-open lands here: record the answer, let auto-init
+        // follow the session again, and register with Apple if its token is not set yet.
+        if lastKnownDeliveryAllowed == false {
+            lastKnownDeliveryAllowed = true
+            applyAutoInit()
+            if !isAppleTokenSet() {
+                registerWithApple()
+                #if DEBUG
+                print("[Push] token refresh: notifications are allowed again — registering with Apple; a new token is asked for when Apple's token arrives")
+                #endif
+            }
+        }
         // Item 39 (R2): before Apple's token is set FCM cannot answer; that is an expected
         // wait, not a failure. Apple's token arriving asks again.
         guard isAppleTokenSet() else {
@@ -621,11 +835,15 @@ final class FirebaseMessagingService: NSObject {
             #if DEBUG
             print("[Push] R6: token refresh deferred — the previous session's token is still being released")
             #endif
+            askAgainOnceTheDeletionSettles()
             return
         }
         // Item 38: the wait above suspends, and a session can end (and hold messaging) during
         // it, so eligibility is asked again right before the mint, not only at entry.
-        guard isTokenRegistrationAllowed else {
+        guard PushTokenNotificationPolicy.allowsToken(
+            sessionMayHoldToken: isTokenRegistrationAllowed,
+            notificationsAllowDelivery: notificationsAllowed
+        ) else {
             #if DEBUG
             print("[Push] FR-73: token refresh suppressed — session may hold no push token")
             #endif
@@ -653,16 +871,27 @@ final class FirebaseMessagingService: NSObject {
     /// A session that was eligible when messaging started and is not eligible now (consent
     /// revoked mid-session, a correction, a rebirth) must not have a rotation write for it.
     /// So eligibility is re-asked at the write, not cached from the start.
-    private func persistTokenIfPossible(_ token: String?) async {
+    func persistTokenIfPossible(_ token: String?) async {
         guard let token, !token.isEmpty else {
             #if DEBUG
             print("[Push] token persist skipped — FCM handed over no token")
             #endif
             return
         }
+        deviceTokenSeenThisRun = true          // item 42: the SDK holds this token now
+
         guard isTokenRegistrationAllowed else {
             #if DEBUG
             print("[Push] FR-73: token persist suppressed — session may hold no push token")
+            #endif
+            return
+        }
+        // Item 42: covers the SDK's own token callback too — nothing is stored while
+        // notifications are not allowed on this device.
+        let notificationsAllowed = await notificationsAllowDelivery()
+        guard notificationsAllowed else {
+            #if DEBUG
+            print("[Push] token not stored — notifications are not allowed on this device")
             #endif
             return
         }
@@ -673,7 +902,10 @@ final class FirebaseMessagingService: NSObject {
             return
         }
         // Item 38: asked again after the wait, as in `refreshAndPersistTokenIfPossible`.
-        guard isTokenRegistrationAllowed else {
+        guard PushTokenNotificationPolicy.allowsToken(
+            sessionMayHoldToken: isTokenRegistrationAllowed,
+            notificationsAllowDelivery: notificationsAllowed
+        ) else {
             #if DEBUG
             print("[Push] FR-73: token persist suppressed — session may hold no push token")
             #endif

@@ -29,12 +29,26 @@ struct PushRegistrationPinTests {
 
     /// R2: the start of messaging registers with Apple and asks FCM for nothing — a token
     /// request there cannot succeed before Apple's token arrives.
+    /// Item 42 (deliberate change): `configure` hands the registration to
+    /// `startMessagingForResolvedSession`, which registers (through the `registerWithApple`
+    /// seam, whose live value is `registerForRemoteNotifications()`) only after the
+    /// notification answer allows it. Behaviour: `PushTokenNotificationsOffTests`.
     @Test func configureRegistersWithAppleAndAsksForNoToken() throws {
         let source = try Self.source(Self.messagingService)
         let body = try #require(SessionEndPathPinTests.functionBody(named: "configure", in: source))
-        #expect(body.contains("registerForRemoteNotifications()"))
+        #expect(body.contains("startMessagingForResolvedSession()"))
+        #expect(!body.contains("registerForRemoteNotifications()"), "configure registers before the notification answer")
         #expect(!body.contains("Messaging.messaging().token"), "configure still asks FCM for a token")
         #expect(!body.contains("notificationDeliveryFailed"), "configure still records the expected failure")
+        let start = try #require(SessionEndPathPinTests.functionBody(
+            named: "startMessagingForResolvedSession", in: source
+        ))
+        let read = try #require(start.range(of: "notificationsAllowDelivery()"))
+        let register = try #require(start.range(of: "registerWithApple()"))
+        #expect(read.lowerBound < register.lowerBound, "registers with Apple before the notification answer")
+        #expect(!start.contains("Messaging.messaging().token"))
+        #expect(!start.contains("requestToken()"))
+        #expect(source.contains("UIApplication.shared.registerForRemoteNotifications()"))
     }
 
     /// R1: Apple's token arriving goes through the one guarded refresh.
