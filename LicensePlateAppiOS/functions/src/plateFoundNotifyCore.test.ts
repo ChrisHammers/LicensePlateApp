@@ -5,7 +5,38 @@ import {
   coalesceFlushCountForRecipients,
   mergePlateFoundBuffer,
   pushCategoryForRelationship,
+  shouldSendPlateFoundPush,
 } from "./plateFoundNotifyCore";
+
+// Item 41: the push names the finder, so it goes out only while the game is live and never
+// for a late replay into a closed game. Fails closed on anything unknown.
+describe("shouldSendPlateFoundPush", () => {
+  it("sends for a started game and a live find", () => {
+    expect(shouldSendPlateFoundPush({ lifecycleState: "started", isLateReplay: false, sessionIsLive: true })).toBe(true);
+  });
+
+  it("does not send a late replay, even if the game reads started", () => {
+    expect(shouldSendPlateFoundPush({ lifecycleState: "started", isLateReplay: true, sessionIsLive: true })).toBe(false);
+  });
+
+  it.each(["ended", "completed", "created", "paused", "Started", "", "unknown"])(
+    "does not send when the game is %j",
+    (state) => {
+      expect(shouldSendPlateFoundPush({ lifecycleState: state, isLateReplay: false, sessionIsLive: true })).toBe(false);
+    }
+  );
+
+  it("does not send when the trip session is not live, even if the game reads started", () => {
+    expect(
+      shouldSendPlateFoundPush({ lifecycleState: "started", isLateReplay: false, sessionIsLive: false })
+    ).toBe(false);
+  });
+
+  it("fails closed when the state is missing or unreadable", () => {
+    expect(shouldSendPlateFoundPush({ lifecycleState: null, isLateReplay: false, sessionIsLive: true })).toBe(false);
+    expect(shouldSendPlateFoundPush({ lifecycleState: undefined, isLateReplay: false, sessionIsLive: true })).toBe(false);
+  });
+});
 
 describe("classifyPlateFoundRelationship", () => {
   it("marks collaborative peers as co-pilots", () => {

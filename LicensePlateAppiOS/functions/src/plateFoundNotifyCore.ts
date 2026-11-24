@@ -11,6 +11,8 @@ export type PlateFoundPendingItem = {
   actorId: string;
   actorDisplayName?: string;
   atMs: number;
+  /** Item 41: the find's own game, re-checked at flush. Absent → not sent (fail closed). */
+  gameInstanceId?: string;
 };
 
 /**
@@ -62,6 +64,27 @@ export function buildPlateFoundNotificationCopy(args: {
     title: "Plates found",
     body: `${pending.length} plates found on ${tripName}`,
   };
+}
+
+/**
+ * SRS v3 item 41: whether a plate-found push may name the finder at all.
+ *
+ * Only a live find in a live game: the game's lifecycleState is exactly `"started"` (the
+ * same value `evaluateReplayAdmission` treats as the ordinary path) and the event does not
+ * carry the server-stamped late-replay marker. An ended trip keeps every member row, so a
+ * late replay or a push after the end could name a child to someone no longer in their
+ * family. The trip session must be live too (`isLiveTripSessionData`): a server-ended trip
+ * (the family-exit sweep) leaves the game reading `"started"`. Anything unknown, missing or
+ * unreadable fails closed.
+ */
+export function shouldSendPlateFoundPush(args: {
+  lifecycleState: string | null | undefined;
+  isLateReplay: boolean;
+  sessionIsLive: boolean;
+}): boolean {
+  return (
+    args.sessionIsLive === true && args.lifecycleState === "started" && args.isLateReplay !== true
+  );
 }
 
 /** Coalesce window in milliseconds (90s). */

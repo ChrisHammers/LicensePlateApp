@@ -5,7 +5,7 @@
 
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
-import { KIND_REGION_FOUND, PK } from "./gameplayEventResolver";
+import { KIND_REGION_FOUND, PK, parseCommonConfig } from "./gameplayEventResolver";
 import {
   parseCommonConfigGameMode,
   parseTeamsDataBase64,
@@ -17,8 +17,10 @@ import {
   mergePlateFoundBuffer,
   PlateFoundPendingItem,
   pushCategoryForRelationship,
+  shouldSendPlateFoundPush,
 } from "./plateFoundNotifyCore";
 import { buildDisplayName } from "./userSearchCore";
+import { isLiveTripSessionData } from "./tripRosterWrites";
 
 const db = admin.firestore();
 
@@ -43,6 +45,16 @@ function primaryLicensePlateGame(
     return def === "license_plate" || def === undefined || def === null || def === "";
   });
   return (licensePlate ?? sorted[0])?.data() ?? null;
+}
+
+/** Item 41: the game's lifecycleState, or null when there is no game or its config is unreadable. */
+function gameLifecycleState(gameData: admin.firestore.DocumentData | null): string | null {
+  if (!gameData) return null;
+  try {
+    return parseCommonConfig(gameData.commonConfigDataBase64 as string | undefined).lifecycleState;
+  } catch {
+    return null;
+  }
 }
 
 async function actorDisplayName(actorId: string): Promise<string> {
@@ -96,6 +108,21 @@ export const onRegionFoundNotifyMembers = functions.firestore
 
     const tripName = (sessionSnap.data()?.name as string | undefined) ?? "Trip";
     const gameData = primaryLicensePlateGame(gamesSnap.docs);
+    // Item 41: never buffer a late replay or a find in a game or trip that is not live — an
+    // ended trip keeps every member row, so the name could reach someone outside the family.
+    // The find's OWN game decides (a trip can hold an ended round beside a started one).
+    const gameInstanceId =
+      typeof payload?.[PK.gameInstanceId] === "string" ? (payload[PK.gameInstanceId] as string) : "";
+    const ownGame = gamesSnap.docs.find((d) => d.id === gameInstanceId)?.data() ?? null;
+    if (
+      !shouldSendPlateFoundPush({
+        lifecycleState: gameLifecycleState(ownGame),
+        isLateReplay: payload?.[PK.lateReplay] === "true",
+        sessionIsLive: isLiveTripSessionData(sessionSnap.data()),
+      })
+    ) {
+      return;
+    }
     const gameMode = parseCommonConfigGameMode(
       (gameData?.commonConfigDataBase64 as string | undefined) ?? undefined
     );
@@ -110,6 +137,7 @@ export const onRegionFoundNotifyMembers = functions.firestore
       actorId,
       actorDisplayName: displayName,
       atMs: nowMs,
+      gameInstanceId,
     };
 
     await Promise.all(
@@ -202,6 +230,35 @@ export const flushPlateFoundNotifyBuffers = functions.pubsub
           return;
         }
 
+        // Item 41: the names leave the server here, up to ~90 s after the find. Re-read the
+        // session and each find's own game; send only the finds still live (the buffer is
+        // already deleted, so the rest drop silently). Any read failure fails closed.
+        let sendable: PlateFoundPendingItem[] = [];
+        try {
+          const sessionRef = db.collection("trip_sessions").doc(claimed.sessionId);
+          const [sessionSnap, gamesSnap] = await Promise.all([
+            sessionRef.get(),
+            sessionRef.collection("games").get(),
+          ]);
+          const sessionIsLive = sessionSnap.exists && isLiveTripSessionData(sessionSnap.data());
+          const stateByGame = new Map(
+            gamesSnap.docs.map((d) => [d.id, gameLifecycleState(d.data())] as const)
+          );
+          sendable = claimed.pending.filter((item) =>
+            shouldSendPlateFoundPush({
+              lifecycleState: item.gameInstanceId ? stateByGame.get(item.gameInstanceId) : null,
+              isLateReplay: false,
+              sessionIsLive,
+            })
+          );
+        } catch (error) {
+          console.error(`plate_found game state read failed for ${claimed.sessionId}:`, error);
+          sendable = [];
+        }
+        if (sendable.length === 0) {
+          return;
+        }
+
         // Prefer whatever plate-found category is still enabled at flush time.
         const fcmToken =
           (await getFCMTokenForPush(claimed.recipientUid, "plateFoundByCoPilots")) ||
@@ -212,7 +269,7 @@ export const flushPlateFoundNotifyBuffers = functions.pubsub
 
         const copy = buildPlateFoundNotificationCopy({
           tripName: claimed.tripName,
-          pending: claimed.pending,
+          pending: sendable,
         });
 
         try {
@@ -220,7 +277,7 @@ export const flushPlateFoundNotifyBuffers = functions.pubsub
             type: "plate_found",
             tripSessionId: claimed.sessionId,
             deepLink: `roadtrip-royale://trip/${claimed.sessionId}`,
-            findCount: String(claimed.pending.length),
+            findCount: String(sendable.length),
           });
         } catch (error) {
           console.error(`plate_found push failed for ${claimed.recipientUid}:`, error);

@@ -476,7 +476,8 @@ export function deriveGameReplayWindow(
   return { startSec, endSec };
 }
 
-function parseCommonConfig(commonConfigDataBase64: string | undefined): { gameMode: string; lifecycleState: string } {
+/** Exported for the plate-found push gate (item 41): one parser of the game's lifecycleState. */
+export function parseCommonConfig(commonConfigDataBase64: string | undefined): { gameMode: string; lifecycleState: string } {
   if (!commonConfigDataBase64) {
     throw new Error("missing_common_config");
   }
