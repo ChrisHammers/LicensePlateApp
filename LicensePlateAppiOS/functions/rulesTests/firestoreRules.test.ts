@@ -1000,6 +1000,64 @@ describe("FR-66(d): a share code must name a family the creator belongs to", () 
   });
 });
 
+// E1c (owner 2026-11-18): a family code mints an invite naming its minter as the sender, and
+// the sender may read that invite (redeemer's stamped name and avatar). Only the creator or a
+// captain may see a not-yet-family person, so only they may create a family code. Revoking
+// stays with the code's owner whatever their role now.
+describe("E1c: only a family's managers may create a family share code", () => {
+  beforeEach(async () => {
+    await seed({
+      "families/fam1": { name: "Fam", creatorId: "boss", status: "active" },
+      "families/fam1/members/boss": { role: "creator" },
+      "families/fam1/members/cap": { role: "captain" },
+      "families/fam1/members/scoutA": { role: "scout" },
+      "families/fam1/members/sarge": { role: "sergeant" },
+      "families/fam1/members/retired": { role: "retired_general" },
+      "share_codes/scoutOldCode": {
+        type: "family",
+        createdBy: "scoutA",
+        familyId: "fam1",
+        isRevoked: false,
+      },
+    });
+  });
+
+  const familyCode = (uid: string) => ({
+    type: "family",
+    createdBy: uid,
+    familyId: "fam1",
+    isRevoked: false,
+  });
+
+  for (const uid of ["boss", "cap"]) {
+    it(`${uid} may create a family code`, async () => {
+      await assertSucceeds(setDoc(doc(registered(uid), `share_codes/new_${uid}`), familyCode(uid)));
+    });
+  }
+
+  for (const uid of ["scoutA", "sarge", "retired"]) {
+    it(`${uid} (non-manager) is denied a family code`, async () => {
+      await assertFails(setDoc(doc(registered(uid), `share_codes/new_${uid}`), familyCode(uid)));
+    });
+
+    it(`${uid} (non-manager) still creates a friend code`, async () => {
+      await assertSucceeds(
+        setDoc(doc(registered(uid), `share_codes/friend_${uid}`), {
+          type: "friend",
+          createdBy: uid,
+          isRevoked: false,
+        })
+      );
+    });
+  }
+
+  it("a demoted minter can still revoke their own family code", async () => {
+    await assertSucceeds(
+      updateDoc(doc(registered("scoutA"), "share_codes/scoutOldCode"), { isRevoked: true })
+    );
+  });
+});
+
 describe("FR-67: share codes are not enumerable", () => {
   beforeEach(async () => {
     await seed({
@@ -2367,5 +2425,134 @@ describe("item 19: collection-group trip discovery on members.memberUserId", () 
     await assertSucceeds(getDoc(doc(registered("other"), "trip_sessions/theirs")));
     await assertSucceeds(getDoc(doc(registered("me"), "trip_sessions/mine2")));
     await assertFails(getDoc(doc(registered("stranger"), "trip_sessions/mine1")));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E1c (owner decision 2026-11-18, confirmed 2026-11-21) — a person who is not yet in a
+// family is visible only to that family's managers. Privacy Policy §12.5: "A child's
+// nickname, avatar, and game activity are visible only to members of their own family."
+// A family invite and a pending join request both carry the not-yet-member's stamped
+// username/avatar (FR-86), so before this change EVERY member — scouts and child members
+// included — could read a child who had merely been invited or had asked to join.
+// ---------------------------------------------------------------------------
+
+describe("E1c: family invites and pending join requests are manager-only", () => {
+  beforeEach(async () => {
+    await seed({
+      "families/fam1": { name: "Fam", creatorId: "creator", status: "active" },
+      "families/fam1/members/creator": { role: "creator" },
+      "families/fam1/members/captain": { role: "captain" },
+      "families/fam1/members/scout": { role: "scout" },
+      "families/fam1/members/kidmember": { role: "scout", isChild: true },
+      "users/kidmember": { userName: "KidMember", isChildAccount: true, activeFamilyId: "fam1" },
+      "users/invitee": { userName: "InvitedKid", isChildAccount: true },
+      "invites/inv1": {
+        type: "family",
+        fromUserId: "creator",
+        toUserId: "invitee",
+        familyId: "fam1",
+        status: "pending",
+        userName: "InvitedKid",
+        avatarId: "fox",
+      },
+      "families/fam1/pending/req1": {
+        userId: "joiner",
+        requestedBy: "joiner",
+        status: "pending",
+        userName: "JoiningKid",
+        avatarId: "owl",
+      },
+    });
+  });
+
+  // Exactly what the app issues: `InviteRepository.startListeningForFamily`, and
+  // `FamilyRepository.startListening` (unfiltered) / `fetchPendingRequests` (status-filtered).
+  const familyInvitesQuery = (db: Firestore) =>
+    getDocs(
+      query(
+        collection(db, "invites"),
+        where("familyId", "==", "fam1"),
+        where("type", "==", "family")
+      )
+    );
+  const pendingListenerQuery = (db: Firestore) =>
+    getDocs(collection(db, "families/fam1/pending"));
+  const pendingFetchQuery = (db: Firestore) =>
+    getDocs(
+      query(
+        collection(db, "families/fam1/pending"),
+        where("status", "in", ["pending", "awaiting_guardian"])
+      )
+    );
+
+  const NON_MANAGERS: Array<[string, () => Firestore]> = [
+    ["a scout member", () => registered("scout")],
+    ["a child member", () => anonymous("kidmember")],
+    ["a non-member", () => registered("stranger")],
+  ];
+  const MANAGERS: Array<[string, () => Firestore]> = [
+    ["the creator", () => registered("creator")],
+    ["a captain", () => registered("captain")],
+  ];
+
+  for (const [label, caller] of NON_MANAGERS) {
+    it(`${label} cannot get a family invite of the family`, async () => {
+      await assertFails(getDoc(doc(caller(), "invites/inv1")));
+    });
+    it(`${label} cannot list the family's invites`, async () => {
+      await assertFails(familyInvitesQuery(caller()));
+    });
+    it(`${label} cannot get a pending join request`, async () => {
+      await assertFails(getDoc(doc(caller(), "families/fam1/pending/req1")));
+    });
+    it(`${label} cannot list pending join requests (listener and fetch shapes)`, async () => {
+      await assertFails(pendingListenerQuery(caller()));
+      await assertFails(pendingFetchQuery(caller()));
+    });
+  }
+
+  for (const [label, caller] of MANAGERS) {
+    it(`${label} can get and list the family's invites`, async () => {
+      await assertSucceeds(getDoc(doc(caller(), "invites/inv1")));
+      await assertSucceeds(familyInvitesQuery(caller()));
+    });
+    it(`${label} can get and list pending join requests`, async () => {
+      await assertSucceeds(getDoc(doc(caller(), "families/fam1/pending/req1")));
+      await assertSucceeds(pendingListenerQuery(caller()));
+      await assertSucceeds(pendingFetchQuery(caller()));
+    });
+  }
+
+  it("REGRESSION: both parties of the invite still read it, by id and by their own query", async () => {
+    // The invitee is not a member at all; the sender is a manager. Their own paths are
+    // `InviteRepository.startListening` (toUserId / fromUserId) and `refreshInvite` (by id).
+    await assertSucceeds(getDoc(doc(registered("invitee"), "invites/inv1")));
+    await assertSucceeds(
+      getDocs(query(collection(registered("invitee"), "invites"), where("toUserId", "==", "invitee")))
+    );
+    await assertSucceeds(
+      getDocs(query(collection(registered("creator"), "invites"), where("fromUserId", "==", "creator")))
+    );
+  });
+
+  it("REGRESSION: a member's own party invite (sent to them) stays readable", async () => {
+    await seed({
+      "invites/inv2": {
+        type: "family",
+        fromUserId: "captain",
+        toUserId: "scout",
+        familyId: "fam1",
+        status: "declined",
+      },
+    });
+    await assertSucceeds(getDoc(doc(registered("scout"), "invites/inv2")));
+  });
+
+  it("REGRESSION: every member still reads the family doc and the roster", async () => {
+    for (const caller of [registered("scout"), anonymous("kidmember"), registered("captain")]) {
+      await assertSucceeds(getDoc(doc(caller, "families/fam1")));
+      await assertSucceeds(getDocs(collection(caller, "families/fam1/members")));
+    }
   });
 });

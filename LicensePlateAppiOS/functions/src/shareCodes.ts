@@ -8,7 +8,10 @@ import {
   assertRegisteredAccountOrDeclaredChild,
 } from "./callableAuth";
 import { assertCallerIsNotChild, isChildAccount } from "./childAccessGuards";
-import { CHILD_TARGET_NOT_SEARCHABLE_MESSAGE } from "./childAccountCore";
+import {
+  CHILD_STATUS_MANAGER_ROLES,
+  CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
+} from "./childAccountCore";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import {
   buildPendingRequestIdentity,
@@ -114,6 +117,15 @@ export const createShareCode = enforcedCallable(
         throw new functions.https.HttpsError(
           "permission-denied",
           "Not a family member"
+        );
+      }
+      // E1c (owner 2026-11-18): the invite a family code mints names its minter as the
+      // sender, and the sender may read it — redeemer's name and avatar included. Only the
+      // creator or a captain may see a not-yet-family person, so only they mint family codes.
+      if (!CHILD_STATUS_MANAGER_ROLES.includes(String(membership.data()?.role ?? ""))) {
+        throw new functions.https.HttpsError(
+          "permission-denied",
+          "Not a family manager"
         );
       }
     }
@@ -247,6 +259,19 @@ export const redeemShareCode = enforcedCallable(
     const expiresAtMs = timestampToMillis(codeData.expiresAt);
     if (expiresAtMs === null || expiresAtMs < Date.now() || codeData.isRevoked) {
       throw new functions.https.HttpsError("invalid-argument", "Code expired");
+    }
+
+    // E1c: a family code is honoured only while its minter is still the family's creator or
+    // a captain — a demoted or departed minter must not become the sender (and so a reader)
+    // of an invite carrying the redeemer's stamped identity. Same reply as an expired code.
+    if (codeData.type === "family" && typeof codeData.familyId === "string") {
+      const minterId = typeof codeData.createdBy === "string" ? codeData.createdBy : "";
+      const minter = minterId
+        ? await db.collection(`families/${codeData.familyId}/members`).doc(minterId).get()
+        : null;
+      if (!minter || !minter.exists || !CHILD_STATUS_MANAGER_ROLES.includes(String(minter.data()?.role ?? ""))) {
+        throw new functions.https.HttpsError("invalid-argument", "Code expired");
+      }
     }
 
     // Prevent self-invite

@@ -24,7 +24,7 @@ class InviteRepository: ObservableObject {
     nonisolated(unsafe) private var familyListeners: [ListenerRegistration] = []
     
     @Published var invites: [Invite] = []
-    /// Pending + historical family invites for `listeningFamilyId` (member-visible).
+    /// Pending + historical family invites for `listeningFamilyId` (manager-visible, E1c).
     @Published var familyInvites: [Invite] = []
     /// FR-86 render projection for OUTGOING family invites, mirroring
     /// `FamilyRepository.pendingIdentityStamps` one-to-one: the INVITEE identity the server
@@ -84,7 +84,9 @@ class InviteRepository: ObservableObject {
         listeners.append(sentListener)
     }
 
-    /// Listen to all family-type invites for a family so every member sees outgoing pending invites.
+    /// Listen to all family-type invites for a family (outgoing pending invites). E1c: only
+    /// the family's creator and captains may read these — callers gate on
+    /// `FamilyPendingVisibilityPolicy` before starting it.
     func startListeningForFamily(familyId: String) {
         if listeningFamilyId == familyId, !familyListeners.isEmpty {
             return
@@ -137,6 +139,15 @@ class InviteRepository: ObservableObject {
 
     private func handleFamilySnapshot(snapshot: QuerySnapshot?, error: Error?, familyId: String) {
         if let error = error {
+            // E1c: denied means the caller is no longer a manager (demoted while this was
+            // up). Drop the listener and the invitees it published; it is not an error.
+            let nsError = error as NSError
+            if nsError.domain == "FIRFirestoreErrorDomain" && nsError.code == 7 {
+                if listeningFamilyId == familyId {
+                    stopListeningForFamily()
+                }
+                return
+            }
             errorMessage = "Error fetching family invites: \(error.localizedDescription)"
             return
         }

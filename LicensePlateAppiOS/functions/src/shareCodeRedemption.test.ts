@@ -344,6 +344,77 @@ describe("FR-66(d): createShareCode is bound to the caller's own family", () => 
 });
 
 // ---------------------------------------------------------------------------
+// E1c (owner 2026-11-18) — a family code mints an invite that names its creator as the
+// sender, and an invite's sender may read it (with the redeemer's stamped name and avatar).
+// Only the creator or a captain may see a not-yet-family person, so only they may mint a
+// family code, and a code whose creator has since been demoted is no longer honoured.
+// ---------------------------------------------------------------------------
+
+describe("E1c: family share codes belong to the family's managers", () => {
+  it("lets a captain mint a family code", async () => {
+    db().seed("families/fam1/members/cap", { role: "captain" });
+    const result = (await mintCode("cap", "family", "fam1")) as { code: string };
+    expect(result.code).toHaveLength(6);
+  });
+
+  it.each(["scout", "sergeant", "retired_general"])(
+    "refuses a %s member minting a family code",
+    async (role) => {
+      db().seed("users/member", { userName: "Member", activeFamilyId: "fam1" });
+      db().seed("families/fam1/members/member", { role });
+      await expect(mintCode("member", "family", "fam1")).rejects.toMatchObject({
+        code: "permission-denied",
+      });
+      expect(db().docPathsMatching((p) => p.startsWith("share_codes/auto"))).toEqual([]);
+    }
+  );
+
+  it("still lets a scout mint a friend code (no familyId)", async () => {
+    db().seed("families/fam1/members/member", { role: "scout" });
+    const result = (await mintCode("member", "friend")) as { code: string };
+    expect(result.code).toHaveLength(6);
+  });
+
+  it("treats a family code as expired once its creator is no longer a manager", async () => {
+    db().seed("families/fam1/members/parent", { role: "scout" });
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
+      code: "invalid-argument",
+      message: "Code expired",
+    });
+    expect(invitePaths()).toEqual([]);
+  });
+
+  it("does not re-sign a live captain-sent invite to a demoted code creator (reuse path)", async () => {
+    db().seed("families/fam1/members/parent", { role: "scout" });
+    db().seed("invites/live1", {
+      type: "family",
+      familyId: "fam1",
+      fromUserId: "cap",
+      toUserId: "kid",
+      status: "pending",
+    });
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
+      message: "Code expired",
+    });
+    expect(db().store.get("invites/live1")?.fromUserId).toBe("cap");
+  });
+
+  it("treats a family code as expired once its creator has left the family", async () => {
+    db().store.delete("families/fam1/members/parent");
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
+      message: "Code expired",
+    });
+    expect(invitePaths()).toEqual([]);
+  });
+
+  it("still honours a family code whose creator is a captain", async () => {
+    db().seed("families/fam1/members/parent", { role: "captain" });
+    const result = (await redeem("kid", "FAM111", "family")) as { familyId: string };
+    expect(result.familyId).toBe("fam1");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // FR-86 extended to invites (device pass 2026-08-26) — the invitee's identity is
 // stamped onto the invite doc at redemption, because the captain's "Waiting for
 // response" row renders the invitee and FR-12 denies the captain the users/{uid}

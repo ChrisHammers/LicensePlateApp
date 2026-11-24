@@ -15,7 +15,8 @@ class FamilyDashboardViewModel: ObservableObject {
     @Published var family: Family?
     @Published var members: [FamilyMember] = []
     @Published var pendingRequests: [PendingJoinRequest] = []
-    /// Pending outgoing family invites (any sender) for the active family — visible to all members.
+    /// Pending outgoing family invites (any sender) for the active family. E1c: managers
+    /// only — empty for every other member (`FamilyPendingVisibilityPolicy`).
     @Published var outgoingPendingInvites: [Invite] = []
     /// Accepted family invite while the user has no active family (awaiting captain approval).
     @Published var awaitingApprovalInvite: Invite?
@@ -182,6 +183,14 @@ class FamilyDashboardViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        // E1c: a role change (promotion / demotion) arrives with the roster. `$members`
+        // publishes on willSet, so the NEW roster is passed in rather than read back.
+        $members
+            .sink { [weak self] newMembers in
+                self?.applyManagerVisibility(members: newMembers)
+            }
+            .store(in: &cancellables)
+
         // Observe pending requests the same way so linked users refresh the hub
         familyRepository.$pendingRequests
             .sink { [weak self] pendingByFamily in
@@ -191,7 +200,10 @@ class FamilyDashboardViewModel: ObservableObject {
                     return
                 }
                 
-                let pendingWithUsers = self.familyRepository.getPendingRequests(familyId: familyId)
+                // E1c: managers only.
+                let pendingWithUsers = self.canManageFamily
+                    ? self.familyRepository.getPendingRequests(familyId: familyId)
+                    : []
                 self.pendingRequests = pendingWithUsers
             }
             .store(in: &cancellables)
@@ -268,7 +280,9 @@ class FamilyDashboardViewModel: ObservableObject {
                 self.publishRefreshedMembers(
                     self.familyRepository.getMembers(familyId: refreshingFamilyId)
                 )
-                self.pendingRequests = self.familyRepository.getPendingRequests(familyId: refreshingFamilyId)
+                self.pendingRequests = self.canManageFamily
+                    ? self.familyRepository.getPendingRequests(familyId: refreshingFamilyId)
+                    : []
             }
         }
     }
@@ -312,7 +326,9 @@ class FamilyDashboardViewModel: ObservableObject {
         }
         family = cached
         loadFamilyData(familyId: activeFamilyId)
-        inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+        if canManageFamily {
+            inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+        }
         refreshOutgoingPendingInvites(familyId: activeFamilyId)
         awaitingApprovalInvite = nil
     }
@@ -399,12 +415,24 @@ class FamilyDashboardViewModel: ObservableObject {
                     
                     // Fetch members and pending requests (awaitable hydration links AppUser)
                     let membersWithUsers = try await familyRepository.fetchMembers(familyId: activeFamilyId)
-                    let pendingWithUsers = try await familyRepository.fetchPendingRequests(familyId: activeFamilyId)
+                    // E1c: pending requests and family invites name people not yet in the
+                    // family — only the creator and captains read them.
+                    let callerManages = await MainActor.run {
+                        FamilyPendingVisibilityPolicy.callerIsManager(
+                            userId: self.authService.currentUser?.firebaseUID ?? self.authService.currentUser?.id,
+                            members: membersWithUsers
+                        ) == true
+                    }
+                    let pendingWithUsers = callerManages ? try await familyRepository.fetchPendingRequests(familyId: activeFamilyId) : []
                     
                     // Only start listening if we successfully fetched members (have permissions)
                     await MainActor.run {
                         self.familyRepository.startListening(familyId: activeFamilyId)
-                        self.inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+                        if callerManages {
+                            self.inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+                        } else {
+                            self.inviteRepository?.stopListeningForFamily()
+                        }
                         self.refreshOutgoingPendingInvites(familyId: activeFamilyId)
                         // Keep badge projection in sync with the shared family listen.
                         SocialInboxBadgeService.shared.reassertBoundFamilyListening()
@@ -475,7 +503,9 @@ class FamilyDashboardViewModel: ObservableObject {
                         self.family = cachedFamily
                         self.loadFamilyData(familyId: activeFamilyId)
                         if cachedFamily != nil {
-                            self.inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+                            if self.canManageFamily {
+                                self.inviteRepository?.startListeningForFamily(familyId: activeFamilyId)
+                            }
                             self.refreshOutgoingPendingInvites(familyId: activeFamilyId)
                             self.awaitingApprovalInvite = nil
                         } else {
@@ -518,7 +548,7 @@ class FamilyDashboardViewModel: ObservableObject {
         // i.e. exactly when the online read FAILED. Publishing its empty answer over a roster
         // the last successful fetch established is what demoted the captain mid-session.
         publishRefreshedMembers(familyRepository.getMembers(familyId: familyId))
-        pendingRequests = familyRepository.getPendingRequests(familyId: familyId)
+        pendingRequests = canManageFamily ? familyRepository.getPendingRequests(familyId: familyId) : []
         childMemberIds = familyRepository.childMemberIds(familyId: familyId)
         refreshOutgoingPendingInvites(familyId: familyId)
     }
@@ -555,11 +585,35 @@ class FamilyDashboardViewModel: ObservableObject {
     private func refreshOutgoingPendingInvites(familyId: String? = nil) {
         let resolvedFamilyId = familyId ?? family?.familyId
         guard let resolvedFamilyId,
+              canManageFamily,
               let inviteRepository else {
             outgoingPendingInvites = []
             return
         }
         outgoingPendingInvites = inviteRepository.getPendingFamilyInvites(familyId: resolvedFamilyId)
+    }
+
+    /// E1c: applies the caller's role in `newMembers` to everything that names a person not
+    /// yet in the family. A manager gets the pending rows and the family-invite listener; any
+    /// other member gets neither, and a demoted captain's lists are cleared on the spot. An
+    /// unknown role (roster not loaded) changes nothing.
+    private func applyManagerVisibility(members newMembers: [FamilyMember]) {
+        guard let familyId = family?.familyId,
+              let manages = FamilyPendingVisibilityPolicy.callerIsManager(
+                  userId: authService.currentUser?.firebaseUID ?? authService.currentUser?.id,
+                  members: newMembers
+              ) else {
+            return
+        }
+        if manages {
+            inviteRepository?.startListeningForFamily(familyId: familyId)
+            pendingRequests = familyRepository.getPendingRequests(familyId: familyId)
+            outgoingPendingInvites = inviteRepository?.getPendingFamilyInvites(familyId: familyId) ?? []
+        } else {
+            pendingRequests = []
+            outgoingPendingInvites = []
+            inviteRepository?.stopListeningForFamily()
+        }
     }
 
     /// Accepted invite(s) while the user has no active family — empty dashboard "waiting for approval".

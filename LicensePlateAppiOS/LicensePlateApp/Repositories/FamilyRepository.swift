@@ -248,6 +248,11 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
     nonisolated(unsafe) private var listeners: [ListenerRegistration] = []
     nonisolated(unsafe) private var isListening = false
     nonisolated(unsafe) private var currentFamilyId: String?
+    /// E1c: the `pending` listener lives apart from `listeners` because it is attached only
+    /// once the roster shows the caller is a manager, and removed alone on a demotion.
+    nonisolated(unsafe) private var pendingListener: ListenerRegistration?
+    /// E1c: whose role decides `FamilyPendingVisibilityPolicy`. A seam for tests.
+    var currentUserIdProvider: () -> String? = { Auth.auth().currentUser?.uid }
     
     @Published var families: [Family] = []
     @Published var familyMembers: [String: [FamilyMember]] = [:] // familyId -> members
@@ -284,6 +289,9 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
     func startListening(familyId: String) {
         // Don't restart if already listening to the same family
         if isListening && currentFamilyId == familyId {
+            // E1c: a code-7 denial drops only the pending listener, so a re-arm lands here;
+            // re-run the role check so a manager gets it back.
+            reconcilePendingAccess(familyId: familyId, members: getMembers(familyId: familyId))
             return
         }
         
@@ -312,17 +320,52 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             }
         
         listeners.append(membersListener)
-        
-        // Listen to pending requests subcollection
-        let pendingListener = db.collection("families").document(familyId)
+
+        // E1c: the pending listener is NOT attached here. Only the creator and captains may
+        // read `families/{id}/pending` (it names people not yet in the family), so it is
+        // attached by `reconcilePendingAccess` once the roster shows the caller's role.
+    }
+
+    /// E1c: applies the caller's role, as `members` shows it, to the pending listener.
+    /// Manager → attach (if this family is being listened to); known non-manager → revoke
+    /// everything pending this device holds for the family; unknown → leave it as it is.
+    func reconcilePendingAccess(familyId: String, members: [FamilyMember]) {
+        switch FamilyPendingVisibilityPolicy.callerIsManager(
+            userId: currentUserIdProvider(),
+            members: members
+        ) {
+        case true?:
+            attachPendingListenerIfNeeded(familyId: familyId)
+        case false?:
+            revokePendingAccess(familyId: familyId)
+        case nil:
+            break
+        }
+    }
+
+    private func attachPendingListenerIfNeeded(familyId: String) {
+        guard isListening, currentFamilyId == familyId, pendingListener == nil else { return }
+        pendingListener = db.collection("families").document(familyId)
             .collection("pending")
             .addSnapshotListener { [weak self] snapshot, error in
                 Task { @MainActor in
                     self?.handlePendingSnapshot(snapshot: snapshot, error: error, familyId: familyId)
                 }
             }
-        
-        listeners.append(pendingListener)
+    }
+
+    /// E1c: a non-manager holds nothing pending — no listener, no rows, no identity stamps.
+    func revokePendingAccess(familyId: String) {
+        if currentFamilyId == familyId {
+            pendingListener?.remove()
+            pendingListener = nil
+        }
+        pendingIdentityStamps[familyId] = nil
+        pruneLocalPendingRequests(familyId: familyId, keepingRequestIds: [])
+        try? modelContext?.save()
+        if pendingRequests[familyId]?.isEmpty != true {
+            pendingRequests[familyId] = []
+        }
     }
     
     /// Start listening to all families for a user (via activeFamilyId)
@@ -472,6 +515,8 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
 
         // Publish SwiftData members immediately, then hydrate user links and republish.
         familyMembers[familyId] = getMembers(familyId: familyId)
+        // E1c: the roster is where a promotion or a demotion arrives.
+        reconcilePendingAccess(familyId: familyId, members: members)
         Task {
             await self.fetchAndCacheUsers(userIds: userIdsToFetch, familyId: familyId)
             self.republishLinkedMembersAndPending(familyId: familyId)
@@ -480,9 +525,16 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
     
     private func handlePendingSnapshot(snapshot: QuerySnapshot?, error: Error?, familyId: String) {
         if let error = error {
-            // Check if it's a permission error - if so, stop listening
             let nsError = error as NSError
-            if nsError.domain == "FIRFirestoreErrorDomain" && (nsError.code == 7 || nsError.code == 3) {
+            // E1c: permission denied here means "not a manager" (e.g. demoted while the
+            // listener was up). Drop the pending listener and its data only; the roster
+            // listener stays — the caller is still a member.
+            if nsError.domain == "FIRFirestoreErrorDomain" && nsError.code == 7 {
+                revokePendingAccess(familyId: familyId)
+                return
+            }
+            // Check if it's a permission error - if so, stop listening
+            if nsError.domain == "FIRFirestoreErrorDomain" && nsError.code == 3 {
                 // Permission denied or not found - stop listening
                 Task { @MainActor in
                     self.stopListening()
@@ -643,6 +695,8 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             listener.remove()
         }
         listeners.removeAll()
+        pendingListener?.remove()
+        pendingListener = nil
         isListening = false
         currentFamilyId = nil
     }
@@ -952,7 +1006,17 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         guard let modelContext = modelContext else {
             throw NSError(domain: "FamilyRepository", code: -1, userInfo: [NSLocalizedDescriptionKey: "Model context not set"])
         }
-        
+
+        // E1c: a known non-manager issues no read and keeps nothing. Unknown (roster not
+        // cached yet, e.g. a cold launch from a push) still reads; the rules decide.
+        if FamilyPendingVisibilityPolicy.callerIsManager(
+            userId: currentUserIdProvider(),
+            members: getMembers(familyId: familyId)
+        ) == false {
+            revokePendingAccess(familyId: familyId)
+            return []
+        }
+
         let snapshot = try await db.collection("families").document(familyId)
             .collection("pending")
             // FR-59.1: awaiting-guardian rows are live — dropping them here is what made

@@ -133,7 +133,8 @@ struct FamilyDashboard: View {
                             .listRowBackground(Color.Theme.cardBackground)
                         }
 
-                        // Outgoing invites waiting for invitee response (visible to all members)
+                        // Outgoing invites waiting for invitee response. E1c: the view model
+                        // exposes these to the creator and captains only.
                         if !viewModel.outgoingPendingInvites.isEmpty {
                             Section("Waiting for response".localized) {
                                 ForEach(viewModel.outgoingPendingInvites) { invite in
@@ -161,16 +162,6 @@ struct FamilyDashboard: View {
                                     Text("\(viewModel.pendingMemberRequestsCount) request\(viewModel.pendingMemberRequestsCount == 1 ? "" : "s") pending")
                                         .font(.system(.caption, design: .rounded))
                                         .foregroundStyle(Color.Theme.softBrown)
-                                }
-                            }
-                            .listRowBackground(Color.Theme.cardBackground)
-                        } else if !viewModel.pendingRequests.isEmpty {
-                            Section("Pending".localized) {
-                                ForEach(viewModel.pendingRequests) { request in
-                                    PendingRequestRow(
-                                        request: request,
-                                        stamp: viewModel.identityStamp(for: request)
-                                    )
                                 }
                             }
                             .listRowBackground(Color.Theme.cardBackground)

@@ -137,7 +137,7 @@ service cloud.firestore {
     // FR-88 adds `pendingFamilyRequest`: written when a join request is minted and retired on
     // every resolution — deleted, or (on a decline) re-pointed at a request still live in
     // another family — in the same batch as the row itself. It is the child's ONLY way to
-    // verify that a family is still deciding — `families/{id}/pending` is member-read-only
+    // verify that a family is still deciding — `families/{id}/pending` is manager-read-only (E1c)
     // and a pending child is not a member — so a client that could write it could fake a
     // consent request in progress, and one that could clear it could hide a real one.
     // SRS v3 item 40 adds `activeFamilyId`: the consent proxy every FR-28 gate reads
@@ -260,6 +260,13 @@ service cloud.firestore {
 
     function isCaptain(familyId) {
       return isFamilyMember(familyId) && familyMemberRole(familyId, uid()) == "captain";
+    }
+
+    // E1c (owner 2026-11-18): the creator or a captain. One role lookup, so the rules that
+    // use it (invites, pending) pay one exists() + one get() on the caller's member doc.
+    function isFamilyManager(familyId) {
+      return isFamilyMember(familyId)
+        && familyMemberRole(familyId, uid()) in ["creator", "captain"];
     }
 
     // FR-80 (COPPA F-36, fresh-audit finding M-2): usernames cannot silently carry a
@@ -554,13 +561,16 @@ service cloud.firestore {
 
     // INVITES
     match /invites/{inviteId} {
-      // Parties can always read; family members can read family invites for their family.
+      // Parties can always read; the creator and captains of the invite's family can read
+      // its family invites. E1c (owner 2026-11-18): other members cannot — an invite carries
+      // the invitee's stamped username/avatar (FR-86), and a person not yet in the family is
+      // visible only to its managers (Privacy Policy §12.5).
       allow read: if isSignedIn() &&
         (uid() == resource.data.fromUserId
           || uid() == resource.data.toUserId
           || (resource.data.type == "family"
               && resource.data.familyId is string
-              && isFamilyMember(resource.data.familyId)));
+              && isFamilyManager(resource.data.familyId)));
 
       // FR-16(a) (COPPA F-5b): invite creation is server-side only. Every live creator is
       // a Cloud Function (sendFriendInvite / sendFamilyInvite / redeemShareCode, all Admin
@@ -623,9 +633,14 @@ service cloud.firestore {
 
     match /share_codes/{codeId} {
       allow read: if isSignedIn() && shareCodeIsReadableBySelf(resource.data);
+      // E1c: a family code's minter becomes the sender (and so a reader) of the invite it
+      // mints, which carries the redeemer's name and avatar — creator or captain only.
+      // Update keeps the member check so a demoted minter can still revoke their own code;
+      // `redeemShareCode` refuses a code whose minter is no longer a manager.
       allow create: if isRegisteredAccount() && callerIsNotChildAccount()
         && request.resource.data.createdBy == uid()
-        && shareCodeFamilyIsOwned(request.resource.data);
+        && (!('familyId' in request.resource.data)
+            || isFamilyManager(request.resource.data.familyId));
       allow update: if isRegisteredAccount() && callerIsNotChildAccount()
         && resource.data.createdBy == uid()
         && shareCodeFamilyIsOwned(request.resource.data);
@@ -687,7 +702,10 @@ service cloud.firestore {
     }
 
     match /families/{familyId}/pending/{requestId} {
-      allow read: if isSignedIn() && isFamilyMember(familyId);
+      // E1c (owner 2026-11-18): managers only. A request names (and FR-86 stamps) a person
+      // who is not yet in the family; other members — scouts, child members — never see them.
+      // The requester is not a member and never had a read here; the server uses Admin SDK.
+      allow read: if isSignedIn() && isFamilyManager(familyId);
 
       // FR-66(a) (COPPA F-22, supersedes FR-16(b)/G-6): join requests are minted
       // SERVER-SIDE ONLY. Self-naming was never enough, because family membership is this
