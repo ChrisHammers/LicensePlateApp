@@ -23,7 +23,7 @@
     },
     {
       "key": "family.consent_scope.core.who_sees",
-      "english": "Who sees it: members of your family see the nickname, avatar, and scores, and people on a trip with your child (always family) see that trip. No other players can see it. Google Firebase stores it for us; the Privacy Policy lists the other services we use."
+      "english": "Who sees it: members of your family see the nickname, avatar, and scores, and people on a trip with your child (always family) see that trip. While a child asks to join a family, that family's creator and captains see the nickname and avatar. No other players can see it. Google Firebase stores it for us; the Privacy Policy lists the other services we use."
     },
     {
       "key": "family.consent_scope.core.notifications",
@@ -99,7 +99,7 @@
     },
     {
       "key": "family.consent_scope.cross_family_visibility.collected",
-      "english": "What's collected: nothing extra. Your child is visible only inside your family."
+      "english": "What's collected: nothing extra. Your child is visible only inside your family, and to the creator and captains of a family they ask to join while that request is waiting."
     },
     {
       "key": "family.consent_scope.who_sees_nobody",
@@ -107,7 +107,7 @@
     },
     {
       "key": "family.consent_scope.cross_family_visibility.who_sees",
-      "english": "Who sees it: only your family."
+      "english": "Who sees it: only your family, and the creator and captains of a family your child asks to join while that request is waiting."
     },
     {
       "key": "family.consent_scope.policy_link",
@@ -183,7 +183,7 @@
     },
     {
       "key": "privacy.last_updated",
-      "english": "Last updated: November 19, 2026"
+      "english": "Last updated: December 1, 2026"
     },
     {
       "key": "privacy.section12.intro.body",
@@ -195,7 +195,7 @@
     },
     {
       "key": "privacy.section12.core.body",
-      "english": "When a parent confirms consent, we collect and store the child's nickname, a cartoon avatar chosen from the app's set, game activity (license plates found, scores, ranks, achievements, and the trips they join), the month and year the child turns 13, an account ID the app creates, when the account was made and last used, and, if notifications are on, a notification token for their device. To keep the app working, we also receive basic device details (phone model, iOS version, and app version) and crash reports. We use this only to run the game: saving the child's progress online and sharing it with their family. Members of the child's family can see the nickname, avatar, and scores, and people on a trip with the child (always family) can see that trip; no other players can. We send the child notifications only about their family, their trips, and play reminders such as keeping a streak going, never promotions. Google (Firebase) stores and processes this information for us, Apple delivers notifications, and the other services we use are listed in section 7. This part is required for a child to be in a family, because a family game can't work without it. A child who isn't in a family can still play on their own device, and their play stays on that device."
+      "english": "When a parent confirms consent, we collect and store the child's nickname, a cartoon avatar chosen from the app's set, game activity (license plates found, scores, ranks, achievements, and the trips they join), the month and year the child turns 13, an account ID the app creates, when the account was made and last used, and, if notifications are on, a notification token for their device. To keep the app working, we also receive basic device details (phone model, iOS version, and app version) and crash reports. We use this only to run the game: saving the child's progress online and sharing it with their family. Members of the child's family can see the nickname, avatar, and scores, and people on a trip with the child (always family) can see that trip. While a child asks to join a family, that family's creator and captains see the nickname and avatar. No other players can. We send the child notifications only about their family, their trips, and play reminders such as keeping a streak going, never promotions. Google (Firebase) stores and processes this information for us, Apple delivers notifications, and the other services we use are listed in section 7. This part is required for a child to be in a family, because a family game can't work without it. A child who isn't in a family can still play on their own device, and their play stays on that device."
     },
     {
       "key": "privacy.section12.analytics.title",
@@ -227,7 +227,7 @@
     },
     {
       "key": "privacy.section12.cross_family.body",
-      "english": "A child's nickname, avatar, and game activity are visible only to members of their own family. Children can't be found by search, can't add friends, and can't be contacted by players outside their family; there is no chat or messaging. This option is not available. If we ever offer it, we will update this section and ask a parent or guardian who is a captain of the child's family first; it would stay off unless they agree."
+      "english": "A child's nickname, avatar, and game activity are visible only to members of their own family, with one exception: while a child is asking to join a family, that family's creator and captains see the child's nickname and avatar so they can decide, and the email asking a parent or guardian to approve shows the child's nickname. Children can't be found by search, can't add friends, and can't be contacted by players outside their family; there is no chat or messaging. This option is not available. If we ever offer it, we will update this section and ask a parent or guardian who is a captain of the child's family first; it would stay off unless they agree."
     }
   ]
 }

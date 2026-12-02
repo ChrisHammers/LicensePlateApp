@@ -64,19 +64,19 @@ console value, and whether the website waitlist form is collecting today.
 ## B. Requests that arrive outside the app
 
 No tool exists for any of these today: the person answering works in the Firebase console. The
-only time promise written is the Privacy Policy's "within a reasonable time" for deleting an
-account; no number of days is set anywhere, so one should be chosen.
+Privacy Policy (section 11) promises an account deletion asked for by email within 30 days of
+confirming the request comes from the account's owner or the child's parent (owner, 2026-12-01).
 
 ### B1 — Account deletion asked for by email
 - **Do:** check the sender's address matches the account's email, delete the account the same way the app does, confirm to the person, keep the request under A1.
-- **When:** on each request.
+- **When:** on each request. **Time limit (2026-12-01):** the Privacy Policy (section 11) now promises deletion within **30 days** of confirming that the request comes from the account's owner or the child's parent (owner: "Yes 30 days is fine.").
 - **Starts:** Launch.
 - **Source:** in-app Privacy Policy: "You can delete your account … or by emailing support@roadtriproyale.com from the email address on your account."
 - **To automate:** the operator tool above; identity check stays with a person unless the request starts from a signed-in web page.
 
 ### B2 — A parent's request to review, delete, or withdraw consent for a child
 - **Do:** verify the person is the child's parent or guardian, then give them the child's information, delete it, or end consent, and confirm back. This covers a parent who has no app, a parent who is no longer a captain (owner decision E4a: handled by hand for now), and a parent who lost access to the email address used for consent (no written process; do not simply change the address — a new consent run is the safe answer).
-- **When:** on each request, by email, phone or post.
+- **When:** on each request, by email, phone or post. **Time limit (2026-12-01):** a deletion a parent asks for by email is done within **30 days** of confirming the request comes from the child's parent (Privacy Policy section 11).
 - **Starts:** Launch.
 - **Source:** in-app Privacy Policy §12: "A parent can review the child's information, delete it, or withdraw consent at any time in the app under Family settings, or by contacting Hammers Tech LLC, 59 Coventry Lane, Trumbull, CT 06611, 203-268-9171, support@roadtriproyale.com."
 - **To automate:** the operator tool (the in-app flows already build the child's inventory, deletion and revocation; wrap them for an operator). Verifying the parent stays by hand.
@@ -225,6 +225,7 @@ unless the text version is bumped in the same commit.
 | F10 | Publish the website policy only when the app build it describes has shipped. Pushing the website branch publishes it | `COPPA_SRS_v3.md` NP-2 / NP-3; reading page approved 2026-11-19 |
 | F11 | Put the yearly review (E1) in a calendar | `COPPA_SRS_v3.md` §7.1 |
 | F12 | Clear test children and families out of the dev project, or accept the standing finding in D1, so a clean nightly log means something | Handoff note 2026-11-19 |
+| F13 | Set the three version labels once to the release text: `CONSENT_TEXT_VERSION`, `CONSENT_POLICY_VERSIONS.privacyPolicy` and `CONSENT_NOTICE_TEXT_VERSION` (`functions/src/childAccountCore.ts`), plus the Swift `ConsentScopeCatalog.consentTextVersion`, both `consentScopeCatalog.v1.json` fixtures and every test pin of them. Pre-release wording edits (2026-11-24, 2026-12-01) kept the old labels, so today's labels do not name today's text | Owner, 2026-12-01: nothing is released, keep the version and change the date |
 
 ---
 

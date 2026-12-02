@@ -198,7 +198,7 @@ const EN: ConsentNoticeStrings = {
       "We do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging.",
     whoCanSee: {
       label: "Who can see it:",
-      body: "only members of your family group, which you control. Nothing is public, and children cannot be found or contacted by other users.",
+      body: "only members of your family group, which you control, and the creator and captains of a family your child asks to join while that request is waiting. Nothing is public, and children cannot be found or contacted by other users.",
     },
     howUsed: {
       label: "How it is used:",
@@ -344,7 +344,7 @@ const ES: ConsentNoticeStrings = {
       "No recopilamos el nombre real, las fotos, la información de contacto ni la ubicación precisa del menor, y no hay chat ni mensajería.",
     whoCanSee: {
       label: "Quién puede verlo:",
-      body: "solo los miembros de tu grupo familiar, que tú controlas. Nada es público, y otros usuarios no pueden encontrar ni contactar a los menores.",
+      body: "solo los miembros de tu grupo familiar, que tú controlas, y el creador y los capitanes de una familia a la que tu hijo pida unirse, mientras esa solicitud esté pendiente. Nada es público, y otros usuarios no pueden encontrar ni contactar a los menores.",
     },
     howUsed: {
       label: "Cómo se usa:",
@@ -489,7 +489,7 @@ const FR: ConsentNoticeStrings = {
       "Nous ne recueillons pas son vrai nom, ses photos, ses coordonnées ni sa localisation précise, et il n'y a ni clavardage ni messagerie.",
     whoCanSee: {
       label: "Qui peut le voir :",
-      body: "seulement les membres de votre groupe familial, que vous contrôlez. Rien n'est public, et les enfants ne peuvent pas être trouvés ni joints par d'autres utilisateurs.",
+      body: "seulement les membres de votre groupe familial, que vous contrôlez, ainsi que le créateur et les capitaines d'une famille que votre enfant demande à rejoindre pendant que cette demande est en attente. Rien n'est public, et les enfants ne peuvent pas être trouvés ni joints par d'autres utilisateurs.",
     },
     howUsed: {
       label: "Utilisation :",

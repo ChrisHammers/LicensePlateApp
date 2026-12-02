@@ -772,7 +772,7 @@ struct UserProfileView: View {
                               }
                               .buttonStyle(.plain)
                               .accessibilityLabel("Delete Account".localized)
-                              .accessibilityHint("Permanently deletes your account and synced data after confirmation".localized)
+                              .accessibilityHint("Permanently deletes your account after confirmation".localized)
                           }
 
                           // Sync status

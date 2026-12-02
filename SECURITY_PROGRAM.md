@@ -400,6 +400,15 @@ today. Listed honestly, per FR-82's instruction, rather than smoothed over:
   identifiers. **OPEN until COPPA item F-28 / FR-72 lands** (in progress 2026-11-17, not
   landed). Until then this also contradicts `RETENTION_POLICY.md` row 10 ("child sessions
   send nothing pre-consent"), as `COPPA_SRS_v3.md` §7.1 records.
+  **Correction 2026-12-01 (the text above is kept as it was written):** the app now keeps
+  Firebase Analytics collection off in every child session, before a parent consents, after
+  consent and after consent ends, and while a session's age is unresolved; it is on only in a
+  session confirmed as not a child's (`DeferredSDKStartupPolicy`, FR-72(a); the
+  consented-child analytics scope is not wired). `RETENTION_POLICY.md` row 10 was rewritten
+  the same day to say so, so the contradiction above no longer stands. A child's session still
+  sends crash reports and the Firebase installation identifier (rows 14 and 15). Whether
+  gameplay events still carry participant identifiers in an adult session was not re-read
+  for this note.
 - **Vendor data-handling terms not collected.** FR-82 asks for the vendor list *with
   data-handling terms*; §5 cites none of the vendors' own terms (Google/Firebase,
   RevenueCat, Resend). **OPEN** — owner task to collect and cite them (also listed as owner console work in

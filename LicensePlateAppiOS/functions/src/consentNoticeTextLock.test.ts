@@ -46,7 +46,7 @@ describe("consent-notice-text lock (F-21)", () => {
     expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
     expect(CONSENT_TEXT_VERSION).toBe("2026-11-19.consent-scopes");
     expect(CONSENT_TEXT_HASH).toBe(
-      "d40407aaf657e820a72f16c39cfeef4e2d200db1847838e3f856169a409a40a7"
+      "0315aa746b2224b21874601711ac0467e28705f02488b581db2aaea8b960bad3"
     );
   });
 });

@@ -73,7 +73,9 @@ struct ConsentScopeCatalogParityTests {
         let catalog = try loadCanonicalCatalog()
         #expect(ConsentScopeCatalog.consentTextVersion == catalog.consentTextVersion)
         // F-21 slice 2 (landed 2026-11-17): the scope cards, consent_ack and Privacy
-        // section 12 text; bumped 2026-11-19 with the policy date (phone wording removed).
+        // section 12 text; bumped 2026-11-19 with the policy date (phone wording removed);
+        // the 2026-11-24 and 2026-12-01 NP-2 wording (§12.1, §12.5 and the cards' join-request
+        // exception) kept this label on the owner's word of 2026-12-01: nothing is released.
         // A literal pin, so a fixture edit alone cannot move it.
         #expect(ConsentScopeCatalog.consentTextVersion == "2026-11-19.consent-scopes")
     }

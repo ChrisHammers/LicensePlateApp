@@ -71,6 +71,10 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
   // 12.1–12.5 the consent cards link to, and the "Last updated" date.
   // 2026-11-19: §7 and §10 no longer mention phone-number discovery (removed by N3), and
   // the "Last updated" date moved with them (owner rule: the date changes with the text).
+  // 2026-11-24 and 2026-12-01 (NP-2): §4, §9, §11, §12.1 and §12.5 text changed and the
+  // "Last updated" date moved to 2026-12-01. The label was KEPT on the owner's word of
+  // 2026-12-01 (nothing is released); it is set once before the first release
+  // (MANUAL_DUTIES.md F13).
   privacyPolicy: "2026-11-19.consent-scopes",
 };
 
@@ -81,9 +85,12 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
  * `Localizable.strings` files on every run, so changing any of those strings without
  * bumping CONSENT_TEXT_VERSION (and the fixture + Swift constant with it) fails the
  * suite. Update the hash only together with a version bump.
+ * 2026-12-01 (pre-release exception, owner's word): §12.1 and the cross-family card text
+ * changed and this hash moved WITHOUT a version bump, because nothing is released; the
+ * label is set once before the first release (MANUAL_DUTIES.md F13).
  */
 export const CONSENT_TEXT_HASH =
-  "d40407aaf657e820a72f16c39cfeef4e2d200db1847838e3f856169a409a40a7";
+  "0315aa746b2224b21874601711ac0467e28705f02488b581db2aaea8b960bad3";
 
 /**
  * Version of the server-only consent notice text (F-21 versionBump, counter 2): every
@@ -104,9 +111,12 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
  * `consentNoticeStrings.ts`, every language). `consentNoticeTextLock.test.ts` recomputes
  * it on every run, so changing that text without bumping CONSENT_NOTICE_TEXT_VERSION
  * fails the suite. Update the hash only together with a version bump.
+ * 2026-12-01 (pre-release exception, owner's word): the request email's "Who can see it"
+ * line (en / es / fr) changed and this hash moved WITHOUT a version bump, because nothing
+ * is released; the label is set once before the first release (MANUAL_DUTIES.md F13).
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "9a9ea22d8e2e77b77a271209bf19f37592b8b5a9c1cbcf588a6ec13335ede3ac";
+  "36fbfea945a0e0d71c6490af83d036999211b2ca532b18017ee548b3ec5437b0";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)

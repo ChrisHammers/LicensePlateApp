@@ -65,7 +65,7 @@ struct PrivacyPolicyAnchorTests {
             }
         }
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "en")
-            == "Last updated: November 19, 2026")
+            == "Last updated: December 1, 2026")
     }
 
     /// Terms keeps its own date: only the Privacy Policy changed.

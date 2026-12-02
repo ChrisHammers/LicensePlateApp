@@ -104,7 +104,7 @@ struct DeleteAccountView: View {
     private var confirmationCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(isOn: $viewModel.hasAcknowledgedConsequences) {
-                Text("I understand my account and data will be permanently deleted".localized)
+                Text("I understand my account will be permanently deleted".localized)
                     .font(.system(.subheadline, design: .rounded))
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.Theme.primaryBlue)
@@ -142,7 +142,7 @@ struct DeleteAccountView: View {
             .disabled(!viewModel.hasAcknowledgedConsequences || viewModel.isBusy)
             .opacity(viewModel.hasAcknowledgedConsequences ? 1 : 0.4)
             .accessibilityLabel("Delete My Account".localized)
-            .accessibilityHint("Deletes your account and all synced data after a final confirmation".localized)
+            .accessibilityHint("Deletes your account after a final confirmation".localized)
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 16)
@@ -214,7 +214,7 @@ struct DeleteAccountExplanationCard: View {
                     .foregroundStyle(Color.red)
                     .accessibilityHidden(true)
 
-                Text("This permanently deletes your account and all synced data.".localized)
+                Text("This permanently deletes your account from our servers and this device.".localized)
                     .font(.system(.body, design: .rounded))
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.Theme.primaryBlue)
@@ -223,7 +223,7 @@ struct DeleteAccountExplanationCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 DeleteAccountConsequenceRow(
                     icon: "map",
-                    text: "Your profile, trips, discoveries, XP, ranks, and achievements will be permanently deleted.".localized
+                    text: "Your profile, XP, ranks, and achievements will be deleted, along with the trips and discoveries on this device.".localized
                 )
                 DeleteAccountConsequenceRow(
                     icon: "shippingbox",
@@ -235,11 +235,11 @@ struct DeleteAccountExplanationCard: View {
                 )
                 DeleteAccountConsequenceRow(
                     icon: "person.2.slash",
-                    text: "You will be removed from your friends lists and your family group.".localized
+                    text: "You will be removed from your friends lists and your family group. If you created the family group, it is closed and all its members, including children, are removed.".localized
                 )
             }
 
-            Text("Some records may be kept where required for legal, security, or fraud prevention, as described in our Privacy Policy.".localized)
+            Text("We keep a record that the account was deleted, and any consent records, for as long as we operate RoadTrip Royale; they hold ID numbers, dates, and technical details such as the phone model, but no names or contact details. Most other activity records are deleted after 12 months, and our server logs after 30 days. Some service providers, such as Google, keep data on their own schedules. See section 9 of our Privacy Policy.".localized)
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown.opacity(0.8))
         }
