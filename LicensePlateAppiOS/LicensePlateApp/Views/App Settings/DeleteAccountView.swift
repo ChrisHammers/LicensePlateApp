@@ -226,6 +226,10 @@ struct DeleteAccountExplanationCard: View {
                     text: "Your profile, XP, ranks, and achievements will be deleted, along with the trips and discoveries on this device.".localized
                 )
                 DeleteAccountConsequenceRow(
+                    icon: "person.3",
+                    text: "Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. A trip you started that is still going will end.".localized
+                )
+                DeleteAccountConsequenceRow(
                     icon: "shippingbox",
                     text: "Virtual items and unlocks will be lost.".localized
                 )
