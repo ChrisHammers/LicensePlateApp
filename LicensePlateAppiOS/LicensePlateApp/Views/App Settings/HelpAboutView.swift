@@ -1051,7 +1051,7 @@ struct PrivacyView: View {
             ),
             PolicySection(
                 title: "8. Advertising".localized,
-                body: "The free version shows banner ads served by Google AdMob. Where the law requires it, we will ask for your consent before showing personalized ads, and you can limit ad personalization through your device settings. Purchasing a subscription removes ads.".localized
+                body: "The free version shows banner ads served by Google AdMob. Today all ads are non-personalized. Where the law requires it, we will ask for your consent before showing personalized ads, and you can limit ad personalization through your device settings. Purchasing a subscription removes ads.".localized
             ),
             PolicySection(
                 title: "9. Data Retention and Deletion".localized,
