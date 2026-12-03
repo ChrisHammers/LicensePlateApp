@@ -350,10 +350,14 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
 
         let functions = Functions.functions()
         let fn = functions.httpsCallable("respondToTripInvite")
-        _ = try await fn.call(([
-            "inviteId": inviteId,
-            "response": accept ? "accept" : "decline",
-        ] as [String: Any]).addingClientMetadata())
+        do {
+            _ = try await fn.call(([
+                "inviteId": inviteId,
+                "response": accept ? "accept" : "decline",
+            ] as [String: Any]).addingClientMetadata())
+        } catch {
+            throw Self.userFacingCallableError(error, callable: .respondToTripInvite)
+        }
     }
 
     func cancelInvite(inviteId: String, userId: String) async throws {
@@ -363,9 +367,13 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
 
         let functions = Functions.functions()
         let fn = functions.httpsCallable("cancelTripInvite")
-        _ = try await fn.call(([
-            "inviteId": inviteId,
-        ] as [String: Any]).addingClientMetadata())
+        do {
+            _ = try await fn.call(([
+                "inviteId": inviteId,
+            ] as [String: Any]).addingClientMetadata())
+        } catch {
+            throw Self.userFacingCallableError(error, callable: .cancelTripInvite)
+        }
     }
 
     func sendTripInvite(
@@ -391,7 +399,12 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
 
         let functions = Functions.functions()
         let fn = functions.httpsCallable("sendTripInvite")
-        let result = try await fn.call(payload.addingClientMetadata())
+        let result: HTTPSCallableResult
+        do {
+            result = try await fn.call(payload.addingClientMetadata())
+        } catch {
+            throw Self.userFacingCallableError(error, callable: .sendTripInvite)
+        }
 
         guard let data = result.data as? [String: Any],
               let inviteId = data["inviteId"] as? String else {
@@ -424,6 +437,17 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
         try ctx.delete(model: TripInvite.self)
         try ctx.save()
         tripInvites = []
+    }
+
+    /// The invite screens show this error's text: a translated message chosen by the
+    /// HttpsError code and `details.reason`, never the server's English message.
+    static func userFacingCallableError(_ error: Error, callable: CallableServerErrorText.Callable) -> Error {
+        let nsError = error as NSError
+        let isUnauthenticated = nsError.domain == FunctionsErrorDomain
+            && nsError.code == FunctionsErrorCode.unauthenticated.rawValue
+        // Read the session only when it decides the copy (a child is never told to sign in).
+        let isChildSession = isUnauthenticated && ChildRestrictedModeService.shared.isChildAccountSession
+        return CallableServerErrorText.localized(error, callable: callable, isChildSession: isChildSession)
     }
 
     deinit {

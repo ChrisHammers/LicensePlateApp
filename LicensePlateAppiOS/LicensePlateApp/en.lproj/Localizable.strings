@@ -679,8 +679,6 @@
 "Sign up to keep more saved trips" = "Sign up to keep more saved trips";
 "Create an account to keep more saved trips visible across devices." = "Create an account to keep more saved trips visible across devices.";
 "Upgrade to view older saved trips" = "Upgrade to view older saved trips.";
-"savedTrips.hiddenCount.signUp" = "Sign up to keep %d more saved trips visible.";
-"savedTrips.hiddenCount.upgrade" = "Upgrade to view %d older saved trips.";
 "Older saved trips are locked" = "Older saved trips are locked";
 "View older saved trips" = "View older saved trips";
 "Shows upgrade options for older saved trips" = "Shows upgrade options for older saved trips";
@@ -705,10 +703,6 @@
 "A trip must keep at least one game." = "A trip must keep at least one game.";
 
 // Step 6.9.6 Phase B — Travel log list + trip summary UI
-"%1$d participants · %2$d games" = "%1$d participants · %2$d games";
-"1 participant" = "1 participant";
-"%d participants" = "%d participants";
-"Trip completed · %d games" = "Trip completed · %d games";
 "Trip completed" = "Trip completed";
 "Trip participation: %@" = "Trip participation: %@";
 "Trip status: %@" = "Trip status: %@";
@@ -725,11 +719,9 @@
 // Step 6.9.6 Phase C — Active trip list + trip dashboard
 "%@ · %d games" = "%@ · %d games";
 "License plate progress (primary game)" = "License plate progress (primary game)";
-"%d games" = "%d games";
 "Participants: %d" = "Participants: %d";
 
 // Step 6.9.6 Phase D — Invite rows (trip vs game)
-"1 game" = "1 game";
 "Status: %@" = "Status: %@";
 "Inviter: %@" = "Inviter: %@";
 
@@ -759,7 +751,6 @@
 "Standings" = "Standings";
 "Your duplicate attempts" = "Your duplicate attempts";
 "No duplicate attempts yet" = "No duplicate attempts yet";
-"%d first finds" = "%d first finds";
 
 // Step 12 — Trip dashboard (competitive trip-wide leaderboard)
 "Trip leaderboard" = "Trip leaderboard";
@@ -895,7 +886,6 @@
 "finder.popover.subtitle" = "First finder appears first.";
 "finder.popover.row_title" = "%d. %@";
 "finder.popover.row_a11y" = "Finder %d, %@, found at %@";
-"finder.stack.accessibility.overflow" = "Plus %d more finders";
 
 /* License plate game — Progress tab (XP, ledger, scoring) */
 "game.progression.section_summary" = "Account & XP";
@@ -927,7 +917,6 @@
 "game.progression.net_ledger_xp_game" = "Net ledger XP (this game)";
 "game.progression.net_ledger_xp_session" = "Net ledger XP (full session)";
 "game.progression.section_scoring" = "Scoring (this game)";
-"game.progression.scoring_sub" = "%d first finds · %d discoveries (all participants)";
 "game.progression.ledger_list_title" = "Session XP ledger (newest first)";
 "game.progression.ledger_line_meta" = "%@ · %@";
 "game.progression.ledger_line_ids" = "Row %@ · source %@";
@@ -1074,8 +1063,6 @@
 "Username or email" = "Username or email";
 
 /* Social inbox badges (Steps 1–3) */
-"social.inbox.a11y.pending_count" = "%d pending";
-"social.inbox.a11y.avatar_pending" = "%d pending friend or family requests";
 
 /* Family invite display */
 "You've been invited to join the \"%@\" Family." = "You've been invited to join the \"%@\" Family.";
@@ -1799,15 +1786,12 @@
 "Trip" = "Trip";
 "Trip settings" = "Trip settings";
 "Game type" = "Game type";
-"%d found" = "%d found";
-"%d discoveries" = "%d discoveries";
 "Trip summary" = "Trip summary";
 "Overview" = "Overview";
 "Participants" = "Participants";
 "Discoveries" = "Discoveries";
 "Participant contributions" = "Participant contributions";
 "Game" = "Game";
-"trip_summary.a11y.counts" = "%1$d participants, %2$d games, %3$d discoveries";
 "trip_summary.progress.line" = "%1$d / %2$d %3$@";
 "US regions" = "US regions";
 "Canadian regions" = "Canadian regions";
@@ -1823,17 +1807,11 @@
 "Double tap to view trip summary" = "Double tap to view trip summary";
 "Review old Trips" = "Review old Trips";
 "%d of %d" = "%d of %d";
-"1 invite pending" = "1 invite pending";
-"%d invites pending" = "%d invites pending";
-"1 license plate found" = "1 license plate found";
-"%d license plates found" = "%d license plates found";
 "Date: %@" = "Date: %@";
 "Open" = "Open";
 "Dismiss" = "Dismiss";
 "Active Trips" = "Active Trips";
 "No active trips. Time to get on the open road." = "No active trips. Time to get on the open road.";
-"1 outgoing invite pending" = "1 outgoing invite pending";
-"%d outgoing invites pending" = "%d outgoing invites pending";
 "Customize dark mode, map style, and other app settings" = "Customize dark mode, map style, and other app settings";
 "No user available" = "No user available";
 "Couldn't save. Please try again." = "Couldn't save. Please try again.";
@@ -1841,7 +1819,6 @@
 "Remove yourself from this trip. Changes sync when online." = "Remove yourself from this trip. Changes sync when online.";
 "Your trip starts with you. Invite friends or family anytime to play together." = "Your trip starts with you. Invite friends or family anytime to play together.";
 "Optional" = "Optional";
-"%d selected" = "%d selected";
 "Select friends or family to invite after trip creation" = "Select friends or family to invite after trip creation";
 "Incoming Invites" = "Incoming Invites";
 "Outgoing Invites" = "Outgoing Invites";
@@ -1983,8 +1960,6 @@
 "The server encountered an error. Try again in a moment." = "The server encountered an error. Try again in a moment.";
 "You do not have permission to create this share code." = "You do not have permission to create this share code.";
 "The server encountered an error while creating the share code. Try again in a moment." = "The server encountered an error while creating the share code. Try again in a moment.";
-"1 request pending" = "1 request pending";
-"%d requests pending" = "%d requests pending";
 "Unable to load family. Please check your connection." = "Unable to load family. Please check your connection.";
 "You are not a participant in this trip." = "You are not a participant in this trip.";
 "This trip cannot be left in its current state." = "This trip cannot be left in its current state.";
@@ -2001,3 +1976,14 @@
 "xp.feed.reason.shared_find" = "Shared find";
 "xp.feed.reason.new_discovery" = "New discovery";
 "xp.feed.reason.milestone" = "Milestone unlocked";
+
+/* 2026-12-03 — translated copy for friend, family and trip-invite server rejections (CallableServerErrorText); chosen by error code and reason, never by the server's English text. */
+"callable.error.rate_limited" = "Too many requests in a short time. Please try again later.";
+"callable.error.friend_cap" = "You've reached the maximum number of friends.";
+"callable.error.no_longer_available" = "This is no longer available. Refresh and try again.";
+"callable.error.code_not_found" = "That code wasn't found. Check it and try again.";
+"callable.error.code_unusable" = "This code can't be used. It may have expired, or it may be your own code.";
+"callable.error.transfer_code_unavailable" = "That transfer code is not available. Ask a parent for a new one.";
+"callable.error.transfer_failed" = "Transfers aren't working right now. Nothing was changed — please try again later.";
+"callable.error.trip_invite_not_possible" = "This player can't be added to this trip.";
+"callable.error.permission_denied" = "You don't have permission to do that.";

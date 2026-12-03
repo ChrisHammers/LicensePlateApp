@@ -1,0 +1,152 @@
+//
+//  CallableServerErrorText.swift
+//  LicensePlateApp
+//
+//  Pre-release (owner, 2026-12-02: "Multi-language support for all features"): translated
+//  messages for Cloud Functions rejections on the friend, family and trip-invite callables.
+//  The repositories' mappers used to hand the server's ENGLISH HttpsError message to the
+//  screen for every code they did not list (and the trip-invite calls had no mapper at all).
+//
+//  The mapping goes by three stable facts only — the HttpsError code, which callable failed,
+//  and the server's machine-readable `details.reason` — never by the English message text.
+//  Where the server throws several messages under one code with no reason, they share one
+//  translated message (listed for the owner in the 2026-12-03 report).
+//
+
+import Foundation
+import FirebaseFunctions
+
+enum CallableServerErrorText {
+
+    /// The callables whose rejections reach the screen through these mappers. Raw values are
+    /// the deployed callable names.
+    enum Callable: String, CaseIterable, Sendable {
+        case sendFriendInvite
+        case respondToFriendInvite
+        case removeFriend
+        case createFamily
+        case createShareCode
+        case redeemShareCode
+        case createDeviceTransferCode
+        case redeemDeviceTransferCode
+        case respondToFamilyInviteUserStep = "respondToFamilyInvite_UserStep"
+        case sendTripInvite
+        case respondToTripInvite
+        case cancelTripInvite
+    }
+
+    /// Where `localized(_:callable:)` keeps the server's own (English) message. Not shown to
+    /// anyone: `FriendsFamilyInviteAnalytics` still classifies failures from it.
+    static let serverMessageUserInfoKey = "CallableServerErrorText.serverMessage"
+
+    /// `INVITE_RATE_LIMITED_REASON` in `functions/src/inviteRateLimitCore.ts`.
+    static let rateLimitedReason = "invite_rate_limited"
+
+    /// `DEVICE_TRANSFER_SIGNING_FAILED_REASON` in `functions/src/deviceTransferCore.ts`: the
+    /// signing probe failed before the code was spent, so "nothing was changed" is true. Any
+    /// other `internal` on redeemDeviceTransferCode may come after the claim, when it is not.
+    static let transferSigningFailedReason = "transfer_signing_failed"
+
+    static let genericServerErrorKey = "The server encountered an error. Try again in a moment."
+    static let unavailableKey = "The server is temporarily unavailable. Try again shortly."
+
+    /// The server's machine-readable reason (`HttpsError` details), when it sent one.
+    static func reason(of error: Error) -> String? {
+        let details = (error as NSError).userInfo[FunctionsErrorDetailsKey] as? [String: Any]
+        return details?["reason"] as? String
+    }
+
+    /// The Localizable key for a rejection. Pure: code, reason and callable decide it.
+    static func messageKey(code: FunctionsErrorCode, reason: String?, callable: Callable) -> String {
+        if code == .resourceExhausted, reason == rateLimitedReason {
+            return "callable.error.rate_limited"
+        }
+
+        switch (code, callable) {
+        case (.resourceExhausted, .sendFriendInvite):
+            // friends.ts: the only reason-less resource-exhausted is the sender's friend cap.
+            return "callable.error.friend_cap"
+        case (.notFound, .sendFriendInvite):
+            return "User not found."
+        case (.notFound, .redeemShareCode):
+            return "callable.error.code_not_found"
+        case (.invalidArgument, .redeemShareCode):
+            // Expired, revoked, minter no longer a captain, own code — one code, no reason.
+            return "callable.error.code_unusable"
+        case (.notFound, .redeemDeviceTransferCode), (.invalidArgument, .redeemDeviceTransferCode):
+            return "callable.error.transfer_code_unavailable"
+        case (.internal, .redeemDeviceTransferCode) where reason == transferSigningFailedReason:
+            // deviceTransfer.ts: the signing probe failed and nothing was changed. A bare
+            // internal (no reason) falls to the generic message below.
+            return "callable.error.transfer_failed"
+        case (.permissionDenied, .sendTripInvite), (.failedPrecondition, .sendTripInvite):
+            // Non-member sender, child target (deliberately non-disclosing), already on the
+            // trip, child-family-only trip.
+            return "callable.error.trip_invite_not_possible"
+        case (.notFound, .respondToTripInvite), (.failedPrecondition, .respondToTripInvite),
+             (.notFound, .cancelTripInvite), (.failedPrecondition, .cancelTripInvite),
+             (.notFound, .respondToFamilyInviteUserStep), (.failedPrecondition, .respondToFamilyInviteUserStep),
+             (.notFound, .respondToFriendInvite), (.notFound, .removeFriend):
+            return "callable.error.no_longer_available"
+        default:
+            break
+        }
+
+        switch code {
+        case .unauthenticated:
+            return "The server rejected this request. Sign in and try again."
+        case .permissionDenied:
+            return "callable.error.permission_denied"
+        case .invalidArgument:
+            return "family.child.error.invalid"
+        case .unavailable, .deadlineExceeded:
+            return unavailableKey
+        default:
+            return genericServerErrorKey
+        }
+    }
+
+    static func message(for error: Error, callable: Callable) -> String? {
+        let nsError = error as NSError
+        guard nsError.domain == FunctionsErrorDomain,
+              let code = FunctionsErrorCode(rawValue: nsError.code) else {
+            return nil
+        }
+        return messageKey(code: code, reason: reason(of: error), callable: callable).localized
+    }
+
+    /// The text analytics carry for a failure: the server's own message when a mapper replaced
+    /// it with translated copy, so one failure is one string whatever the player's language.
+    static func analyticsDescription(of error: Error) -> String {
+        let nsError = error as NSError
+        return (nsError.userInfo[serverMessageUserInfoKey] as? String) ?? nsError.localizedDescription
+    }
+
+    /// The same error with a translated message: domain, code and details (the `reason` other
+    /// code reads) are kept. A child-restriction rejection keeps the child copy (F-6 / FR-28).
+    /// On a child session an `unauthenticated` rejection never says "Sign in": FR-60(e), a
+    /// child has no sign-in to go to (the same rule `FamilyRepository.userFacingCallableError`
+    /// applies). Errors that are not Cloud Functions errors pass through unchanged.
+    static func localized(_ error: Error, callable: Callable, isChildSession: Bool = false) -> Error {
+        let nsError = error as NSError
+        guard nsError.domain == FunctionsErrorDomain, FunctionsErrorCode(rawValue: nsError.code) != nil else {
+            return error
+        }
+        let text: String
+        if ChildRestrictedModeService.isChildRestrictionRejection(error) {
+            text = FriendsFamilyCallableErrors.childRestrictionMessage
+        } else if isChildSession, nsError.code == FunctionsErrorCode.unauthenticated.rawValue {
+            text = callable == .respondToFamilyInviteUserStep
+                ? FriendsFamilyCallableErrors.childSetupIncompleteMessage
+                : genericServerErrorKey.localized
+        } else {
+            guard let mapped = message(for: error, callable: callable) else { return error }
+            text = mapped
+        }
+        var userInfo = nsError.userInfo
+        userInfo[serverMessageUserInfoKey] = nsError.userInfo[serverMessageUserInfoKey]
+            ?? nsError.localizedDescription
+        userInfo[NSLocalizedDescriptionKey] = text
+        return NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
+    }
+}

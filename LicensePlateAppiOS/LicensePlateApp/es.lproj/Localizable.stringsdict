@@ -2,6 +2,284 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>%1$d participants · %2$d games</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@participants@ · %2$#@games@</string>
+		<key>games</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d juegos</string>
+			<key>one</key>
+			<string>%d juego</string>
+			<key>other</key>
+			<string>%d juegos</string>
+		</dict>
+		<key>participants</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d participantes</string>
+			<key>one</key>
+			<string>%d participante</string>
+			<key>other</key>
+			<string>%d participantes</string>
+		</dict>
+	</dict>
+	<key>%d discoveries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@discoveries@</string>
+		<key>discoveries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d hallazgos</string>
+			<key>one</key>
+			<string>%d hallazgo</string>
+			<key>other</key>
+			<string>%d hallazgos</string>
+		</dict>
+	</dict>
+	<key>%d first finds</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@finds@</string>
+		<key>finds</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d primeros hallazgos</string>
+			<key>one</key>
+			<string>%d primer hallazgo</string>
+			<key>other</key>
+			<string>%d primeros hallazgos</string>
+		</dict>
+	</dict>
+	<key>%d found</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@found@</string>
+		<key>found</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d encontradas</string>
+			<key>one</key>
+			<string>%d encontrada</string>
+			<key>other</key>
+			<string>%d encontradas</string>
+		</dict>
+	</dict>
+	<key>%d games</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@games@</string>
+		<key>games</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d juegos</string>
+			<key>one</key>
+			<string>%d juego</string>
+			<key>other</key>
+			<string>%d juegos</string>
+		</dict>
+	</dict>
+	<key>%d invites pending</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@invites@</string>
+		<key>invites</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d invitaciones pendientes</string>
+			<key>one</key>
+			<string>%d invitación pendiente</string>
+			<key>other</key>
+			<string>%d invitaciones pendientes</string>
+		</dict>
+	</dict>
+	<key>%d license plates found</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@plates@</string>
+		<key>plates</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d placas encontradas</string>
+			<key>one</key>
+			<string>%d placa encontrada</string>
+			<key>other</key>
+			<string>%d placas encontradas</string>
+		</dict>
+	</dict>
+	<key>%d outgoing invites pending</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@invites@</string>
+		<key>invites</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d invitaciones enviadas pendientes</string>
+			<key>one</key>
+			<string>%d invitación enviada pendiente</string>
+			<key>other</key>
+			<string>%d invitaciones enviadas pendientes</string>
+		</dict>
+	</dict>
+	<key>%d participants</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@participants@</string>
+		<key>participants</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d participantes</string>
+			<key>one</key>
+			<string>%d participante</string>
+			<key>other</key>
+			<string>%d participantes</string>
+		</dict>
+	</dict>
+	<key>%d requests pending</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@requests@</string>
+		<key>requests</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d solicitudes pendientes</string>
+			<key>one</key>
+			<string>%d solicitud pendiente</string>
+			<key>other</key>
+			<string>%d solicitudes pendientes</string>
+		</dict>
+	</dict>
+	<key>%d selected</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@selected@</string>
+		<key>selected</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d seleccionados</string>
+			<key>one</key>
+			<string>%d seleccionado</string>
+			<key>other</key>
+			<string>%d seleccionados</string>
+		</dict>
+	</dict>
+	<key>Trip completed · %d games</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Viaje completado · %#@games@</string>
+		<key>games</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d juegos</string>
+			<key>one</key>
+			<string>%d juego</string>
+			<key>other</key>
+			<string>%d juegos</string>
+		</dict>
+	</dict>
+	<key>finder.stack.accessibility.overflow</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@finders@</string>
+		<key>finders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>Y %d personas más</string>
+			<key>one</key>
+			<string>Y %d persona más</string>
+			<key>other</key>
+			<string>Y %d personas más</string>
+		</dict>
+	</dict>
+	<key>game.progression.scoring_sub</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@first@ · %2$#@discoveries@ (todos)</string>
+		<key>discoveries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d descubrimientos</string>
+			<key>one</key>
+			<string>%d descubrimiento</string>
+			<key>other</key>
+			<string>%d descubrimientos</string>
+		</dict>
+		<key>first</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d primeros hallazgos</string>
+			<key>one</key>
+			<string>%d primer hallazgo</string>
+			<key>other</key>
+			<string>%d primeros hallazgos</string>
+		</dict>
+	</dict>
 	<key>return_streak.a11y.label</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -34,6 +312,42 @@
 			<string>¡%d días seguidos!</string>
 		</dict>
 	</dict>
+	<key>savedTrips.hiddenCount.signUp</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@trips@</string>
+		<key>trips</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>Regístrate para mantener visibles %d viajes guardados más.</string>
+			<key>one</key>
+			<string>Regístrate para mantener visible %d viaje guardado más.</string>
+			<key>other</key>
+			<string>Regístrate para mantener visibles %d viajes guardados más.</string>
+		</dict>
+	</dict>
+	<key>savedTrips.hiddenCount.upgrade</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@trips@</string>
+		<key>trips</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>Mejora tu plan para ver %d viajes guardados anteriores.</string>
+			<key>one</key>
+			<string>Mejora tu plan para ver %d viaje guardado anterior.</string>
+			<key>other</key>
+			<string>Mejora tu plan para ver %d viajes guardados anteriores.</string>
+		</dict>
+	</dict>
 	<key>share_code.minutes</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -64,6 +378,86 @@
 			<string>%d segundo</string>
 			<key>other</key>
 			<string>%d segundos</string>
+		</dict>
+	</dict>
+	<key>social.inbox.a11y.avatar_pending</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@requests@</string>
+		<key>requests</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d solicitudes de amigos o familia pendientes</string>
+			<key>one</key>
+			<string>%d solicitud de amigos o familia pendiente</string>
+			<key>other</key>
+			<string>%d solicitudes de amigos o familia pendientes</string>
+		</dict>
+	</dict>
+	<key>social.inbox.a11y.pending_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@pending@</string>
+		<key>pending</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d pendientes</string>
+			<key>one</key>
+			<string>%d pendiente</string>
+			<key>other</key>
+			<string>%d pendientes</string>
+		</dict>
+	</dict>
+	<key>trip_summary.a11y.counts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@participants@, %2$#@games@, %3$#@discoveries@</string>
+		<key>discoveries</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d hallazgos</string>
+			<key>one</key>
+			<string>%d hallazgo</string>
+			<key>other</key>
+			<string>%d hallazgos</string>
+		</dict>
+		<key>games</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d juegos</string>
+			<key>one</key>
+			<string>%d juego</string>
+			<key>other</key>
+			<string>%d juegos</string>
+		</dict>
+		<key>participants</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>many</key>
+			<string>%d participantes</string>
+			<key>one</key>
+			<string>%d participante</string>
+			<key>other</key>
+			<string>%d participantes</string>
 		</dict>
 	</dict>
 </dict>

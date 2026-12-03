@@ -164,7 +164,8 @@ class FriendshipRepository: ObservableObject {
         try FriendsFamilyAccessPolicy.shared.validateFriendsFamilyCallableAccess(for: nil)
     }
 
-    private func invokeCallable(_ name: String, data: [String: Any]) async throws -> [String: Any] {
+    private func invokeCallable(_ callable: CallableServerErrorText.Callable, data: [String: Any]) async throws -> [String: Any] {
+        let name = callable.rawValue
         try requireRegisteredAccount()
         try await AppCheckReadiness.ensureCallablePrerequisites()
 
@@ -173,7 +174,7 @@ class FriendshipRepository: ObservableObject {
         do {
             result = try await fn.call(data.addingClientMetadata())
         } catch {
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: callable)
         }
 
         guard let response = result.data as? [String: Any] else {
@@ -188,7 +189,7 @@ class FriendshipRepository: ObservableObject {
     
     /// Send a friend invite to a user
     func sendFriendInvite(toUserId: String, method: String = "search") async throws -> String {
-        let data = try await invokeCallable("sendFriendInvite", data: [
+        let data = try await invokeCallable(.sendFriendInvite, data: [
             "toUserId": toUserId,
             "method": method,
         ])
@@ -202,7 +203,7 @@ class FriendshipRepository: ObservableObject {
     
     /// Respond to a friend invite (accept or decline)
     func respondToFriendInvite(inviteId: String, accept: Bool) async throws {
-        _ = try await invokeCallable("respondToFriendInvite", data: [
+        _ = try await invokeCallable(.respondToFriendInvite, data: [
             "inviteId": inviteId,
             "response": accept ? "accept" : "decline",
         ])
@@ -210,14 +211,14 @@ class FriendshipRepository: ObservableObject {
 
     /// Remove an accepted friendship via Cloud Function; drops local SwiftData row when the server succeeds.
     func removeFriend(friendshipId: String) async throws {
-        _ = try await invokeCallable("removeFriend", data: [
+        _ = try await invokeCallable(.removeFriend, data: [
             "friendshipId": friendshipId,
         ])
 
         deleteLocalFriendship(friendshipId: friendshipId)
     }
 
-    private static func userFacingCallableError(_ error: Error) -> Error {
+    static func userFacingCallableError(_ error: Error, callable: CallableServerErrorText.Callable) -> Error {
         let nsError = error as NSError
         guard nsError.domain == FunctionsErrorDomain,
               let code = FunctionsErrorCode(rawValue: nsError.code) else {
@@ -245,7 +246,8 @@ class FriendshipRepository: ObservableObject {
         case .internal:
             message = "The server encountered an error. Try again in a moment.".localized
         default:
-            return error
+            // Never the server's English message: by code, callable and `details.reason`.
+            return CallableServerErrorText.localized(error, callable: callable)
         }
 
         return NSError(

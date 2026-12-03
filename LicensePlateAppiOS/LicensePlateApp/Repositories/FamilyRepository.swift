@@ -1154,7 +1154,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
                 "name": name
             ] as [String: Any]).addingClientMetadata())
         } catch {
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: .createFamily)
         }
         
         guard let data = result.data as? [String: Any],
@@ -1188,7 +1188,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
                 "expectedType": expectedType.rawValue
             ] as [String: Any]).addingClientMetadata())
         } catch {
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: .redeemShareCode)
         }
         
         guard let data = result.data as? [String: Any],
@@ -1242,10 +1242,21 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             )
         }
 
-        _ = try await FamilyCallable.call("respondToFamilyInvite_UserStep", ([
-            "inviteId": inviteId,
-            "response": accept ? "accept" : "decline"
-        ] as [String: Any]).addingClientMetadata())
+        do {
+            _ = try await FamilyCallable.call("respondToFamilyInvite_UserStep", ([
+                "inviteId": inviteId,
+                "response": accept ? "accept" : "decline"
+            ] as [String: Any]).addingClientMetadata())
+        } catch {
+            // The invite screen shows this error's text; never the server's English message.
+            // A client-side stall keeps its own (already translated) copy.
+            if FamilyCallable.isStalled(error) { throw error }
+            throw CallableServerErrorText.localized(
+                error,
+                callable: .respondToFamilyInviteUserStep,
+                isChildSession: ChildRestrictedModeService.shared.isChildAccountSession
+            )
+        }
 
         // FR-88 (device pass 2026-08-17, banner lag): accepting is the call that writes the
         // pending row AND the `users/{uid}.pendingFamilyRequest` stamp, in one batch. The
@@ -1280,7 +1291,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         do {
             result = try await FamilyCallable.call("createShareCode", data.addingClientMetadata())
         } catch {
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: .createShareCode)
         }
         
         guard let resultData = result.data as? [String: Any],
@@ -1320,7 +1331,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
                 payload.addingClientMetadata()
             )
         } catch {
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: .createDeviceTransferCode)
         }
 
         guard let data = result.data as? [String: Any],
@@ -1368,14 +1379,16 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
                 (["code": code] as [String: Any]).addingClientMetadata()
             )
         } catch {
-            // An `internal` here is the server's own operational message (signing failed,
-            // nothing changed) — the shared mapper would replace it with share-code wording.
+            // An `internal` here must not get the shared mapper's share-code wording.
+            // CallableServerErrorText says "nothing was changed" only for the signing probe's
+            // reason (`transfer_signing_failed`); a bare internal can come after the code was
+            // spent, so it gets the generic server-error message.
             let nsError = error as NSError
             if nsError.domain == FunctionsErrorDomain,
                nsError.code == FunctionsErrorCode.internal.rawValue {
-                throw error
+                throw CallableServerErrorText.localized(error, callable: .redeemDeviceTransferCode)
             }
-            throw Self.userFacingCallableError(error)
+            throw Self.userFacingCallableError(error, callable: .redeemDeviceTransferCode)
         }
 
         guard let data = result.data as? [String: Any],
@@ -1825,7 +1838,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         stopListening()
     }
 
-    static func userFacingCallableError(_ error: Error) -> Error {
+    static func userFacingCallableError(_ error: Error, callable: CallableServerErrorText.Callable) -> Error {
         // See `childStatusCallableError` — the abandon copy is already the right copy.
         if FamilyCallable.isStalled(error) { return error }
         let nsError = error as NSError
@@ -1878,7 +1891,8 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         case .internal:
             message = "The server encountered an error while creating the share code. Try again in a moment.".localized
         default:
-            return error
+            // Never the server's English message: by code, callable and `details.reason`.
+            return CallableServerErrorText.localized(error, callable: callable)
         }
 
         return NSError(

@@ -78,7 +78,6 @@ final class TravelLogRepository: ObservableObject, TravelLogRepositoryProtocol {
         case (true, true):
             return "%1$d participants · %2$d games".localized(participantCount, gameCount)
         case (true, false):
-            if participantCount == 1 { return "1 participant".localized }
             return "%d participants".localized(participantCount)
         case (false, true):
             return "Trip completed · %d games".localized(gameCount)

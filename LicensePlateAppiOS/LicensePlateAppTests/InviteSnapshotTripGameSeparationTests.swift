@@ -43,6 +43,6 @@ struct InviteSnapshotTripGameSeparationTests {
     @Test func singleGameUsesSingularLocalizedString() {
         let invite = makeInvite()
         let snapshot = InviteDisplaySnapshot.make(from: invite, localGameCount: 1)
-        #expect(snapshot.gamesOnTripLine == "1 game".localized)
+        #expect(snapshot.gamesOnTripLine == "%d games".localized(1))
     }
 }

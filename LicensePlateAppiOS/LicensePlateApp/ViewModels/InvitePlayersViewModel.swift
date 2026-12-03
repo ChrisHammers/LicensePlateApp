@@ -174,7 +174,7 @@ final class InvitePlayersViewModel: ObservableObject {
             errorMessage = error.localizedDescription
             AnalyticsService.shared.log(.tripInviteSendFailed(
                 tripSessionId: tripSessionId.uuidString,
-                error: error.localizedDescription
+                error: CallableServerErrorText.analyticsDescription(of: error)
             ))
             return false
         }

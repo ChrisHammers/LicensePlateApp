@@ -350,7 +350,7 @@ final class GameSetupViewModel: ObservableObject {
                 failureCount += 1
                 AnalyticsService.shared.log(.tripInviteSendFailed(
                     tripSessionId: session.id.uuidString,
-                    error: error.localizedDescription
+                    error: CallableServerErrorText.analyticsDescription(of: error)
                 ))
             }
         }

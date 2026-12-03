@@ -50,21 +50,17 @@ struct TripSessionRow: View {
     }
 
     private var tripMetaLine: String {
-        "%@ · %@".localized(session.mode.localizedDisplayName, rollup.gameCount == 1 ? "1 game".localized : "%d games".localized(rollup.gameCount))
+        "%@ · %@".localized(session.mode.localizedDisplayName, "%d games".localized(rollup.gameCount))
         
     }
 
     private var pendingOutgoingInviteBadgeLabel: String {
-        pendingOutgoingInviteCount == 1
-            ? "1 invite pending".localized
-            : "%d invites pending".localized(pendingOutgoingInviteCount)
+        "%d invites pending".localized(pendingOutgoingInviteCount)
     }
 
     private var combinedAccessibilityLabel: String {
-        let plateFound = rollup.primaryGameDiscoveryCount == 1
-            ? "1 license plate found".localized
-            : "%d license plates found".localized(rollup.primaryGameDiscoveryCount)
-        let gamesLine = rollup.gameCount == 1 ? "1 game".localized : "%d games".localized(rollup.gameCount)
+        let plateFound = "%d license plates found".localized(rollup.primaryGameDiscoveryCount)
+        let gamesLine = "%d games".localized(rollup.gameCount)
         var lines = [
             "Trip: %@".localized(session.name),
             "Trip participation: %@".localized(session.mode.localizedDisplayName),
@@ -108,7 +104,7 @@ struct TripSessionRow: View {
                     .font(.system(.subheadline, design: .rounded))
                     .fontWeight(.medium)
                     .foregroundStyle(Color.Theme.accentYellow)
-                    .accessibilityLabel(rollup.primaryGameDiscoveryCount == 1 ? "1 license plate found".localized : "%d license plates found".localized(rollup.primaryGameDiscoveryCount))
+                    .accessibilityLabel("%d license plates found".localized(rollup.primaryGameDiscoveryCount))
                     .accessibilityValue(accessibilityValue)
             }
 

@@ -116,7 +116,7 @@ struct FamilyCallableStallTests {
                 == stalledMessage
         )
         #expect(
-            (FamilyRepository.userFacingCallableError(stalled) as NSError).localizedDescription
+            (FamilyRepository.userFacingCallableError(stalled, callable: .createFamily) as NSError).localizedDescription
                 == stalledMessage
         )
 

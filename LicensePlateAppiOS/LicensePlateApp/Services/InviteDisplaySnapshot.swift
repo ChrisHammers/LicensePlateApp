@@ -31,7 +31,7 @@ struct InviteDisplaySnapshot: Equatable, Sendable {
     ) -> InviteDisplaySnapshot {
         let gamesLine: String?
         if let count = localGameCount {
-            gamesLine = count == 1 ? "1 game".localized : "%d games".localized(count)
+            gamesLine = "%d games".localized(count)
         } else {
             gamesLine = nil
         }

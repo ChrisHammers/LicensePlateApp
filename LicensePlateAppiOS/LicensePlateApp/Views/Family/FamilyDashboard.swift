@@ -159,7 +159,7 @@ struct FamilyDashboard: View {
                                 
                                 // Show badge count in section header if needed
                                 if viewModel.pendingMemberRequestsCount > 0 {
-                                    Text(viewModel.pendingMemberRequestsCount == 1 ? "1 request pending".localized : "%d requests pending".localized(viewModel.pendingMemberRequestsCount))
+                                    Text("%d requests pending".localized(viewModel.pendingMemberRequestsCount))
                                         .font(.system(.caption, design: .rounded))
                                         .foregroundStyle(Color.Theme.softBrown)
                                 }

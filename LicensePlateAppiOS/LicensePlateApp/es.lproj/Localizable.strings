@@ -228,7 +228,7 @@
 "Allowed" = "Permitido";
 "While App is Open" = "Mientras la App Está Abierta";
 "Disabled" = "Deshabilitado";
-"Not Set" = "No Establecido";
+"Not Set" = "No establecido";
 "Unknown" = "Desconocido";
 "Track my location during trips" = "Rastrear mi ubicación durante los viajes";
 "Continuously track your location while a trip is active (Can be disabled at any time)" = "Rastrear continuamente tu ubicación mientras un viaje está activo (Se puede deshabilitar en cualquier momento)";
@@ -668,8 +668,6 @@
 "Sign up to keep more saved trips" = "Regístrate para mantener más viajes guardados";
 "Create an account to keep more saved trips visible across devices." = "Crea una cuenta para mantener visibles más viajes guardados en todos tus dispositivos.";
 "Upgrade to view older saved trips" = "Mejora tu plan para ver viajes guardados anteriores.";
-"savedTrips.hiddenCount.signUp" = "Regístrate para mantener visibles %d viajes guardados más.";
-"savedTrips.hiddenCount.upgrade" = "Mejora tu plan para ver %d viajes guardados anteriores.";
 "Older saved trips are locked" = "Los viajes guardados anteriores están bloqueados";
 "View older saved trips" = "Ver viajes guardados anteriores";
 "Shows upgrade options for older saved trips" = "Muestra opciones para desbloquear viajes guardados anteriores";
@@ -694,8 +692,6 @@
 "A trip must keep at least one game." = "Un viaje debe tener al menos un juego.";
 
 // Step 6.9.6 Phase D — Invite rows (trip vs game)
-"1 game" = "1 juego";
-"%d games" = "%d juegos";
 "Trip participation: %@" = "Participación en el viaje: %@";
 "Status: %@" = "Estado: %@";
 "Inviter: %@" = "Invitador: %@";
@@ -726,7 +722,6 @@
 "Standings" = "Clasificación";
 "Your duplicate attempts" = "Tus intentos duplicados";
 "No duplicate attempts yet" = "Aún no hay intentos duplicados";
-"%d first finds" = "%d primeros hallazgos";
 
 // Step 12 — Trip dashboard (competitive trip-wide leaderboard)
 "Trip leaderboard" = "Clasificación del viaje";
@@ -861,7 +856,6 @@
 "finder.popover.subtitle" = "La primera persona aparece primero.";
 "finder.popover.row_title" = "%d. %@";
 "finder.popover.row_a11y" = "Persona %d, %@, encontrado a las %@";
-"finder.stack.accessibility.overflow" = "Y %d personas más";
 
 "game.progression.section_summary" = "Cuenta y XP";
 "game.progression.server_xp" = "XP en servidor (Firestore)";
@@ -892,7 +886,6 @@
 "game.progression.net_ledger_xp_game" = "XP neto del libro (este juego)";
 "game.progression.net_ledger_xp_session" = "XP neto del libro (sesión completa)";
 "game.progression.section_scoring" = "Puntuación (este juego)";
-"game.progression.scoring_sub" = "%d primeros hallazgos · %d descubrimientos (todos)";
 "game.progression.ledger_list_title" = "Libro XP de la sesión (más reciente primero)";
 "game.progression.ledger_line_meta" = "%@ · %@";
 "game.progression.ledger_line_ids" = "Fila %@ · origen %@";
@@ -1039,8 +1032,6 @@
 "Username or email" = "Nombre de usuario o correo";
 
 /* Social inbox badges (Steps 1–3) */
-"social.inbox.a11y.pending_count" = "%d pendientes";
-"social.inbox.a11y.avatar_pending" = "%d solicitudes de amigos o familia pendientes";
 
 /* Family invite display */
 "You've been invited to join the \"%@\" Family." = "Te invitaron a unirte a la familia \"%@\".";
@@ -1776,15 +1767,12 @@
 "Game mode: %@" = "Modo de juego: %@";
 "Teams" = "Equipos";
 "Teams: %@" = "Equipos: %@";
-"%d found" = "%d encontradas";
-"%d discoveries" = "%d hallazgos";
 "Trip summary" = "Resumen del viaje";
 "Overview" = "Vista general";
 "Participants" = "Participantes";
 "Discoveries" = "Hallazgos";
 "Participant contributions" = "Aportes de los participantes";
 "Game" = "Juego";
-"trip_summary.a11y.counts" = "%1$d participantes, %2$d juegos, %3$d hallazgos";
 "trip_summary.progress.line" = "%1$d / %2$d %3$@";
 "US regions" = "regiones de EE. UU.";
 "Canadian regions" = "regiones de Canadá";
@@ -1799,25 +1787,15 @@
 "No completed trips yet. Your completed trips will appear here." = "Aún no hay viajes completados. Tus viajes completados aparecerán aquí.";
 "Double tap to view trip summary" = "Toca dos veces para ver el resumen del viaje";
 "Review old Trips" = "Revisar viajes anteriores";
-"%d participants" = "%d participantes";
-"1 participant" = "1 participante";
-"%1$d participants · %2$d games" = "%1$d participantes · %2$d juegos";
 "Trip completed" = "Viaje completado";
-"Trip completed · %d games" = "Viaje completado · %d juegos";
 "%@ · %d games" = "%@ · %d juegos";
 "%d of %d" = "%d de %d";
-"1 invite pending" = "1 invitación pendiente";
-"%d invites pending" = "%d invitaciones pendientes";
-"1 license plate found" = "1 placa encontrada";
-"%d license plates found" = "%d placas encontradas";
 "License plate progress (primary game)" = "Progreso de placas (juego principal)";
 "Date: %@" = "Fecha: %@";
 "Open" = "Abrir";
 "Dismiss" = "Cerrar";
 "Active Trips" = "Viajes activos";
 "No active trips. Time to get on the open road." = "No hay viajes activos. Es hora de salir a la carretera.";
-"1 outgoing invite pending" = "1 invitación enviada pendiente";
-"%d outgoing invites pending" = "%d invitaciones enviadas pendientes";
 "Customize dark mode, map style, and other app settings" = "Personaliza el modo oscuro, el estilo del mapa y otros ajustes de la app";
 "No user available" = "No hay usuario disponible";
 "Couldn't save. Please try again." = "No se pudo guardar. Inténtalo de nuevo.";
@@ -1825,7 +1803,6 @@
 "Remove yourself from this trip. Changes sync when online." = "Sal de este viaje. Los cambios se sincronizan cuando estés en línea.";
 "Your trip starts with you. Invite friends or family anytime to play together." = "Tu viaje empieza contigo. Invita a amigos o familia en cualquier momento para jugar juntos.";
 "Optional" = "Opcional";
-"%d selected" = "%d seleccionados";
 "Select friends or family to invite after trip creation" = "Selecciona amigos o familia para invitar después de crear el viaje";
 "Incoming Invites" = "Invitaciones recibidas";
 "Outgoing Invites" = "Invitaciones enviadas";
@@ -1967,8 +1944,6 @@
 "The server encountered an error. Try again in a moment." = "El servidor encontró un error. Inténtalo de nuevo en un momento.";
 "You do not have permission to create this share code." = "No tienes permiso para crear este código para compartir.";
 "The server encountered an error while creating the share code. Try again in a moment." = "El servidor encontró un error al crear el código para compartir. Inténtalo de nuevo en un momento.";
-"1 request pending" = "1 solicitud pendiente";
-"%d requests pending" = "%d solicitudes pendientes";
 "Unable to load family. Please check your connection." = "No se pudo cargar la familia. Revisa tu conexión.";
 "You are not a participant in this trip." = "No eres participante de este viaje.";
 "This trip cannot be left in its current state." = "No puedes salir de este viaje en su estado actual.";
@@ -1992,3 +1967,14 @@
 "xp.feed.reason.shared_find" = "Hallazgo compartido";
 "xp.feed.reason.new_discovery" = "Nuevo descubrimiento";
 "xp.feed.reason.milestone" = "Hito desbloqueado";
+
+/* 2026-12-03 — translated copy for friend, family and trip-invite server rejections (CallableServerErrorText); chosen by error code and reason, never by the server's English text. */
+"callable.error.rate_limited" = "Demasiadas solicitudes en poco tiempo. Inténtalo de nuevo más tarde.";
+"callable.error.friend_cap" = "Alcanzaste el número máximo de amigos.";
+"callable.error.no_longer_available" = "Esto ya no está disponible. Actualiza e inténtalo de nuevo.";
+"callable.error.code_not_found" = "No se encontró ese código. Revísalo e inténtalo de nuevo.";
+"callable.error.code_unusable" = "Este código no se puede usar. Puede que haya vencido o que sea tu propio código.";
+"callable.error.transfer_code_unavailable" = "Ese código de transferencia no está disponible. Pídele uno nuevo a un adulto.";
+"callable.error.transfer_failed" = "Las transferencias no funcionan en este momento. No se cambió nada; inténtalo de nuevo más tarde.";
+"callable.error.trip_invite_not_possible" = "No se puede agregar a este jugador a este viaje.";
+"callable.error.permission_denied" = "No tienes permiso para hacer eso.";

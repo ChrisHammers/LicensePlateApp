@@ -984,9 +984,7 @@ struct ContentView: View {
         guard pendingOutgoingInviteCount > 0 else {
             return "Trip: %@".localized(session.name)
         }
-        let pendingLine = pendingOutgoingInviteCount == 1
-            ? "1 outgoing invite pending".localized
-            : "%d outgoing invites pending".localized(pendingOutgoingInviteCount)
+        let pendingLine = "%d outgoing invites pending".localized(pendingOutgoingInviteCount)
         return ["Trip: %@".localized(session.name), pendingLine].joined(separator: ". ")
     }
 

@@ -97,7 +97,7 @@ final class JoinFamilyViewModel: ObservableObject {
                 isJoining = false
                 errorMessage = error.localizedDescription
                 showError = true
-                AnalyticsService.shared.log(.familyJoinFailed(error: error.localizedDescription))
+                AnalyticsService.shared.log(.familyJoinFailed(error: CallableServerErrorText.analyticsDescription(of: error)))
                 FriendsFamilyInviteAnalytics.logInviteFailure(error)
             }
         }

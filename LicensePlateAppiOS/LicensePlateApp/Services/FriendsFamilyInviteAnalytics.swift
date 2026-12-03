@@ -12,7 +12,9 @@ enum FriendsFamilyInviteAnalytics {
     /// Logs invite / share-code failure events inferred from Cloud Function errors.
     static func logInviteFailure(_ error: Error) {
         let nsError = error as NSError
-        let description = nsError.localizedDescription
+        // The server's own message when a mapper replaced it with translated copy.
+        let description = (nsError.userInfo[CallableServerErrorText.serverMessageUserInfoKey] as? String)
+            ?? nsError.localizedDescription
         let lower = description.lowercased()
         let functionsCode = nsError.domain == FunctionsErrorDomain
             ? FunctionsErrorCode(rawValue: nsError.code)

@@ -52,13 +52,14 @@ struct LocalizationParityTests {
         }
     }
 
-    /// The 2026-12-02 additions a Spanish or French player used to see in English.
+    /// The 2026-12-02 additions a Spanish or French player used to see in English. The counted
+    /// ones ("%d found", "%d discoveries", "trip_summary.a11y.counts") moved to plural entries on
+    /// 2026-12-03 and are checked per count in `PluralStringsTests`.
     @Test(arguments: [
         "Safe Driving", "Safe Driving Guidelines", "Opens Safe Driving Guidelines",
         "Start Game", "End Game", "Game settings", "Trip summary", "Travel Log",
         "Include US Territories", "Games to play", "Choose a username",
-        "license_card.holder", "avatar.dog.name", "user_badge.first_trip.name",
-        "trip_summary.a11y.counts", "%d found", "%d discoveries"
+        "license_card.holder", "avatar.dog.name", "user_badge.first_trip.name"
     ])
     func addedKeyIsTranslated(key: String) throws {
         for language in ConsentTextBundles.languages {
