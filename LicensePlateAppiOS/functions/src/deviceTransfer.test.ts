@@ -68,6 +68,7 @@ import {
   DEVICE_TRANSFER_CODE_COLLECTION,
   DEVICE_TRANSFER_CODE_TTL_MS,
   DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE,
+  DEVICE_TRANSFER_SIGNING_FAILED_REASON,
   DEVICE_TRANSFER_UNAVAILABLE_MESSAGE,
 } from "./deviceTransferCore";
 import { CHILD_CONSENT_EVENT_TYPES } from "./childAccountCore";
@@ -676,6 +677,8 @@ describe("FR-84 custom-token signing failure", () => {
 
     expect(error.code).toBe("internal");
     expect(error.message).toBe(DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE);
+    // The device maps "nothing was changed" only from this reason, never from a bare internal.
+    expect(error.details).toEqual({ reason: DEVICE_TRANSFER_SIGNING_FAILED_REASON });
     expect(holder.revokeRefreshTokens).not.toHaveBeenCalled();
     const stored = db().store.get(`${DEVICE_TRANSFER_CODE_COLLECTION}/c1`)!;
     expect(stored.redeemedAtMillis ?? null).toBeNull();

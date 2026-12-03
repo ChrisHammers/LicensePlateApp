@@ -68,6 +68,7 @@ import {
   DEVICE_TRANSFER_CODE_LENGTH,
   DEVICE_TRANSFER_CODE_TTL_MS,
   DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE,
+  DEVICE_TRANSFER_SIGNING_FAILED_REASON,
   DEVICE_TRANSFER_UNAVAILABLE_MESSAGE,
   buildDeviceTransferIssuedMetadata,
   buildDeviceTransferRedeemedMetadata,
@@ -210,9 +211,10 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
     createdBy: actorId,
     createdAtMillis: nowMs,
     // Millis is what every read here decides on — `evaluateDeviceTransferRedemption` is pure
-    // and takes a number. The Timestamp twin exists solely so `expireInvitesAndCodes` can flip
-    // this collection with the same bounded `flipExpiredDocuments` pass as `share_codes`; it is
-    // never the authority for a redemption.
+    // and takes a number. The Timestamp twin exists so `expireInvitesAndCodes` can flip this
+    // collection with the same bounded `flipExpiredDocuments` pass as `share_codes`, and so the
+    // nightly `purgeExpiredInvitesAndCodes` deletes the row 30 days after expiry (owner
+    // 2026-12-03; both compare against a Timestamp). It is never the authority for a redemption.
     expiresAtMillis,
     expiresAt: admin.firestore.Timestamp.fromMillis(expiresAtMillis),
     isRevoked: false,
@@ -340,7 +342,9 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
     await admin.auth().createCustomToken(childUserId);
   } catch (error) {
     functions.logger.error("device transfer: custom token signing failed", error);
-    throw new functions.https.HttpsError("internal", DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE);
+    throw new functions.https.HttpsError("internal", DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE, {
+      reason: DEVICE_TRANSFER_SIGNING_FAILED_REASON,
+    });
   }
 
   const codeRef = foundDoc!.ref;

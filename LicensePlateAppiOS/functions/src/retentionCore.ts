@@ -78,11 +78,18 @@ export const AUDIT_RETENTION_EXEMPT_EVENT_TYPES: readonly string[] = [
  * Transient collections purged on `expiresAt + grace`. Gameplay history
  * (`trip_sessions` / `activity_events`) is deliberately absent: it is retained as trip
  * history and de-identified on account deletion instead (FR-50).
+ *
+ * `device_transfer_codes` joined on the owner's decision of 2026-12-03 (before that its rows
+ * were flipped at expiry but never deleted). Every row carries `expiresAt` as a Timestamp
+ * twin of `expiresAtMillis` (see `createDeviceTransferCode`), which is what the purge
+ * compares against. Literal rather than imported from `deviceTransferCore.ts` so this module
+ * keeps no dependency on the transfer feature.
  */
 export const PURGEABLE_EXPIRY_COLLECTIONS: readonly string[] = [
   "invites",
   "trip_invites",
   "share_codes",
+  "device_transfer_codes",
 ];
 
 /** Firestore caps a write batch at 500 operations; leave headroom. */

@@ -4,8 +4,8 @@
  * Every pass below is deterministic, idempotent, and bounded; each maps to one row of the
  * NP-3 schedule in `RETENTION_POLICY.md`, and `retentionPolicyParity.test.ts` fails the suite
  * if a window here and the written policy ever disagree. Two of them:
- *  - `purgeExpiredInvitesAndCodes` hard-deletes transient invite / share-code rows whose
- *    expiry passed more than the grace period ago.
+ *  - `purgeExpiredInvitesAndCodes` hard-deletes transient invite / share-code / device
+ *    transfer-code rows whose expiry passed more than the grace period ago.
  *  - `purgeExpiredAuditLogs` deletes aged `audit_logs` rows except the permanently retained
  *    consent / lifecycle event types.
  *
@@ -62,8 +62,8 @@ const RETENTION_TIME_ZONE = "America/Los_Angeles";
 const RETENTION_TIMEOUT_SECONDS = 540;
 
 /**
- * Hard-delete invites and share codes whose `expiresAt` passed more than
- * EXPIRED_RECORD_DELETION_GRACE_DAYS ago.
+ * Hard-delete invites, share codes and device transfer codes (PURGEABLE_EXPIRY_COLLECTIONS)
+ * whose `expiresAt` passed more than EXPIRED_RECORD_DELETION_GRACE_DAYS ago.
  */
 export const purgeExpiredInvitesAndCodes = functions
   .runWith({ timeoutSeconds: RETENTION_TIMEOUT_SECONDS })
@@ -83,7 +83,7 @@ export const purgeExpiredInvitesAndCodes = functions
       );
     }
 
-    functions.logger.info("retention: purged expired invites and share codes", {
+    functions.logger.info("retention: purged expired invites, share codes and transfer codes", {
       graceDays: EXPIRED_RECORD_DELETION_GRACE_DAYS,
       cutoff: new Date(cutoffMillis).toISOString(),
       results,

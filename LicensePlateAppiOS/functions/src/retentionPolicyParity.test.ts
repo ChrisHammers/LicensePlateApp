@@ -27,7 +27,9 @@ import { PENDING_REQUEST_IDENTITY_FIELDS } from "./familyJoinRequestIntegrity";
 import {
   AUDIT_LOG_RETENTION_MONTHS,
   EXPIRED_RECORD_DELETION_GRACE_DAYS,
+  PURGEABLE_EXPIRY_COLLECTIONS,
 } from "./retentionCore";
+import { DEVICE_TRANSFER_CODE_COLLECTION, DEVICE_TRANSFER_CODE_TTL_MS } from "./deviceTransferCore";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const policyPath = resolve(here, "../../../RETENTION_POLICY.md");
@@ -145,6 +147,19 @@ describe("NP-3 ↔ code parity (FR-77 acceptance)", () => {
     expect(scheduleRow("Invites and share codes")).toContain(
       `**${EXPIRED_RECORD_DELETION_GRACE_DAYS} days**`
     );
+  });
+
+  it("device transfer codes are covered by row 4 and its 30-day deletion, enforced by the nightly purge (owner 2026-12-03)", () => {
+    expect(PURGEABLE_EXPIRY_COLLECTIONS).toContain(DEVICE_TRANSFER_CODE_COLLECTION);
+    const row = scheduleRow("Invites and share codes");
+    expect(row).toContain("**device transfer codes**");
+    expect(row).toContain(
+      `Device transfer codes: status-flipped at expiry; hard-deleted **${EXPIRED_RECORD_DELETION_GRACE_DAYS} days** after expiry`
+    );
+    expect(row).toContain("device transfer codes: `purgeExpiredInvitesAndCodes` (nightly)");
+    const ttlMinutes = DEVICE_TRANSFER_CODE_TTL_MS / (60 * 1000);
+    expect(ttlMinutes).toBe(15);
+    expect(row).toContain(`a code expires **${ttlMinutes} minutes** after it is made`);
   });
 
   it("general audit-log retention states the shipped 12 months", () => {

@@ -93,6 +93,14 @@ export const DEVICE_TRANSFER_UNAVAILABLE_MESSAGE =
 export const DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE =
   "Transfers aren't working right now. Nothing was changed — please try again later.";
 
+/**
+ * Machine-readable `details.reason` on the signing-failure error, so the device can tell it
+ * apart from any other `internal` error on this callable (those can happen AFTER the claim,
+ * when something WAS changed) without matching English text. Adds nothing a caller could not
+ * already tell from the message.
+ */
+export const DEVICE_TRANSFER_SIGNING_FAILED_REASON = "transfer_signing_failed";
+
 /** Uppercase-normalize, matching `redeemShareCode`'s tolerance for a lowercase entry. */
 export function normalizeDeviceTransferCode(code: unknown): string | null {
   if (typeof code !== "string") return null;

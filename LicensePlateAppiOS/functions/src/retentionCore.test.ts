@@ -14,6 +14,9 @@ import {
   isAuditRetentionExempt,
   purgeDocumentsOlderThan,
 } from "./retentionCore";
+import { DEVICE_TRANSFER_CODE_COLLECTION } from "./deviceTransferCore";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 7, 10, 12, 0, 0);
@@ -150,12 +153,79 @@ describe("retention policy constants", () => {
 
   it("purges only transient collections, never gameplay history", () => {
     expect([...PURGEABLE_EXPIRY_COLLECTIONS].sort()).toEqual([
+      "device_transfer_codes",
       "invites",
       "share_codes",
       "trip_invites",
     ]);
     expect(PURGEABLE_EXPIRY_COLLECTIONS).not.toContain("trip_sessions");
     expect(PURGEABLE_EXPIRY_COLLECTIONS).not.toContain("activity_events");
+  });
+});
+
+// Owner decision 2026-12-03: "add device transfer codes to the 30 days deleted". Before this,
+// `device_transfer_codes` rows (childUserId, familyId, createdBy) were flipped at expiry by
+// `expireInvitesAndCodes` but never deleted by anything.
+describe("device transfer codes are purged 30 days after expiry (owner 2026-12-03)", () => {
+  const cutoff = expiredRecordDeletionCutoffMillis(NOW); // NOW - 30d
+
+  it("is one of the collections the nightly purge sweeps", () => {
+    expect(PURGEABLE_EXPIRY_COLLECTIONS).toContain(DEVICE_TRANSFER_CODE_COLLECTION);
+  });
+
+  it("the mint stamps `expiresAt` as a Firestore Timestamp, the type the purge compares against", () => {
+    // `purgeDocumentsOlderThan` builds its comparand with `Timestamp.fromMillis`. Firestore
+    // never matches a Timestamp range filter against a number, so a row carrying only
+    // `expiresAtMillis` would be invisible to the purge forever. The callable's tests mock
+    // `Timestamp.fromMillis` to return a number, so the write site is pinned here instead.
+    const source = readFileSync(join(__dirname, "deviceTransfer.ts"), "utf8");
+    expect(source).toContain("expiresAt: admin.firestore.Timestamp.fromMillis(expiresAtMillis)");
+  });
+
+  it("deletes rows shaped like the mint's once 30 days past expiry, and keeps the rest", async () => {
+    const row = (expiresAtMillis: number, extra: Record<string, unknown> = {}) => ({
+      code: "ABC123",
+      childUserId: "child_1",
+      familyId: "fam_1",
+      createdBy: "parent_1",
+      createdAtMillis: expiresAtMillis - 15 * 60 * 1000,
+      expiresAtMillis,
+      expiresAt: admin.firestore.Timestamp.fromMillis(expiresAtMillis),
+      isRevoked: true,
+      ...extra,
+    });
+    const fake = makeFakeDb({
+      [DEVICE_TRANSFER_CODE_COLLECTION]: [
+        { id: "spent_long_ago", data: row(NOW - 90 * MS_PER_DAY, { redeemedAtMillis: NOW - 90 * MS_PER_DAY }) },
+        { id: "lapsed_past_grace", data: row(cutoff - 1) },
+        { id: "lapsed_inside_grace", data: row(NOW - 29 * MS_PER_DAY) },
+        { id: "live", data: row(NOW + 10 * 60 * 1000, { isRevoked: false }) },
+      ],
+    });
+
+    const result = await purgeDocumentsOlderThan(fake.db, {
+      collection: DEVICE_TRANSFER_CODE_COLLECTION,
+      timestampField: "expiresAt",
+      cutoffMillis: cutoff,
+    });
+
+    expect(result).toMatchObject({ deleted: 2, exempt: 0, truncated: false });
+    expect(fake.idsIn(DEVICE_TRANSFER_CODE_COLLECTION)).toEqual(["lapsed_inside_grace", "live"]);
+  });
+
+  it("needs no composite index: nothing in firestore.indexes.json switches off its expiresAt index", () => {
+    // The purge query is one range filter plus an orderBy on the same field, which the
+    // automatic single-field index serves. That holds only while no field override exempts
+    // `expiresAt` on a purged collection.
+    const path = join(__dirname, "..", "..", "firestore.indexes.json");
+    const overrides =
+      (JSON.parse(readFileSync(path, "utf8")) as {
+        fieldOverrides?: { collectionGroup: string; fieldPath: string }[];
+      }).fieldOverrides ?? [];
+    const offending = overrides.filter(
+      (o) => PURGEABLE_EXPIRY_COLLECTIONS.includes(o.collectionGroup) && o.fieldPath === "expiresAt"
+    );
+    expect(offending).toEqual([]);
   });
 });
 
