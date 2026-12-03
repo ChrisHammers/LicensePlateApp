@@ -4,8 +4,10 @@
  * A row names an account when the uid is in any of `DEVICE_TRANSFER_CODE_UID_FIELDS`: the
  * child, the parent who made the code, or the account that used it. Called from
  * `executeAccountDeletionForUser` (every account deletion) and from the provisional-account
- * discard in `redeemDeviceTransferCode`. Codes of living accounts keep the schedule in
- * `retentionCore.ts` (flipped at expiry, deleted 30 days after expiry).
+ * discard in `redeemDeviceTransferCode`. Codes of living accounts are deleted when used, when
+ * replaced, or by the 5-minute `expireInvitesAndCodes` once expired (2026-12-03; the nightly
+ * 30-day purge is the safety net). A used row written before 2026-12-03 can still name the
+ * account that used it until that job has run.
  *
  * Its own module on purpose: `accountDeletion.ts` cannot import `deviceTransfer.ts` without
  * an import cycle (deviceTransfer → familyChildStatusFlows → accountDeletion). This file

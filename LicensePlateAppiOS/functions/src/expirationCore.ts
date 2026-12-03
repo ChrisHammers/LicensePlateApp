@@ -15,6 +15,11 @@
  * pass's filter). So `runExpiryPasses` runs every pass, collects each failure, and reports them
  * all at the end — one missing index can no longer silence the others.
  *
+ * 2026-12-03 (owner: "Delete when used or expired."): device transfer codes are no longer
+ * flipped. Their pass DELETES every row past `expiresAt`, whatever `isRevoked` says, with a
+ * single-field range query (no composite index). The composite index the old flip used stays
+ * declared in `firestore.indexes.json`, unused.
+ *
  * This module never calls `admin.firestore()` at load time, so it is unit-testable with
  * `testSupport/fakeFirestore.ts`.
  */
@@ -25,7 +30,13 @@ import {
   sweepUnansweredJoinRequests,
   unansweredJoinRequestCutoffMillis,
 } from "./pendingJoinRequestExpiry";
-import { ExpiryFlipOptions, flipExpiredDocuments } from "./retentionCore";
+import {
+  EXPIRY_FLIP_MAX_PER_RUN,
+  EXPIRY_FLIP_PAGE_SIZE,
+  ExpiryFlipOptions,
+  flipExpiredDocuments,
+  purgeDocumentsOlderThan,
+} from "./retentionCore";
 import { DEVICE_TRANSFER_CODE_COLLECTION } from "./deviceTransferCore";
 
 type Firestore = admin.firestore.Firestore;
@@ -36,7 +47,7 @@ export interface ExpiryFlipSpec {
 }
 
 /**
- * The four status flips, exactly as the job runs them. Each is a
+ * The three status flips, exactly as the job runs them. Each is a
  * `match ==` + `timestampField <` + `orderBy(timestampField)` query, which needs a composite
  * index `(match.field ASC, timestampField ASC)` on the collection;
  * `expireInvitesAndCodesPasses.test.ts` fails if `firestore.indexes.json` lacks one.
@@ -81,29 +92,12 @@ export function expiryFlipSpecs(cutoff: unknown): ExpiryFlipSpec[] {
         update: { isRevoked: true },
       },
     },
-    {
-      // FR-84 (F-41): device transfer codes flip the same way, on the same 15-minute clock.
-      // Redemption does NOT depend on this pass — `evaluateDeviceTransferRedemption` reads
-      // `expiresAtMillis` inline and refuses a lapsed code whether or not the sweep has run.
-      // It exists so this collection has an owner of its terminal state like every other code
-      // collection: without it, `device_transfer_codes` would be the one place where
-      // `isRevoked == false` does not mean "live", which is exactly the shape a future query
-      // gets wrong.
-      name: DEVICE_TRANSFER_CODE_COLLECTION,
-      options: {
-        collection: DEVICE_TRANSFER_CODE_COLLECTION,
-        match: { field: "isRevoked", value: false },
-        timestampField: "expiresAt",
-        cutoff,
-        update: { isRevoked: true },
-      },
-    },
   ];
 }
 
 export interface ExpiryPassReport {
   name: string;
-  /** Rows flipped or retired by this pass; 0 when it failed. */
+  /** Rows flipped, retired or deleted by this pass; 0 when it failed. */
   changed: number;
   truncated: boolean;
 }
@@ -136,6 +130,28 @@ export function expiryPasses(
     },
   }));
 
+  // FR-84 (F-41), 2026-12-03 (owner: "Delete when used or expired."): an expired device
+  // transfer code is DELETED, whatever `isRevoked` says. That also clears rows the old
+  // behaviour left (flipped, replaced, used): all are past expiry within 15 minutes of being
+  // made. Redemption does not depend on this pass; `evaluateDeviceTransferRedemption` refuses
+  // a lapsed code by `expiresAtMillis` whether or not it has run. Same page size and per-run
+  // bound as the flips; `expiresAt <` + `orderBy(expiresAt)` uses the automatic single-field
+  // index. A row with no `expiresAt` Timestamp is invisible to it (every mint writes one).
+  const transferCodes: ExpiryPass = {
+    name: DEVICE_TRANSFER_CODE_COLLECTION,
+    run: async () => {
+      const result = await purgeDocumentsOlderThan(db, {
+        collection: DEVICE_TRANSFER_CODE_COLLECTION,
+        timestampField: "expiresAt",
+        cutoffMillis: now.nowMillis,
+        batchSize: EXPIRY_FLIP_PAGE_SIZE,
+        maxDeletes: EXPIRY_FLIP_MAX_PER_RUN,
+        maxScanned: EXPIRY_FLIP_MAX_PER_RUN,
+      });
+      return { changed: result.deleted, truncated: result.truncated };
+    },
+  };
+
   // Unanswered join requests, on their own 7-day clock. Deliberately NOT followed by an
   // inline FR-60(c) cleanup of the children whose rows just retired: `inactivateFamily` set
   // the precedent for exactly this case and left those accounts to the daily FR-77 backstop,
@@ -152,7 +168,7 @@ export function expiryPasses(
     },
   };
 
-  return [...flips, joinRequests];
+  return [...flips, transferCodes, joinRequests];
 }
 
 /**

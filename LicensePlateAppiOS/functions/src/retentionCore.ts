@@ -80,9 +80,11 @@ export const AUDIT_RETENTION_EXEMPT_EVENT_TYPES: readonly string[] = [
  * history and de-identified on account deletion instead (FR-50).
  *
  * `device_transfer_codes` joined on the owner's decision of 2026-12-03 (before that its rows
- * were flipped at expiry but never deleted). Every row carries `expiresAt` as a Timestamp
- * twin of `expiresAtMillis` (see `createDeviceTransferCode`), which is what the purge
- * compares against. Literal rather than imported from `deviceTransferCore.ts` so this module
+ * were flipped at expiry but never deleted). Later that day (owner: "Delete when used or
+ * expired.") a transfer code became deleted when it is used, when a new code replaces it, and
+ * by the 5-minute `expireInvitesAndCodes` once it expires; this nightly pass stays as a safety
+ * net. Every row carries `expiresAt` as a Timestamp twin of `expiresAtMillis` (see
+ * `createDeviceTransferCode`), which is what the purge compares against. Literal rather than imported from `deviceTransferCore.ts` so this module
  * keeps no dependency on the transfer feature.
  */
 export const PURGEABLE_EXPIRY_COLLECTIONS: readonly string[] = [
@@ -212,7 +214,9 @@ export interface ExpiryFlipResult {
  * The `match` + range + `orderBy` shape needs a composite index `(match.field ASC,
  * timestampField ASC)` on each collection it runs on, declared in `firestore.indexes.json`.
  * Without one the query fails with FAILED_PRECONDITION — `device_transfer_codes` had none
- * until 2026-12-02. `expireInvitesAndCodesPasses.test.ts` fails if a pass lacks its index.
+ * until 2026-12-02 (since 2026-12-03 that collection is not flipped at all; its expired rows
+ * are deleted with `purgeDocumentsOlderThan`). `expireInvitesAndCodesPasses.test.ts` fails if
+ * a flip lacks its index.
  */
 export async function flipExpiredDocuments(
   db: admin.firestore.Firestore,

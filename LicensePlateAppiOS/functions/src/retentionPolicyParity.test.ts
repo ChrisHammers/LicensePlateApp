@@ -30,6 +30,7 @@ import {
   PURGEABLE_EXPIRY_COLLECTIONS,
 } from "./retentionCore";
 import { DEVICE_TRANSFER_CODE_COLLECTION, DEVICE_TRANSFER_CODE_TTL_MS } from "./deviceTransferCore";
+import { expiryFlipSpecs, expiryPasses } from "./expirationCore";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const policyPath = resolve(here, "../../../RETENTION_POLICY.md");
@@ -149,24 +150,47 @@ describe("NP-3 ↔ code parity (FR-77 acceptance)", () => {
     );
   });
 
-  it("device transfer codes are covered by row 4 and its 30-day deletion, enforced by the nightly purge (owner 2026-12-03)", () => {
+  it("device transfer codes are deleted when used, when replaced, and by the 5-minute job once expired (row 4, owner 2026-12-03)", () => {
+    // The nightly 30-day purge stays as a safety net.
     expect(PURGEABLE_EXPIRY_COLLECTIONS).toContain(DEVICE_TRANSFER_CODE_COLLECTION);
+    // The 5-minute job deletes them instead of flipping them.
+    expect(expiryFlipSpecs(0).map((spec) => spec.name)).not.toContain(DEVICE_TRANSFER_CODE_COLLECTION);
+    const passes = expiryPasses({} as never, { cutoff: 0, nowMillis: 0 }).map((pass) => pass.name);
+    expect(passes).toContain(DEVICE_TRANSFER_CODE_COLLECTION);
+    // The claim and a new code delete rows (source pinned: the callable tests mock Firestore).
+    const source = readFileSync(resolve(here, "deviceTransfer.ts"), "utf8");
+    expect(source).toContain("tx.delete(codeRef);");
+    expect(source).toContain("await doc.ref.delete();");
+
     const row = scheduleRow("Invites and share codes");
     expect(row).toContain("**device transfer codes**");
+    expect(row).toContain("a used code is deleted, so the row never holds the account that used it");
+    expect(row).not.toContain("once used, the account id of the device that used it");
     expect(row).toContain(
-      `Device transfer codes: status-flipped at expiry; hard-deleted **${EXPIRED_RECORD_DELETION_GRACE_DAYS} days** after expiry`
+      "Device transfer codes: deleted when the code is used, when a new code for the same child replaces it, and by the 5-minute job once it has expired"
     );
-    expect(row).toContain("device transfer codes: `purgeExpiredInvitesAndCodes` (nightly)");
+    expect(row).toContain(
+      `the nightly job that deletes expired invites and codes **${EXPIRED_RECORD_DELETION_GRACE_DAYS} days** after expiry stays as a safety net`
+    );
+    expect(row).not.toContain("Device transfer codes: status-flipped at expiry");
+    expect(row).toContain("`expireInvitesAndCodes` (every 5 minutes; deletes expired codes)");
+    expect(row).toContain("`purgeExpiredInvitesAndCodes` (nightly; safety net)");
     const ttlMinutes = DEVICE_TRANSFER_CODE_TTL_MS / (60 * 1000);
     expect(ttlMinutes).toBe(15);
     expect(row).toContain(`a code expires **${ttlMinutes} minutes** after it is made`);
+    expect(policy).toContain(
+      'Row 4 amended 2026-12-03 (owner: "Delete when used or expired."): a device transfer code is deleted when it is used, when a new code replaces it, and by the 5-minute job once it expires.'
+    );
   });
 
   it("device transfer codes that name a deleted account are deleted with it (row 4, owner 2026-12-03)", async () => {
     const row = scheduleRow("Invites and share codes");
     expect(row).toContain(
-      "When an account is deleted, every device transfer code that names it (as the child, as the parent who made it, or as the account that used it) is deleted at once"
+      "When an account is deleted, every device transfer code that names it (as the child or as the parent who made it) is deleted at once"
     );
+    // A used code is always deleted, also when the account that used it is kept.
+    expect(row).toContain("The code it used is deleted all the same, like every used code");
+    expect(row).not.toContain("follows the 30-day deletion above");
     expect(row).not.toContain("they are not deleted when an account is deleted");
     // The shared reason ("so the UI can show the outcome") is untrue for transfer codes.
     expect(row).toContain("so the row has no use once the code is used or expires");

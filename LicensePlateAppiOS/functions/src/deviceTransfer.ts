@@ -210,8 +210,10 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
   // first code recovers, without a separate revoke surface to build and audit.
   // Single equality filter on purpose. Two would work, but only via Firestore's zigzag merge
   // join, and a later `orderBy`/range added here would silently start needing a composite
-  // index that nothing in this repo declares. The per-child result set is a handful of rows,
-  // so the `isRevoked` filter is cheaper to apply in memory than to depend on.
+  // index that nothing in this repo declares. The per-child result set is a handful of rows.
+  // 2026-12-03 (owner: "Delete when used or expired."): every older row of this child is
+  // DELETED, live or not, so a child has at most one row. The audit count still counts only
+  // the rows that were live (not revoked, not used).
   const existingCodes = await db
     .collection(DEVICE_TRANSFER_CODE_COLLECTION)
     .where("childUserId", "==", childUserId)
@@ -219,10 +221,11 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
   let supersededCodeCount = 0;
   for (const doc of existingCodes.docs) {
     const data = doc.data() ?? {};
-    if (data.isRevoked === true) continue;
-    if (data.redeemedAtMillis !== undefined && data.redeemedAtMillis !== null) continue;
-    await doc.ref.update({ isRevoked: true, supersededAtMillis: Date.now() });
-    supersededCodeCount += 1;
+    const wasLive =
+      data.isRevoked !== true &&
+      (data.redeemedAtMillis === undefined || data.redeemedAtMillis === null);
+    await doc.ref.delete();
+    if (wasLive) supersededCodeCount += 1;
   }
 
   const nowMs = Date.now();
@@ -235,10 +238,10 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
     createdBy: actorId,
     createdAtMillis: nowMs,
     // Millis is what every read here decides on — `evaluateDeviceTransferRedemption` is pure
-    // and takes a number. The Timestamp twin exists so `expireInvitesAndCodes` can flip this
-    // collection with the same bounded `flipExpiredDocuments` pass as `share_codes`, and so the
-    // nightly `purgeExpiredInvitesAndCodes` deletes the row 30 days after expiry (owner
-    // 2026-12-03; both compare against a Timestamp). It is never the authority for a redemption.
+    // and takes a number. The Timestamp twin exists so the 5-minute `expireInvitesAndCodes`
+    // deletes the row once it has expired (2026-12-03, owner: "Delete when used or expired."),
+    // with the nightly `purgeExpiredInvitesAndCodes` as a safety net 30 days after expiry; both
+    // compare against a Timestamp. It is never the authority for a redemption.
     expiresAtMillis,
     expiresAt: admin.firestore.Timestamp.fromMillis(expiresAtMillis),
     isRevoked: false,
@@ -360,6 +363,9 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
 
   // Step 4 — single-use claim. The re-read inside the transaction is the whole point: two
   // devices entering the same code concurrently both passed step 1, and exactly one may win.
+  // The claim DELETES the row (2026-12-03, owner: "Delete when used or expired."): the loser
+  // re-reads no row, `evaluateDeviceTransferRedemption(undefined, …)` is not claimable, and it
+  // gets the same refusal as every other. The audit row below is built from local values.
   // PROBE the signer before anything is spent or revoked. Signing needs the runtime service
   // account to hold `roles/iam.serviceAccountTokenCreator`; when it does not (owner device test
   // 2026-09-10) the mint used to crash AFTER the claim — the code was burnt, the child's old
@@ -384,11 +390,7 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
       nowMs
     );
     if (!current.claimable) return false;
-    tx.update(codeRef, {
-      isRevoked: true,
-      redeemedAtMillis: nowMs,
-      redeemedByUserId: redeemerUserId,
-    });
+    tx.delete(codeRef);
     return true;
   });
   if (!claimed) {
@@ -435,10 +437,10 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
       // deletion cascade.
       await retireConsentRequestsForDeletedUser(db, redeemerUserId, nowMs);
       await retireJoinRequestRowsForDeletedUser(db, redeemerUserId);
-      // Owner 2026-12-03: every transfer code naming a deleted account goes with it. Here
-      // that includes the row this call has just redeemed; it is spent, and the audit row
-      // below is built from local values. A second attempt with the code is refused as
-      // not found, with the same reply as every other refusal.
+      // Owner 2026-12-03: every transfer code naming a deleted account goes with it. The row
+      // this call used is already gone (the claim deleted it); this removes any other row
+      // that still names the throwaway uid, such as a used row written before 2026-12-03,
+      // when a used code was kept with `redeemedByUserId`.
       await deleteDeviceTransferCodesForDeletedUser(db, redeemerUserId);
       // Retention row 4, "a deleted account's invites are deleted with it": a child can
       // enter a family code on the new device before the transfer code.

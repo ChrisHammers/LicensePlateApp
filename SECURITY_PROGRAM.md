@@ -64,7 +64,7 @@ in the code is the authority, not this document.
 | 11 | `revenuecat_vendor` | Standing vendor posture, not per-child state (§5) | RevenueCat (external) |
 | 12 | `analytics_vendor` | Standing vendor posture — no uid ever enters the catalog (§5; **not yet true in code as of 2026-11-17** — events carry participant identifiers until F-28 lands, see §5 and §7.2) | Google Analytics (external) |
 | 13 | `family_admission_requests` | Counts only — consent requests about the child and the family join requests the child made | `consent_requests`, `families/{familyId}/pending` |
-| 14 | `device_transfer_codes` | Count only — transfer codes on which the child's account appears in any role (as the child, as the account that made the code, or as the account that used it); the other people named are never shown | `device_transfer_codes` |
+| 14 | `device_transfer_codes` | Count only — transfer codes on which the child's account appears in any role (as the child or as the account that made the code; a used code is deleted, so since 2026-12-03 no new code holds the account that used it); the other people named are never shown | `device_transfer_codes` |
 
 **2026-12-03:** rows 13 and 14 added and the entry count corrected from 12 to 14. Row 13 was already in the code and missing here; row 14 is new — every transfer code that names an account is now deleted with that account (owner's decision, 2026-12-03; `deviceTransferRetention.ts`), so the review inventory reports them too.
 

@@ -312,19 +312,59 @@ describe("FR-84 target eligibility", () => {
 // ---------------------------------------------------------------------------
 
 describe("FR-84 future-item (iii): one live bearer credential per child", () => {
-  it("supersedes a prior live code when a second is minted", async () => {
+  // Owner 2026-12-03, "Delete when used or expired.": a replaced code is deleted, not flagged.
+  it("deletes a prior live code when a second is minted", async () => {
     const first = (await mint("parent", "kid", "fam1")) as any;
     const second = (await mint("parent", "kid", "fam1")) as any;
 
     const rows = codeDocs();
-    expect(rows).toHaveLength(2);
-    const firstRow = rows.find((r) => r.data.code === first.code)!;
-    const secondRow = rows.find((r) => r.data.code === second.code)!;
-    expect(firstRow.data.isRevoked).toBe(true);
-    expect(secondRow.data.isRevoked).toBe(false);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].data.code).toBe(second.code);
+    expect(rows[0].data.isRevoked).toBe(false);
 
     const dead = await refusal(redeem("newDevice", first.code, "anonymous"));
+    expect(dead.code).toBe("not-found");
     expect(dead.message).toBe(DEVICE_TRANSFER_UNAVAILABLE_MESSAGE);
+    expect(dead.details).toBeUndefined();
+  });
+
+  // Rows written before 2026-12-03 can still exist (flipped, replaced or used) until the
+  // 5-minute job has run: a new code deletes all of them, and the audit count stays "live only".
+  it("deletes every older row of that child, live or not, and counts only the live ones", async () => {
+    seedCode("live", { code: "LIV111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    seedCode("revoked", {
+      code: "REV111",
+      childUserId: "kid",
+      familyId: "fam1",
+      createdBy: "parent",
+      isRevoked: true,
+    });
+    seedCode("spent", {
+      code: "SPN111",
+      childUserId: "kid",
+      familyId: "fam1",
+      createdBy: "parent",
+      isRevoked: true,
+      redeemedAtMillis: Date.now() - 5,
+    });
+    seedCode("spentNotFlagged", {
+      code: "SPN222",
+      childUserId: "kid",
+      familyId: "fam1",
+      createdBy: "parent",
+      redeemedAtMillis: Date.now() - 5,
+    });
+    db().seed("users/kid2", { userName: "Kid2", isChildAccount: true, activeFamilyId: "fam1" });
+    seedCode("sibling", { code: "SIB111", childUserId: "kid2", familyId: "fam1", createdBy: "parent" });
+
+    const result = (await mint("parent", "kid", "fam1")) as any;
+
+    const kidRows = codeDocs().filter((r) => r.data.childUserId === "kid");
+    expect(kidRows.map((r) => r.data.code)).toEqual([result.code]);
+    expect(db().store.get(`${DEVICE_TRANSFER_CODE_COLLECTION}/sibling`)).toMatchObject({ isRevoked: false });
+    const issued = auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_ISSUED);
+    expect(issued).toHaveLength(1);
+    expect((issued[0].metadata as Record<string, unknown>).supersededCodeCount).toBe(1);
   });
 
   it("does not supersede a live code belonging to a DIFFERENT child", async () => {
@@ -373,15 +413,21 @@ describe("FR-84 redemption", () => {
     expect(kid.lastDeviceTransferAtMillis).toBe(kid.deviceTransferEpochMillis);
   });
 
-  // Redeemed by an account that is NOT discarded: a discarded provisional account's codes
-  // are deleted with it (owner 2026-12-03), so its row would not survive to be inspected.
-  it("marks the code spent", async () => {
+  // Owner 2026-12-03, "Delete when used or expired.": the claim deletes the row. Redeemed by
+  // an account that is NOT discarded, so only the claim can have removed it.
+  it("deletes the code row when it is used; the audit row keeps the code's id", async () => {
     seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
     await redeem("plainAdult", "TRN111");
-    const row = db().store.get(`${DEVICE_TRANSFER_CODE_COLLECTION}/c1`)!;
-    expect(row.isRevoked).toBe(true);
-    expect(row.redeemedByUserId).toBe("plainAdult");
-    expect(typeof row.redeemedAtMillis).toBe("number");
+    expect(db().store.has(`${DEVICE_TRANSFER_CODE_COLLECTION}/c1`)).toBe(false);
+    expect(codeDocs()).toEqual([]);
+    const rows = auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata).toMatchObject({
+      codeId: "c1",
+      childUserId: "kid",
+      redeemedByUserId: "plainAdult",
+      discardedProvisionalAccount: false,
+    });
   });
 
   it("lets a REGISTERED adult redeem — the parent often sets the new device up themselves", async () => {
@@ -410,10 +456,71 @@ describe("FR-84 single-use, expiry, and FR-24 indistinguishability", () => {
 
     db().seed("users/newDevice2", { isChildAccount: true });
     const error = await refusal(redeem("newDevice2", "TRN111", "anonymous"));
+    expect(error.code).toBe("not-found");
     expect(error.message).toBe(DEVICE_TRANSFER_UNAVAILABLE_MESSAGE);
+    expect(error.details).toBeUndefined();
     // One probe before the claim plus the real mint after the revocation; the second
     // redemption never reaches either.
     expect(holder.createCustomToken).toHaveBeenCalledTimes(2);
+  });
+
+  // The second use, by an account that is not discarded: the row is gone because the claim
+  // deleted it (2026-12-03), not because a discard removed it.
+  it("refuses the second use after the claim deleted the row, with the one merged refusal", async () => {
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    await redeem("plainAdult", "TRN111");
+    expect(db().store.has(`${DEVICE_TRANSFER_CODE_COLLECTION}/c1`)).toBe(false);
+
+    const error = await refusal(redeem("captain", "TRN111"));
+    expect(error.code).toBe("not-found");
+    expect(error.message).toBe(DEVICE_TRANSFER_UNAVAILABLE_MESSAGE);
+    expect(error.details).toBeUndefined();
+    expect(holder.revokeRefreshTokens).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Two devices racing with the same code. Firestore runs the two claim transactions one after
+   * the other (the loser is retried and re-reads); the fake runs each callback once, so this
+   * test serializes them the same way. Both callers pass the first lookup; exactly one wins.
+   */
+  it("lets exactly one of two racing redemptions win", async () => {
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    const fake = db();
+    const original = fake.runTransaction.bind(fake);
+    let queue: Promise<unknown> = Promise.resolve();
+    // The claim transaction is the only one in this path that returns a boolean (the rate-limit
+    // transaction returns a decision object). Recording those results proves both callers reached
+    // the claim, and that the claim transaction's re-read refused the loser, not the first lookup.
+    const claimResults: boolean[] = [];
+    const spy = vi.spyOn(fake, "runTransaction").mockImplementation(((fn: any) => {
+      const next = queue.then(() => original(fn)).then((result: unknown) => {
+        if (typeof result === "boolean") claimResults.push(result);
+        return result;
+      });
+      queue = next.catch(() => undefined);
+      return next;
+    }) as any);
+
+    try {
+      const results = await Promise.allSettled([
+        redeem("plainAdult", "TRN111"),
+        redeem("captain", "TRN111"),
+      ]);
+
+      const won = results.filter((r) => r.status === "fulfilled");
+      const lost = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+      expect(won).toHaveLength(1);
+      expect(lost).toHaveLength(1);
+      expect(lost[0].reason.code).toBe("not-found");
+      expect(lost[0].reason.message).toBe(DEVICE_TRANSFER_UNAVAILABLE_MESSAGE);
+      expect(lost[0].reason.details).toBeUndefined();
+      expect(holder.revokeRefreshTokens).toHaveBeenCalledTimes(1);
+      expect(auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED)).toHaveLength(1);
+      expect(codeDocs()).toEqual([]);
+      expect(claimResults).toEqual([true, false]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("refuses an expired code", async () => {
@@ -647,9 +754,10 @@ describe("FR-84 provisional-account residue (FR-60 / FR-77)", () => {
     expect(result.childUserId).toBe("kid");
     expect(db().store.get("users/kidGone")).toMatchObject({ isChildAccount: true, wasEverInFamily: true });
     expect(holder.deleteUser).not.toHaveBeenCalled();
-    // Not discarded, so the spent row stays (it names a living account) for the 30-day purge.
-    expect(db().store.get("device_transfer_codes/c1")).toMatchObject({ redeemedByUserId: "kidGone" });
+    // Not discarded; the used row is gone anyway, because the claim deletes it (2026-12-03).
+    expect(db().store.has("device_transfer_codes/c1")).toBe(false);
     expect(auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED)[0].metadata).toMatchObject({
+      codeId: "c1",
       redeemedByUserId: "kidGone",
       discardedProvisionalAccount: false,
     });
@@ -785,6 +893,7 @@ describe("FR-84 audit rows are uid-only and are not consent events", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].metadata).toMatchObject({
       childUserId: "kid",
+      codeId: "c1",
       redeemedByUserId: "newDevice",
       discardedProvisionalAccount: true,
     });

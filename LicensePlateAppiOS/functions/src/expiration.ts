@@ -44,11 +44,15 @@ const db = admin.firestore();
  * clean-up "as soon as" the request has waited 7 days. Each run is a handful of mostly-empty
  * queries.
  *
- * This pass only flips status fields — the UI relies on seeing "expired" invites and
- * revoked share codes. Hard deletion happens later, in the daily retention jobs in
- * `retention.ts` (FR-49), once the grace period has elapsed.
+ * For invites and share codes this job only flips status fields — the UI relies on seeing
+ * "expired" invites and revoked share codes. Hard deletion happens later, in the daily
+ * retention jobs in `retention.ts` (FR-49), once the grace period has elapsed.
  *
- * There are NO exceptions to that any more. It had one — an inline FR-60(c) account deletion
+ * One exception since 2026-12-03 (owner: "Delete when used or expired."): an expired device
+ * transfer code is DELETED here, not flipped. Nothing shows a transfer-code row, so it has no
+ * use once expired. The nightly purge stays as a safety net.
+ *
+ * It no longer deletes any account. It used to: an inline FR-60(c) account deletion
  * on invite expiry — and deleting a live child 15 minutes after a captain shared a code is
  * what it actually did; see the note at the top of this file.
  *
@@ -58,7 +62,7 @@ const db = admin.firestore();
  * awaiting a human. What it guarantees is that every pending row has exactly ONE owner of its
  * terminal state, so none is left orphaned by the invite sweep above.
  *
- * FR-77 (closes audit L-7), 2026-08-30: all three status flips now go through
+ * FR-77 (closes audit L-7), 2026-08-30: all the status flips now go through
  * `flipExpiredDocuments`, so each is paged and bounded like every `retentionCore` sweep. They
  * used to be unbounded `.get()`s staged into a single `WriteBatch` — which is capped at 500
  * operations, so the 501st expired row would have thrown and wedged the whole pass. See that
@@ -81,8 +85,9 @@ export const expireInvitesAndCodes = functions.pubsub
     const truncated = reports.some((r) => r.truncated);
     console.log(
       `Expired ${changed("invites")} invites, ${changed("trip_invites")} trip invites, ` +
-        `${changed("share_codes")} codes, ${changed(DEVICE_TRANSFER_CODE_COLLECTION)} device ` +
-        `transfer codes, and ${changed("unanswered_join_requests")} unanswered join requests` +
+        `${changed("share_codes")} codes, and ${changed("unanswered_join_requests")} unanswered ` +
+        `join requests; deleted ${changed(DEVICE_TRANSFER_CODE_COLLECTION)} expired device ` +
+        `transfer codes` +
         `${truncated ? " (truncated; next run resumes)" : ""}`
     );
 
