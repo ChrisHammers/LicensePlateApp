@@ -61,12 +61,12 @@ class SpeechRecognizer: ObservableObject {
     @MainActor
     func startListening() {
         guard authorizationStatus == .authorized else {
-            errorMessage = "Speech recognition not authorized"
+            errorMessage = "Speech recognition not authorized".localized
             return
         }
         
         guard let speechRecognizer = speechRecognizer else {
-            errorMessage = "Speech recognizer not available"
+            errorMessage = "Speech recognizer not available".localized
             return
         }
 
@@ -75,7 +75,7 @@ class SpeechRecognizer: ObservableObject {
             supportsOnDeviceRecognition: speechRecognizer.supportsOnDeviceRecognition
         ) {
         case .recognizerUnavailable:
-            errorMessage = "Speech recognizer not available"
+            errorMessage = "Speech recognizer not available".localized
             return
         case .onDeviceUnavailable:
             errorMessage = Self.onDeviceUnavailableMessage
@@ -97,7 +97,7 @@ class SpeechRecognizer: ObservableObject {
         // Create recognition request
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest = recognitionRequest else {
-            errorMessage = "Unable to create recognition request"
+            errorMessage = "Unable to create recognition request".localized
             isStarting = false
             return
         }
@@ -120,7 +120,7 @@ class SpeechRecognizer: ObservableObject {
           try audioSession.setAllowHapticsAndSystemSoundsDuringRecording(true)  // Allow haptics + sounds while mic is active
           try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
-            errorMessage = "Audio session setup failed: \(error.localizedDescription)"
+            errorMessage = "Audio session setup failed: %@".localized(error.localizedDescription)
             isStarting = false
             return
         }
@@ -134,7 +134,7 @@ class SpeechRecognizer: ObservableObject {
             recordingFormat = inputNode.outputFormat(forBus: 0)
         }
         guard recordingFormat.sampleRate > 0, recordingFormat.channelCount > 0 else {
-            errorMessage = "Microphone not available (format invalid)"
+            errorMessage = "Microphone not available (format invalid)".localized
             isStarting = false
             return
         }
@@ -165,7 +165,7 @@ class SpeechRecognizer: ObservableObject {
                         return
                     }
                     print(error.localizedDescription)
-                    self.errorMessage = "Recognition error: \(error.localizedDescription)"
+                    self.errorMessage = "Recognition error: %@".localized(error.localizedDescription)
                     self.stopListening()
                     return
                 }
@@ -205,7 +205,7 @@ class SpeechRecognizer: ObservableObject {
                 self.readyFallbackTask = nil
             }
         } catch {
-            errorMessage = "Audio engine failed to start: \(error.localizedDescription)"
+            errorMessage = "Audio engine failed to start: %@".localized(error.localizedDescription)
             isStarting = false
             stopListening()
         }

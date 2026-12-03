@@ -228,22 +228,22 @@ class FriendshipRepository: ObservableObject {
         switch code {
         case .unauthenticated:
             if Auth.auth().currentUser == nil {
-                message = "You are not signed in. Sign in and try again."
+                message = "You are not signed in. Sign in and try again.".localized
             } else if Auth.auth().currentUser?.isAnonymous == true {
-                message = "Create an account to use Friends & Family features."
+                message = "Create an account to use Friends & Family features.".localized
             } else {
-                message = "The server rejected this request. Sign in and try again."
+                message = "The server rejected this request. Sign in and try again.".localized
             }
         case .failedPrecondition:
-            message = "Create an account to use Friends & Family features."
+            message = "Create an account to use Friends & Family features.".localized
         case .permissionDenied:
-            message = "You do not have permission to perform this friend action."
+            message = "You do not have permission to perform this friend action.".localized
         case .alreadyExists:
-            message = "A friend request already exists for this user."
+            message = "A friend request already exists for this user.".localized
         case .unavailable:
-            message = "The server is temporarily unavailable. Try again shortly."
+            message = "The server is temporarily unavailable. Try again shortly.".localized
         case .internal:
-            message = "The server encountered an error. Try again in a moment."
+            message = "The server encountered an error. Try again in a moment.".localized
         default:
             return error
         }

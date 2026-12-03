@@ -162,7 +162,7 @@ struct TripSummaryShareCardView: View {
                         Text(TripSummaryShareContentBuilder.gameTypeTitle(game.definitionId))
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(TripSummaryShareCardPalette.primaryBlue)
-                        Text("\(game.discoveryCount) discoveries".localized)
+                        Text("%d discoveries".localized(game.discoveryCount))
                             .font(.system(size: 13, weight: .regular, design: .rounded))
                             .foregroundStyle(TripSummaryShareCardPalette.softBrown)
                         if let progress = game.progressDescription, !progress.isEmpty {

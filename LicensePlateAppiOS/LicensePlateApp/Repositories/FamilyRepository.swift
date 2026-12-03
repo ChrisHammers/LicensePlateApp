@@ -1870,13 +1870,13 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             // had been deleted underneath them.
             message = ChildRestrictedModeService.shared.isChildAccountSession
                 ? FriendsFamilyCallableErrors.childRestrictionMessage
-                : "Create an account to use Friends & Family features."
+                : "Create an account to use Friends & Family features.".localized
         case .permissionDenied:
-            message = "You do not have permission to create this share code."
+            message = "You do not have permission to create this share code.".localized
         case .unavailable:
-            message = "The server is temporarily unavailable. Try again shortly."
+            message = "The server is temporarily unavailable. Try again shortly.".localized
         case .internal:
-            message = "The server encountered an error while creating the share code. Try again in a moment."
+            message = "The server encountered an error while creating the share code. Try again in a moment.".localized
         default:
             return error
         }

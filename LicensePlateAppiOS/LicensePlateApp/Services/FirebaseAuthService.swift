@@ -2609,7 +2609,7 @@ class FirebaseAuthService: ObservableObject {
      private func showUsernameConflictDialogForLinking(platform: LinkedPlatform.PlatformType) async {
          guard let user = currentUser else { return }
          
-         conflictDialogMessage = "Your username '\(user.userName)' is already taken. Please choose a new username to link your \(platform.rawValue) account."
+         conflictDialogMessage = "Your username '%@' is already taken. Please choose a new username to link your %@ account.".localized(user.userName, platform.rawValue)
          conflictDialogNewUsername = ""
          showUsernameConflictDialog = true
          
@@ -2630,7 +2630,7 @@ class FirebaseAuthService: ObservableObject {
                      }
                  } else {
                      Task { @MainActor in
-                         self.errorMessage = "Account linking cancelled."
+                         self.errorMessage = "Account linking cancelled.".localized
                      }
                  }
              }
@@ -3675,17 +3675,17 @@ enum AuthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notImplemented:
-            return "This feature is not yet available."
+            return "This feature is not yet available.".localized
         case .noUser:
-            return "No user is currently signed in."
+            return "No user is currently signed in.".localized
         case .invalidCredentials:
-            return "Invalid email or password."
+            return "Invalid email or password.".localized
         case .networkError:
-            return "Unknown Network Error. Please try again later."
+            return "Unknown Network Error. Please try again later.".localized
         case .usernameTaken:
-            return "This username is already taken. Please choose another."
+            return "This username is already taken. Please choose another.".localized
         case .invalidUsername:
-            return "Username cannot be empty."
+            return "Username cannot be empty.".localized
         case .usernameValidationFailure(.profanity):
             return "This username contains inappropriate language. Please choose another.".localized
         case .usernameValidationFailure(.empty):
@@ -3699,13 +3699,13 @@ enum AuthError: LocalizedError {
         case .usernameValidationFailure(.looksLikePhoneNumber):
             return "Usernames can't be all digits or look like a phone number.".localized
         case .noModelContext:
-            return "Model context is not available."
+            return "Model context is not available.".localized
         case .emailAlreadyInUse:
-            return "This email is already in use. Please sign in or use a different email."
+            return "This email is already in use. Please sign in or use a different email.".localized
         case .offline:
-            return "You are currently offline. Please check your connection."
+            return "You are currently offline. Please check your connection.".localized
         case .cannotUnlinkLastProvider:
-            return "You cannot unlink your last sign-in method. Please link another account first."
+            return "You cannot unlink your last sign-in method. Please link another account first.".localized
             return "You are offline. Please connect to the internet to perform this action."
         case .reauthAccountMismatch:
             return "Please verify with the same account you are signed in with.".localized

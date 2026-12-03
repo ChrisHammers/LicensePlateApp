@@ -62,7 +62,7 @@ enum UnlockSource {
         switch self {
         case .starter:               return "Starter".localized
         case .rankUp(let level):     return "Rank %d".localized(level)
-        case .seasonPass(let name):  return "Season · %@".localized(name)
+        case .seasonPass(let name):  return "Season · %@".localized(name.localized)
         case .prestige:              return "Prestige".localized
         }
     }
@@ -94,6 +94,9 @@ struct LicenseCosmetic: Identifiable {
         self.rarity = rarity
         self.source = source
     }
+
+    /// Display name in the app's language; `name` stays the English catalog key.
+    var localizedName: String { name.localized }
 }
 
 extension LicenseCosmetic {
@@ -176,7 +179,7 @@ struct CosmeticTile<Portrait: View>: View {
                 }
 
                 VStack(spacing: 3) {
-                    Text(cosmetic.name)
+                    Text(cosmetic.localizedName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -204,7 +207,7 @@ struct CosmeticTile<Portrait: View>: View {
             .shadow(color: isEquipped ? rarityColor.opacity(0.45) : .clear, radius: 10)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(cosmetic.name), \(cosmetic.rarity.title)")
+        .accessibilityLabel("\(cosmetic.localizedName), \(cosmetic.rarity.title)")
         .accessibilityValue(
             isOwned
                 ? (isEquipped ? "Equipped".localized : "Unlocked".localized)
@@ -325,7 +328,7 @@ struct DriversLicenseWalletView<Portrait: View>: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Explorers license styles".localized).font(.title2.weight(.bold))
-                Text(equipped.name)
+                Text(equipped.localizedName)
                     .font(.subheadline).foregroundStyle(equipped.rarity.color)
             }
             Spacer()

@@ -55,7 +55,7 @@ struct SettingToggleRow: View {
                 .labelsHidden()
                 .layoutPriority(0)
                 .accessibilityLabel(title)
-                .accessibilityValue(isOn ? "On" : "Off")
+                .accessibilityValue(isOn ? "On".localized : "Off".localized)
                 .accessibilityHint(description ?? title) //TODO: allow this to be passed in, I imagine title is useless since it's up above.
         }
         .padding(.vertical, 12) //TODO: allow changeable values since CountryRow has 8,12
@@ -138,7 +138,7 @@ struct SettingEditableTextRow: View {
     init(
         title: String,
         value: Binding<String>,
-        placeholder: String = "Enter value",
+        placeholder: String = "Enter value".localized,
         detail: String? = nil,
         isDisabled: Bool = false,
         onSave: @escaping () -> Void,
@@ -168,7 +168,7 @@ struct SettingEditableTextRow: View {
                         .focused($isTextFieldFocused)
                         .disabled(isDisabled)
                         .accessibilityLabel(title)
-                        .accessibilityHint(detail.map { "Enter \(title.lowercased()). \($0)" } ?? "Enter \(title.lowercased())")
+                        .accessibilityHint(detail.map { "Enter %@".localized(title.lowercased()) + ". \($0)" } ?? "Enter %@".localized(title.lowercased()))
                         .accessibilityValue(editingValue)
                     
                     Button("Save".localized) {
@@ -186,18 +186,18 @@ struct SettingEditableTextRow: View {
                             .fill(Color.Theme.primaryBlue)
                     )
                     .disabled(isDisabled)
-                    .accessibilityLabel("Save \(title)")
-                    .accessibilityHint("Saves the \(title.lowercased())")
+                    .accessibilityLabel("Save %@".localized(title))
+                    .accessibilityHint("Saves the %@".localized(title.lowercased()))
                     
-                    Button("Cancel") {
+                    Button("Cancel".localized) {
                         editingValue = value
                         isEditing = false
                         onCancel()
                     }
                     .font(.system(.body, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
-                    .accessibilityLabel("Cancel editing \(title)")
-                    .accessibilityHint("Cancels editing and discards changes")
+                    .accessibilityLabel("Cancel editing %@".localized(title))
+                    .accessibilityHint("Cancels editing and discards changes".localized)
                 }
             } else {
               HStack(spacing: 8) {
@@ -232,8 +232,8 @@ struct SettingEditableTextRow: View {
                       }
                     }
                     .disabled(isDisabled) //Isn't making it clear its disabled enough, so hiding.
-                    .accessibilityLabel("Edit \(title)")
-                    .accessibilityHint(detail.map { "Double tap to edit \(title.lowercased()). \($0)" } ?? "Double tap to edit \(title.lowercased())")
+                    .accessibilityLabel("Edit %@".localized(title))
+                    .accessibilityHint(detail.map { "Double tap to edit %@".localized(title.lowercased()) + ". \($0)" } ?? "Double tap to edit %@".localized(title.lowercased()))
                     .accessibilityAddTraits(.isButton)
                 }
                 
@@ -610,7 +610,7 @@ struct SettingShareDataToggleRow3: View {
     init(
         title: String,
         value: Binding<String?>,
-        placeholder: String = "Enter value",
+        placeholder: String = "Enter value".localized,
         detail: String? = nil,
         isOn: Binding<Bool>,
         isEditable: Bool = false,
@@ -640,7 +640,7 @@ struct SettingShareDataToggleRow3: View {
                   .fontWeight(.semibold)
                   .foregroundStyle(Color.Theme.primaryBlue)
                 
-                Text(isOn ? "Public: Allows friends to find you" : "Private: Only you can see this") // TODO: should I allow this to be set in init?
+                Text(isOn ? "Public: Allows friends to find you".localized : "Private: Only you can see this".localized) // TODO: should I allow this to be set in init?
                   .font(.system(.caption2, design: .rounded))
                   .foregroundStyle(Color.Theme.softBrown.opacity(0.7))
                 
@@ -651,11 +651,12 @@ struct SettingShareDataToggleRow3: View {
                 Toggle("", isOn: $isOn)
                   .tint(Color.Theme.primaryBlue)
                   .labelsHidden()
+                  .accessibilityLabel("Show %@ to friends".localized(title))
               }
               
               if isEditing {
                         HStack(spacing: 12) {
-                            TextField("Enter value", text: $editingValue)
+                            TextField(placeholder, text: $editingValue)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(.body, design: .rounded))
                                 .focused($isTextFieldFocused)
@@ -688,7 +689,7 @@ struct SettingShareDataToggleRow3: View {
                         }
                     } else {
                         HStack(spacing: 8) {
-                            Text(value != nil && !value!.isEmpty ? value! : "Not set")
+                            Text(value != nil && !value!.isEmpty ? value! : "Not Set".localized)
                                 .font(.system(.body, design: .rounded))
                                 .foregroundStyle(Color.Theme.softBrown)
                                 .frame(maxWidth: .infinity, alignment: .leading)

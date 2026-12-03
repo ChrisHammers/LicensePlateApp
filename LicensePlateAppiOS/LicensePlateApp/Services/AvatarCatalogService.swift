@@ -20,7 +20,7 @@ struct AvatarDisplayItem: Identifiable, Equatable {
     
     init(from item: AvatarItem, isUnlocked: Bool) {
         self.id = item.id
-        self.displayName = item.displayName
+        self.displayName = item.localizedDisplayName
         self.assetName = item.assetName
         self.assetSource = item.assetSource
         self.unlockSource = item.unlockSource

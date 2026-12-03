@@ -37,7 +37,7 @@ enum RewardEvent: Identifiable {
 
     /// Convenience bridge from the cosmetics catalog.
     static func cosmetic(_ c: LicenseCosmetic) -> RewardEvent {
-        .unlock(title: c.name, detail: "New explorers license skin unlocked.".localized,
+        .unlock(title: c.localizedName, detail: "New explorers license skin unlocked.".localized,
                 icon: c.source.icon, rarity: c.rarity)
     }
 

@@ -56,7 +56,7 @@ extension View {
         return self
             .accessibilityLabel(fullLabel)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Double tap to open")
+            .accessibilityHint("Double tap to open".localized)
     }
     
     /// Makes a text field accessible
@@ -67,7 +67,7 @@ extension View {
         }
         return self
             .accessibilityLabel(label)
-            .accessibilityHint(hint ?? "Enter text")
+            .accessibilityHint(hint ?? "Enter text".localized)
             .accessibilityValue(accessibilityValue)
     }
     

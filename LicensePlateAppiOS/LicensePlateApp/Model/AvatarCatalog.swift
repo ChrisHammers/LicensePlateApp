@@ -87,6 +87,14 @@ struct AvatarItem: Identifiable, Equatable {
         self.assetSource = assetSource
         self.unlockSource = unlockSource
     }
+
+    /// Name in the app's language, from `avatar.<id>.name`; ids never change.
+    /// Falls back to the English `displayName` when a catalog entry has no key yet.
+    var localizedDisplayName: String {
+        let key = "avatar.\(id).name"
+        let value = key.localized
+        return value == key ? displayName : value
+    }
 }
 
 // MARK: - Catalog (single source of truth; immutable IDs)
@@ -100,7 +108,7 @@ enum AvatarCatalog {
       //  AvatarItem(id: "scout_otter", displayName: "Scout Otter", unlockSource: .guest),
         AvatarItem(id: "jackrabbit", displayName: "Exploring Jackrabbit", unlockSource: .guest),
         AvatarItem(id: "turtle", displayName: "Traveling Turtle", unlockSource: .guest),
-        AvatarItem(id: "dog", displayName: "Speeeding Dog", unlockSource: .guest),
+        AvatarItem(id: "dog", displayName: "Speeding Dog", unlockSource: .guest),
         AvatarItem(id: "cat", displayName: "Compass Cat", unlockSource: .guest),
         AvatarItem(id: "pig", displayName: "Police Officer Pig", unlockSource: .guest)
     ]

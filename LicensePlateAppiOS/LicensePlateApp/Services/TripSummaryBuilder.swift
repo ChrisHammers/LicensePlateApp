@@ -141,22 +141,22 @@ enum TripSummaryBuilder {
             config: lpConfig
         )
         let label = progressLabel(for: lpConfig.selectedCountries)
-        return (scopedFound, goal, "\(scopedFound) / \(goal) \(label)")
+        return (scopedFound, goal, "trip_summary.progress.line".localized(scopedFound, goal, label))
     }
 
     private static func progressLabel(for countries: [PlateRegion.Country]) -> String {
         let set = Set(countries)
-        if set == [.unitedStates] { return "US regions" }
-        if set == [.canada] { return "Canadian regions" }
-        if set == [.mexico] { return "Mexican regions" }
-        if set == [.unitedStates, .canada, .mexico] { return "North American regions" }
+        if set == [.unitedStates] { return "US regions".localized }
+        if set == [.canada] { return "Canadian regions".localized }
+        if set == [.mexico] { return "Mexican regions".localized }
+        if set == [.unitedStates, .canada, .mexico] { return "North American regions".localized }
         let names = countries.map { country in
             switch country {
-            case .unitedStates: return "US"
-            case .canada: return "Canada"
-            case .mexico: return "Mexico"
+            case .unitedStates: return "US".localized
+            case .canada: return "Canada".localized
+            case .mexico: return "Mexico".localized
             }
         }
-        return "\(names.joined(separator: " + ")) regions"
+        return "%@ regions".localized(names.joined(separator: " + "))
     }
 }

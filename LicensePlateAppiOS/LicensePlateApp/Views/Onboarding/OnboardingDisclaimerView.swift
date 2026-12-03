@@ -103,6 +103,9 @@ struct OnboardingDisclaimerView: View {
 struct SafeDrivingPolicyBody: View {
     let onShowTerms: () -> Void
     let onShowPrivacy: () -> Void
+    /// Onboarding shows the "By continuing…" acknowledgement; Help & About's read-only
+    /// Safe Driving Guidelines page leaves it out.
+    var showsAcknowledgement: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -134,6 +137,7 @@ struct SafeDrivingPolicyBody: View {
                 .font(.system(.body, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
 
+            if showsAcknowledgement {
             VStack(alignment: .leading, spacing: 4) {
                 Text("By continuing, you acknowledge that you are responsible for using the app safely.".localized)
                     .font(.system(.caption, design: .rounded))
@@ -162,6 +166,7 @@ struct SafeDrivingPolicyBody: View {
                 }
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
+            }
             }
         }
     }

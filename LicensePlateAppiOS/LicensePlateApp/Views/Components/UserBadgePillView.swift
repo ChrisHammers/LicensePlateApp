@@ -45,7 +45,7 @@ struct UserBadgePillView: View {
         )
         .overlay {
             if showLabel, let def = definition {
-                Text(def.name)
+                Text(def.localizedName)
                     .font(.system(.caption2, design: .rounded))
                     .lineLimit(1)
                     .padding(.horizontal, 4)

@@ -549,7 +549,7 @@ private struct TripSessionLeaderboardSection: View {
                     Text("%d first finds".localized(c.firstFindCount))
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
-                    Text("\(c.discoveryCount) found".localized)
+                    Text("%d found".localized(c.discoveryCount))
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                     Text(String(format: "%.1f", c.weightedScore))
@@ -607,7 +607,7 @@ private struct TripSessionLeaderboardSection: View {
         parts.append("Rank #%d".localized(row.rank))
         if row.isTiedOnScore { parts.append("Tied".localized) }
         parts.append("%d first finds".localized(c.firstFindCount))
-        parts.append("\(c.discoveryCount) found".localized)
+        parts.append("%d found".localized(c.discoveryCount))
         parts.append(String(format: "%.1f", c.weightedScore))
         return parts.joined(separator: ", ")
     }

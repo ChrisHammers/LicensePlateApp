@@ -18,11 +18,11 @@ enum TripParticipationServiceError: Error, LocalizedError {
         case .sessionNotFound(let id):
             return "Trip session not found: \(id.uuidString)"
         case .notAParticipant:
-            return "You are not a participant in this trip."
+            return "You are not a participant in this trip.".localized
         case .tripOwnerCannotLeaveViaLeaveAction:
             return "Drivers should end or delete the trip instead of leaving.".localized
         case .sessionNotActiveForLeave:
-            return "This trip cannot be left in its current state."
+            return "This trip cannot be left in its current state.".localized
         }
     }
 }

@@ -1,0 +1,90 @@
+//
+//  LocalizationParityTests.swift
+//  LicensePlateAppTests
+//
+//  Pre-release (owner, 2026-12-02): every user-facing string ships in English, Spanish
+//  (es-419) and French (fr-CA). Reads the BUILT app's en / es / fr Localizable.strings
+//  tables directly (ConsentTextBundles precedent), so the simulator language never decides
+//  what is checked.
+//
+
+import Foundation
+import Testing
+@testable import LicensePlateApp
+
+struct LocalizationParityTests {
+
+    private static func table(_ language: String) throws -> [String: String] {
+        let bundle = try ConsentTextBundles.bundle(language)
+        let path = try #require(bundle.path(forResource: "Localizable", ofType: "strings"))
+        let dict = try #require(NSDictionary(contentsOfFile: path) as? [String: String])
+        return dict
+    }
+
+    private static func placeholders(_ s: String) -> [String] {
+        let regex = try! NSRegularExpression(pattern: "%(?:\\d\\$)?(?:@|d|lld|ld)")
+        let range = NSRange(s.startIndex..., in: s)
+        return regex.matches(in: s, range: range)
+            .compactMap { Range($0.range, in: s).map { String(s[$0]) } }
+            .sorted()
+    }
+
+    /// Every English key exists in Spanish and French, and nothing exists only there.
+    @Test func everyLanguageHasTheSameKeys() throws {
+        let en = Set(try Self.table("en").keys)
+        for language in ["es", "fr"] {
+            let other = Set(try Self.table(language).keys)
+            #expect(en.subtracting(other).sorted() == [], "missing in \(language)")
+            #expect(other.subtracting(en).sorted() == [], "only in \(language)")
+        }
+    }
+
+    /// Translations keep the English value's format placeholders, so `.localized(args)`
+    /// never reads the wrong argument type.
+    @Test func translationsKeepPlaceholders() throws {
+        let en = try Self.table("en")
+        for language in ["es", "fr"] {
+            let other = try Self.table(language)
+            for (key, english) in en {
+                guard let value = other[key] else { continue }
+                #expect(Self.placeholders(value) == Self.placeholders(english), "\(language) \(key)")
+            }
+        }
+    }
+
+    /// The 2026-12-02 additions a Spanish or French player used to see in English.
+    @Test(arguments: [
+        "Safe Driving", "Safe Driving Guidelines", "Opens Safe Driving Guidelines",
+        "Start Game", "End Game", "Game settings", "Trip summary", "Travel Log",
+        "Include US Territories", "Games to play", "Choose a username",
+        "license_card.holder", "avatar.dog.name", "user_badge.first_trip.name",
+        "trip_summary.a11y.counts", "%d found", "%d discoveries"
+    ])
+    func addedKeyIsTranslated(key: String) throws {
+        for language in ConsentTextBundles.languages {
+            let value = try ConsentTextBundles.value(for: key, language: language)
+            #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(language) \(key)")
+        }
+        let english = try ConsentTextBundles.value(for: key, language: "en")
+        if english.count > 12 {
+            for language in ["es", "fr"] {
+                #expect(try ConsentTextBundles.value(for: key, language: language) != english, "\(language) \(key)")
+            }
+        }
+    }
+
+    @Test func avatarNamesResolveFromKeysWithoutChangingIds() {
+        let dog = AvatarCatalog.guestAvatars.first { $0.id == "dog" }
+        #expect(dog?.displayName == "Speeding Dog")
+        let unknown = AvatarItem(id: "probe_no_key", displayName: "Probe", unlockSource: .guest)
+        #expect(unknown.localizedDisplayName == "Probe")
+    }
+
+    @Test func safeDrivingGuidelinesAreSafeDrivingCopy() throws {
+        // The Help & About page reuses the onboarding body; its heading must exist in all three.
+        for language in ConsentTextBundles.languages {
+            _ = try ConsentTextBundles.value(for: "Keep Road Trips Fun — And Safe", language: language)
+            _ = try ConsentTextBundles.value(for: "Safe Driving Guidelines", language: language)
+        }
+    }
+}

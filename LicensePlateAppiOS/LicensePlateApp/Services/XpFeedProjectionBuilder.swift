@@ -92,7 +92,9 @@ enum XpFeedProjectionBuilder {
         case .reconciliationAdjustment:
             // Settlement only ever adjusts upward (OD-17: a shown number never goes down).
             title = "%@ resolved".localized(name)
-            subtitle = row.reasonCode.rawValue.replacingOccurrences(of: "_", with: " ")
+            // The reason line this row always carried (it used to print the raw reason code);
+            // each reason now has a translated label.
+            subtitle = reasonLabel(for: row.reasonCode)
             xpText = "+%d XP".localized(row.xpDelta)
         case .finalDiscoveryAward:
             title = "%@ found".localized(name)
@@ -108,7 +110,10 @@ enum XpFeedProjectionBuilder {
                 : "+%d XP".localized(row.xpDelta)
         default:
             title = name
-            subtitle = row.grantKind.rawValue
+            // This line used to print the raw grant kind; it now names the reason in the player's language.
+            subtitle = row.grantKind == .milestoneUnlock
+                ? "xp.feed.reason.milestone".localized
+                : reasonLabel(for: row.reasonCode)
             xpText = "%d XP".localized(row.xpDelta)
         }
         return XpFeedProjection(
@@ -126,6 +131,29 @@ enum XpFeedProjectionBuilder {
     /// Existing localized XP toast group titles (en / es-419 / fr-CA already shipped). The placement,
     /// trip-victory and participation titles are reached from server grants only (§3.1.1 item 25);
     /// the fixed-bonus titles from local rows, or from a grant no local row claims.
+    /// The translated label for a ledger row's reason. Reuses the XP toast group copy where a
+    /// reason already has one, so the recap list and the toasts say the same thing.
+    private static func reasonLabel(for reason: XpReasonCode) -> String {
+        switch reason {
+        case .discoveryClaimPendingResolution: return "Pending resolution".localized
+        case .competitiveFirstFinder: return "First finder".localized
+        case .competitiveLateFinder: return "xp.feed.reason.late_finder".localized
+        case .collaborativeSharedFinder: return "xp.feed.reason.shared_find".localized
+        case .soloNewDiscovery: return "xp.feed.reason.new_discovery".localized
+        case .lifetimeUniqueRegion: return "xp.toast.group.lifetime_unique.single".localized
+        case .firstFindOfDay: return "xp.toast.group.first_of_day.single".localized
+        case .gameEnded: return "xp.toast.group.game_ended.single".localized
+        case .gameFullClear: return "xp.toast.group.game_full_clear.single".localized
+        case .competitiveFirstPlaceFinish, .competitiveSecondPlace, .competitiveThirdPlace:
+            return "xp.toast.group.competitive_place.single".localized
+        case .tripEnded, .tripCompletion: return "xp.toast.group.trip_ended.single".localized
+        case .tripParticipation: return "xp.toast.group.trip_participation.single".localized
+        case .tripCompetitiveFirstPlace: return "xp.toast.group.trip_competitive_first.single".localized
+        case .milestoneUnlock: return "xp.feed.reason.milestone".localized
+        default: return "xp.toast.group.other.single".localized
+        }
+    }
+
     private static func completionTitle(for reason: XpReasonCode) -> String {
         switch reason {
         case .gameEnded: return "xp.toast.group.game_ended.single".localized

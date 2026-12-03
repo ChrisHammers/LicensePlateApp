@@ -772,7 +772,7 @@ struct LicensePlateGameView: View {
                                     .fontWeight(.semibold)
                                     .foregroundStyle(event.xpDelta < 0 ? Color.red : Color.Theme.primaryBlue)
                                     Spacer()
-                                    Text(event.status.rawValue)
+                                    Text(event.status.localizedLabel)
                                         .font(.caption2)
                                         .foregroundStyle(Color.Theme.softBrown)
                                 }

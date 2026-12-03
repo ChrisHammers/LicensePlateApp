@@ -345,12 +345,7 @@ struct TripSummaryView: View {
                 .fill(Color.Theme.cardBackground)
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "Overview".localized
-                + ", \(summary.tripMode.localizedDisplayName)"
-                + ", \(tripStatusLabel(summary.status))"
-                + ", \(summary.participantCount) participants, \(summary.gameCount) games, \(summary.totalDiscoveryCount) discoveries"
-        )
+        .accessibilityLabel(overviewAccessibilityLabel)
     }
 
     @ViewBuilder
@@ -375,6 +370,18 @@ struct TripSummaryView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Some discoveries are not tied to a game on this recap.".localized)
         }
+    }
+
+    private var overviewAccessibilityLabel: String {
+        let counts = "trip_summary.a11y.counts".localized(
+            summary.participantCount, summary.gameCount, summary.totalDiscoveryCount
+        )
+        return [
+            "Overview".localized,
+            summary.tripMode.localizedDisplayName,
+            tripStatusLabel(summary.status),
+            counts
+        ].joined(separator: ", ")
     }
 
     private func tripStatusLabel(_ status: TripSessionState) -> String {
@@ -485,7 +492,7 @@ struct TripSummaryView: View {
                             .font(.system(.caption2, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
                     }
-                    Text("\(c.discoveryCount) found".localized)
+                    Text("%d found".localized(c.discoveryCount))
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                     Text(String(format: "%.1f", c.weightedScore))
@@ -514,7 +521,7 @@ struct TripSummaryView: View {
             if row.isTiedOnScore { parts.append("Tied".localized) }
             parts.append("%d first finds".localized(c.firstFindCount))
         }
-        parts.append("\(c.discoveryCount) found".localized)
+        parts.append("%d found".localized(c.discoveryCount))
         parts.append(String(format: "%.1f", c.weightedScore))
         return parts.joined(separator: ", ")
     }
@@ -530,7 +537,7 @@ struct TripSummaryView: View {
                         .font(.system(.subheadline, design: .rounded))
                         .fontWeight(.medium)
                         .foregroundStyle(Color.Theme.primaryBlue)
-                    Text("\(game.discoveryCount) discoveries".localized)
+                    Text("%d discoveries".localized(game.discoveryCount))
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                     if let progress = game.progressDescription {

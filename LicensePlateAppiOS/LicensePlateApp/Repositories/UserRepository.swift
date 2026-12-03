@@ -448,7 +448,7 @@ class UserRepository: ObservableObject {
             throw NSError(
                 domain: "UserRepository",
                 code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid response from searchUsers".localized]
+                userInfo: [NSLocalizedDescriptionKey: "The server encountered an error. Try again in a moment.".localized]
             )
         }
 

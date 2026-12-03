@@ -169,7 +169,7 @@ extension LicenseStyle {
         finish: .foil(metal: gold),
         trim: .glow,
         emblem: LicenseEmblem(symbol: "crown.fill"),
-        stamp: LicenseStamp(text: "FOUNDER", symbol: "crown.fill", color: gold),
+        stamp: LicenseStamp(text: "license_card.stamp.founder".localized, symbol: "crown.fill", color: gold),
         animatedShine: true)
 
     /// Season pass: Neon Nights (holographic).
@@ -192,7 +192,7 @@ extension LicenseStyle {
     /// Rank-up reward: stamps the achieved level onto the card.
     static func rankUp(level: Int, palette: LicensePalette? = nil) -> LicenseStyle {
         LicenseStyle(palette: palette, trim: .glow,
-                     stamp: LicenseStamp(text: "LV \(level)",
+                     stamp: LicenseStamp(text: "license_card.level".localized(level),
                                          symbol: "chevron.up.circle.fill", color: nil))
     }
 
@@ -283,7 +283,7 @@ extension UserDriversLicense {
     }
 
     var winRateText: String {
-        gamesPlayed > 0 ? "\(Int((winRate * 100).rounded()))% win" : "—"
+        gamesPlayed > 0 ? "license_card.win_rate".localized(Int((winRate * 100).rounded())) : "—"
     }
 
     var licenseClass: String {
@@ -559,7 +559,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
             if license.isRoyale {
                 Image(systemName: "crown.fill").font(.system(size: 8 * s, weight: .bold))
             } else {
-                Text("CLASS").font(.system(size: 6 * s, weight: .bold)).kerning(1 * s)
+                Text("license_card.class".localized).font(.system(size: 6 * s, weight: .bold)).kerning(1 * s)
             }
             Text(license.licenseClass).font(.system(size: 17 * s, weight: .black, design: .rounded))
         }
@@ -578,7 +578,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
                     .strokeBorder(accent.opacity(0.6), lineWidth: 1.5 * s))
                 .overlay(alignment: .bottom) {
-                    Text("LV \(license.rankLevel)")
+                    Text("license_card.level".localized(license.rankLevel))
                         .font(.system(size: 9 * s, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7 * s).padding(.vertical, 2 * s)
@@ -595,18 +595,18 @@ struct UserDriversLicenseCard<Portrait: View>: View {
 
     private var frontFields: some View {
         VStack(alignment: .leading, spacing: 6 * s) {
-            field("HOLDER", license.holderName)
-            field("USERNAME", "@\(license.userName)", valueSize: 11 * s)
+            field("license_card.holder".localized, license.holderName)
+            field("license_card.username".localized, "@\(license.userName)", valueSize: 11 * s)
             HStack(alignment: .top, spacing: 10 * s) {
-                miniStat("SCORE", license.score.formatted())
-                miniStat("XP", license.xp.formatted())
+                miniStat("license_card.score".localized, license.score.formatted())
+                miniStat("license_card.xp".localized, license.xp.formatted())
             }
             statesProgress
             HStack(spacing: 6 * s) {
-                if license.isRoyale { chip("ROYALE", system: "crown.fill", filled: true) }
-                if license.isFamilyMember { chip("FAMILY", system: "person.2.fill", filled: false) }
+                if license.isRoyale { chip("license_card.royale".localized, system: "crown.fill", filled: true) }
+                if license.isFamilyMember { chip("license_card.family".localized, system: "person.2.fill", filled: false) }
                 if !license.isRoyale && !license.isFamilyMember {
-                    chip("STANDARD", system: "person.fill", filled: false)
+                    chip("license_card.standard".localized, system: "person.fill", filled: false)
                 }
                 Spacer(minLength: 0)
             }
@@ -617,7 +617,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
     private var statesProgress: some View {
         VStack(alignment: .leading, spacing: 3 * s) {
             HStack {
-                Text("STATES & PROVINCES")
+                Text("license_card.states_provinces".localized)
                     .font(.system(size: 7 * s, weight: .bold)).kerning(0.6 * s).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(license.statesProvincesFound)/\(license.totalStatesProvinces)")
@@ -639,15 +639,15 @@ struct UserDriversLicenseCard<Portrait: View>: View {
     private var frontFooter: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("ISSUED \(issueDateString)")
+                Text("license_card.issued".localized(issueDateString))
                     .font(.system(size: 7.5 * s, weight: .semibold, design: .monospaced))
-                Text("NO. \(license.resolvedLicenseNumber)")
+                Text("license_card.number".localized(license.resolvedLicenseNumber))
                     .font(.system(size: 7.5 * s, weight: .semibold, design: .monospaced))
             }
             .foregroundStyle(.secondary)
             Spacer()
             HStack(spacing: 3 * s) {
-                Image(systemName: "arrow.triangle.2.circlepath"); Text("STATS")
+                Image(systemName: "arrow.triangle.2.circlepath"); Text("license_card.stats".localized)
             }
             .font(.system(size: 7.5 * s, weight: .bold)).foregroundStyle(accent)
         }
@@ -658,7 +658,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
     private var backSide: some View {
         VStack(alignment: .leading, spacing: 9 * s) {
             HStack {
-                Text("TRAVEL RECORD")
+                Text("license_card.travel_record".localized)
                     .font(.system(size: 11 * s, weight: .heavy, design: .rounded)).kerning(1 * s)
                     .foregroundStyle(.primary)
                 Spacer()
@@ -672,17 +672,17 @@ struct UserDriversLicenseCard<Portrait: View>: View {
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10 * s),
                                 GridItem(.flexible(), spacing: 10 * s)], spacing: 7 * s) {
-                statCell("road.lanes", "TRIPS TAKEN", license.tripsTaken.formatted())
-                statCell("gamecontroller.fill", "GAMES PLAYED", license.gamesPlayed.formatted())
-                statCell("trophy.fill", "GAMES WON", "\(license.gamesWon)  ·  \(license.winRateText)")
-                statCell("rectangle.on.rectangle", "PLATES FOUND", license.platesFound.formatted())
-                statCell("map.fill", "STATES / PROV.", "\(license.statesProvincesFound)/\(license.totalStatesProvinces)")
-                statCell("bolt.fill", "XP", license.xp.formatted())
+                statCell("road.lanes", "license_card.trips_taken".localized, license.tripsTaken.formatted())
+                statCell("gamecontroller.fill", "license_card.games_played".localized, license.gamesPlayed.formatted())
+                statCell("trophy.fill", "license_card.games_won".localized, "\(license.gamesWon)  ·  \(license.winRateText)")
+                statCell("rectangle.on.rectangle", "license_card.plates_found".localized, license.platesFound.formatted())
+                statCell("map.fill", "license_card.states_prov_short".localized, "\(license.statesProvincesFound)/\(license.totalStatesProvinces)")
+                statCell("bolt.fill", "license_card.xp".localized, license.xp.formatted())
             }
 
             if !license.badges.isEmpty {
                 VStack(alignment: .leading, spacing: 4 * s) {
-                    Text("BADGES").font(.system(size: 7 * s, weight: .bold)).kerning(0.8 * s)
+                    Text("license_card.badges".localized).font(.system(size: 7 * s, weight: .bold)).kerning(0.8 * s)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6 * s) {
                         ForEach(license.badges.prefix(7)) { badge in
@@ -703,7 +703,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
                 barcode
                 Spacer()
                 HStack(spacing: 3 * s) {
-                    Image(systemName: "arrow.triangle.2.circlepath"); Text("FLIP")
+                    Image(systemName: "arrow.triangle.2.circlepath"); Text("license_card.flip".localized)
                 }
                 .font(.system(size: 7.5 * s, weight: .bold)).foregroundStyle(accent)
             }

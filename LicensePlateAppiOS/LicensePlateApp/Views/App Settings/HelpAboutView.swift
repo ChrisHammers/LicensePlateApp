@@ -18,6 +18,7 @@ struct HelpAboutView: View {
     @State private var showAcknowledgements = false
     @State private var showFAQ = false
     @State private var showTerms = false
+    @State private var showSafeDriving = false
     @State private var showPrivacy = false
     
     private var appVersion: String {
@@ -257,40 +258,15 @@ struct HelpAboutView: View {
                                     .font(.system(.caption, design: .rounded))
                                     .foregroundStyle(Color.Theme.softBrown)
                                 
-                                HStack(spacing: 20) {
-                                    // Terms button - isolated tap area
-                                    Text("Terms".localized)
-                                        .font(.system(.caption, design: .rounded))
-                                        .foregroundStyle(Color.Theme.primaryBlue)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            showTerms = true
-                                        }
-                                        .accessibilityLabel("Terms of Use".localized)
-                                        .accessibilityHint("Opens Terms of Use".localized)
-                                        .accessibilityAddTraits(.isButton)
-                                    
-                                    Text("·")
-                                        .font(.system(.caption, design: .rounded))
-                                        .foregroundStyle(Color.Theme.softBrown)
-                                        .allowsHitTesting(false)
-                                        .accessibilityHidden(true)
-                                    
-                                    // Privacy button - isolated tap area
-                                    Text("Privacy".localized)
-                                        .font(.system(.caption, design: .rounded))
-                                        .foregroundStyle(Color.Theme.primaryBlue)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            showPrivacy = true
-                                        }
-                                        .accessibilityLabel("Privacy Policy".localized)
-                                        .accessibilityHint("Opens Privacy Policy".localized)
-                                        .accessibilityAddTraits(.isButton)
+                                // Three legal links. One row when it fits; otherwise
+                                // (small phones, French, large Dynamic Type) a column.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 8) {
+                                        legalLinks(showsSeparators: true)
+                                    }
+                                    VStack(spacing: 4) {
+                                        legalLinks(showsSeparators: false)
+                                    }
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -339,12 +315,56 @@ struct HelpAboutView: View {
             .navigationDestination(isPresented: $showTerms) {
                 TermsView()
             }
+            .navigationDestination(isPresented: $showSafeDriving) {
+                SafeDrivingGuidelinesView()
+            }
             .navigationDestination(isPresented: $showPrivacy) {
                 PrivacyView()
             }
         }
     
     
+    /// The three legal links in the card's footer — Terms · Safe Driving · Privacy — as one row
+    /// when it fits and as a column when it does not (large text, long translations).
+    @ViewBuilder
+    private func legalLinks(showsSeparators: Bool) -> some View {
+        legalLink("Terms".localized,
+                  label: "Terms of Use".localized,
+                  hint: "Opens Terms of Use".localized) { showTerms = true }
+        if showsSeparators { legalSeparator }
+        legalLink("Safe Driving".localized,
+                  label: "Safe Driving Guidelines".localized,
+                  hint: "Opens Safe Driving Guidelines".localized) { showSafeDriving = true }
+        if showsSeparators { legalSeparator }
+        legalLink("Privacy".localized,
+                  label: "Privacy Policy".localized,
+                  hint: "Opens Privacy Policy".localized) { showPrivacy = true }
+    }
+
+    // Isolated tap area per link (same tap-text control as before).
+    private func legalLink(_ title: String, label: String, hint: String, action: @escaping () -> Void) -> some View {
+        Text(title)
+            .font(.system(.caption, design: .rounded))
+            .foregroundStyle(Color.Theme.primaryBlue)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var legalSeparator: some View {
+        Text("·")
+            .font(.system(.caption, design: .rounded))
+            .foregroundStyle(Color.Theme.softBrown)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     /// F-35(a): the non-interactive stand-in a child session sees instead of a
     /// mailto/App Store exit. Same visual chrome as the buttons it replaces; the
     /// guidance lives in the subtitle so it is always visible, and the row carries
@@ -970,6 +990,47 @@ struct TermsView: View {
     }
 }
 
+/// Help & About's read-only copy of the safe-driving policy shown in onboarding.
+/// Reuses `SafeDrivingPolicyBody` (same text, same translations) without the
+/// onboarding acceptance checkbox or its "By continuing…" acknowledgement.
+struct SafeDrivingGuidelinesView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        AppBackgroundView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Safe Driving Guidelines".localized)
+                        .font(.system(.largeTitle, design: .rounded))
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.Theme.primaryBlue)
+                        .accessibilityAddTraits(.isHeader)
+
+                    SafeDrivingPolicyBody(
+                        onShowTerms: {},
+                        onShowPrivacy: {},
+                        showsAcknowledgement: false
+                    )
+                }
+                .padding()
+            }
+        }
+        .navigationTitle("Safe Driving Guidelines".localized)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done".localized) {
+                    dismiss()
+                }
+                .font(.system(.body, design: .rounded))
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.Theme.primaryBlue)
+            }
+        }
+    }
+}
+
 struct PrivacyView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -1174,6 +1235,12 @@ struct PrivacyView: View {
 #Preview("Terms of Service") {
     NavigationStack {
         TermsView()
+    }
+}
+
+#Preview("Safe Driving Guidelines") {
+    NavigationStack {
+        SafeDrivingGuidelinesView()
     }
 }
 

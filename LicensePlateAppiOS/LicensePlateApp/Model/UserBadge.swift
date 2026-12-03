@@ -28,6 +28,9 @@ struct UserBadgeDefinition: Identifiable {
     let unlockType: String
     let sortOrder: Int
     var isHidden: Bool
+
+    /// Name in the app's language (`user_badge.<id>.name`); `name` stays the English catalog value.
+    var localizedName: String { "user_badge.\(id).name".localized }
 }
 
 // MARK: - MVP User Badge Definitions

@@ -94,7 +94,7 @@ final class TripSessionViewModel: ObservableObject {
             return "Only the Driver can add a game".localized
         }
         if let session, session.status == .ended || session.status == .cancelled {
-            return "This trip can't be changed anymore.".localized
+            return "This trip can’t be changed anymore.".localized
         }
        
         if !canAddLicensePlateGame(existingGames: sessionGamesForAddGameCheck()) {

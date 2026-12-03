@@ -899,7 +899,7 @@ struct ContentView: View {
         )
         .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("No active trips. Time you get on the open road.".localized)
+        .accessibilityLabel("No active trips. Time to get on the open road.".localized)
     }
 
     @ViewBuilder
@@ -1303,7 +1303,7 @@ struct DefaultSettingsView: View {
                             // App Preferences
                             SettingNavigationRow(
                                 title: "App Preferences".localized,
-                                description: "Customize dark mode, map style, and other app settings",
+                                description: "Customize dark mode, map style, and other app settings".localized,
                                 icon: "slider.horizontal.3"
                             ) {
                                 coordinator.navigateToAppPreferences()

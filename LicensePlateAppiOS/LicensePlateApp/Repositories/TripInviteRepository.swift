@@ -445,8 +445,8 @@ enum TripInviteRepositoryError: Error, LocalizedError {
         case .inviteNotFound(let id): return "Trip invite not found: \(id)"
         case .notRecipient: return "User is not the recipient of this invite"
         case .notSender: return "User is not the sender of this invite"
-        case .notAuthenticated: return "You must be signed in"
-        case .invalidServerResponse: return "Unexpected response from server"
+        case .notAuthenticated: return "You must be signed in".localized
+        case .invalidServerResponse: return "Unexpected response from server".localized
         }
     }
 }

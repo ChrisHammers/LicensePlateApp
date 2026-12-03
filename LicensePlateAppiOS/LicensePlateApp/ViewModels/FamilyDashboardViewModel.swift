@@ -514,7 +514,7 @@ class FamilyDashboardViewModel: ObservableObject {
                         self.isLoading = false
                         
                         if self.family == nil {
-                            self.errorMessage = "Unable to load family. Please check your connection."
+                            self.errorMessage = "Unable to load family. Please check your connection.".localized
                             self.activeShareCode = nil
                         }
                         

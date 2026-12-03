@@ -139,7 +139,7 @@ struct TripSessionRow: View {
                 Text(dateLabel)
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
-                    .accessibilityLabel("Date: \(dateLabel)".localized)
+                    .accessibilityLabel("Date: %@".localized(dateLabel))
             }
         }
         .padding()

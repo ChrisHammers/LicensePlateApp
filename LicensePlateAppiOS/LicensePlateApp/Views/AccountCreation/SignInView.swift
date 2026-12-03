@@ -26,9 +26,9 @@ enum PasswordStrength {
     
     var message: String {
         switch self {
-        case .weak: return "Weak password"
-        case .medium: return "Good password"
-        case .strong: return "Strong password"
+        case .weak: return "Weak password".localized
+        case .medium: return "Good password".localized
+        case .strong: return "Strong password".localized
         }
     }
 }
@@ -139,15 +139,15 @@ struct SignInView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button("Cancel".localized) {
                         dismiss()
                     }
                     .font(.system(.body, design: .rounded))
                     .foregroundStyle(Color.Theme.primaryBlue)
                 }
             }
-            .alert("Error", isPresented: $showError) {
-                Button("OK", role: .cancel) { }
+            .alert("Error".localized, isPresented: $showError) {
+                Button("OK".localized, role: .cancel) { }
             } message: {
                 Text(errorMessage)
             }
@@ -173,12 +173,12 @@ struct SignInView: View {
                     VStack(spacing: 24) {
                         // Header
                         VStack(spacing: 8) {
-                            Text(isSignInMode ? "Sign In" : "Create Account")
+                            Text(isSignInMode ? "Sign In".localized : "Create Account".localized)
                                 .font(.system(.largeTitle, design: .rounded))
                                 .fontWeight(.bold)
                                 .foregroundStyle(Color.Theme.primaryBlue)
                             
-                            Text(isSignInMode ? "Sign in to sync your data across devices" : "Create an account to save your progress")
+                            Text(isSignInMode ? "Sign in to sync your data across devices".localized : "Create an account to save your progress".localized)
                                 .font(.system(.body, design: .rounded))
                                 .foregroundStyle(Color.Theme.softBrown)
                                 .multilineTextAlignment(.center)
@@ -191,12 +191,12 @@ struct SignInView: View {
                             if !isSignInMode {
                                 // Username field (only for create account)
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("Username")
+                                    Text("Username".localized)
                                         .font(.system(.body, design: .rounded))
                                         .fontWeight(.semibold)
                                         .foregroundStyle(Color.Theme.primaryBlue)
 
-                                    TextField("Choose a username", text: $userName)
+                                    TextField("Choose a username".localized, text: $userName)
                                         // Display name — keep .username for the email field so Strong Password pairs correctly.
                                         .textContentType(.nickname)
                                         .autocorrectionDisabled()
@@ -244,12 +244,12 @@ struct SignInView: View {
                             
                             // Email field
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Email")
+                                Text("Email".localized)
                                     .font(.system(.body, design: .rounded))
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Color.Theme.primaryBlue)
                                 
-                                TextField("Enter your email", text: $email)
+                                TextField("Enter your email".localized, text: $email)
                                     // Create: .username pairs with .newPassword for Strong Password.
                                     // Sign In: keep .emailAddress to avoid unrelated AutoFill churn.
                                     .textContentType(isSignInMode ? .emailAddress : .username)
@@ -262,7 +262,7 @@ struct SignInView: View {
                             
                             // Password field
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Password")
+                                Text("Password".localized)
                                     .font(.system(.body, design: .rounded))
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Color.Theme.primaryBlue)
@@ -272,13 +272,13 @@ struct SignInView: View {
                                         SignInPasswordField(
                                             text: $password,
                                             isVisible: showPassword,
-                                            placeholder: "Enter your password"
+                                            placeholder: "Enter your password".localized
                                         )
                                     } else {
                                         NewPasswordAutoFillField(
                                             text: $password,
                                             isVisible: showPassword,
-                                            placeholder: "Enter your password",
+                                            placeholder: "Enter your password".localized,
                                             trailingContentInset: 44
                                         )
                                         .frame(maxWidth: .infinity, minHeight: 36)
@@ -294,19 +294,19 @@ struct SignInView: View {
                                 } else if !isSignInMode {
                                     // Show requirements hint when field is empty
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Password must contain:")
+                                        Text("Password must contain:".localized)
                                             .font(.system(.caption, design: .rounded))
                                             .foregroundStyle(Color.Theme.softBrown)
-                                        Text("• At least 8 characters")
+                                        Text("• At least 8 characters".localized)
                                             .font(.system(.caption, design: .rounded))
                                             .foregroundStyle(Color.Theme.softBrown)
-                                        Text("• Uppercase and lowercase letters")
+                                        Text("• Uppercase and lowercase letters".localized)
                                             .font(.system(.caption, design: .rounded))
                                             .foregroundStyle(Color.Theme.softBrown)
-                                        Text("• At least one number")
+                                        Text("• At least one number".localized)
                                             .font(.system(.caption, design: .rounded))
                                             .foregroundStyle(Color.Theme.softBrown)
-                                        Text("• Special characters are optional but recommended")
+                                        Text("• Special characters are optional but recommended".localized)
                                             .font(.system(.caption, design: .rounded))
                                             .foregroundStyle(Color.Theme.softBrown)
                                     }
@@ -317,7 +317,7 @@ struct SignInView: View {
                             if !isSignInMode {
                                 // Confirm password field (only for create account)
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("Confirm Password")
+                                    Text("Confirm Password".localized)
                                         .font(.system(.body, design: .rounded))
                                         .fontWeight(.semibold)
                                         .foregroundStyle(Color.Theme.primaryBlue)
@@ -326,7 +326,7 @@ struct SignInView: View {
                                         NewPasswordAutoFillField(
                                             text: $confirmPassword,
                                             isVisible: showConfirmPassword,
-                                            placeholder: "Confirm your password",
+                                            placeholder: "Confirm your password".localized,
                                             trailingContentInset: 44
                                         )
                                         .frame(maxWidth: .infinity, minHeight: 36)
@@ -364,7 +364,7 @@ struct SignInView: View {
                                         ProgressView()
                                             .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                     } else {
-                                        Text(isSignInMode ? "Sign In" : "Create Account")
+                                        Text(isSignInMode ? "Sign In".localized : "Create Account".localized)
                                             .font(.system(.body, design: .rounded))
                                             .fontWeight(.semibold)
                                     }
@@ -403,7 +403,7 @@ struct SignInView: View {
                                     isSignInMode.toggle()
                                 }
                             } label: {
-                                Text(isSignInMode ? "Don't have an account? Create one" : "Already have an account? Sign in")
+                                Text(isSignInMode ? "Don't have an account? Create one".localized : "Already have an account? Sign in".localized)
                                     .font(.system(.body, design: .rounded))
                                     .foregroundStyle(Color.Theme.primaryBlue)
                             }
@@ -421,14 +421,14 @@ struct SignInView: View {
                         /*
                         // OAuth providers
                         VStack(spacing: 16) {
-                            Text("Or sign in with")
+                            Text("Or sign in with".localized)
                                 .font(.system(.caption, design: .rounded))
                                 .foregroundStyle(Color.Theme.softBrown)
                             
                             VStack(spacing: 12) {
                                 // Google Sign In
                                 OAuthButton(
-                                    title: "Continue with Google",
+                                    title: "Continue with Google".localized,
                                     icon: "globe",
                                     color: Color(red: 0.26, green: 0.52, blue: 0.96)
                                 ) {
@@ -437,7 +437,7 @@ struct SignInView: View {
                                 
                                 // Apple Sign In
                                 OAuthButton(
-                                    title: "Continue with Apple",
+                                    title: "Continue with Apple".localized,
                                     icon: "applelogo",
                                     color: .black
                                 ) {
@@ -454,7 +454,7 @@ struct SignInView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "wifi.slash")
                                     .font(.system(.caption, design: .rounded))
-                                Text("You're offline. Sign in will work when you're back online.")
+                                Text("You're offline. Sign in will work when you're back online.".localized)
                                     .font(.system(.caption, design: .rounded))
                             }
                             .foregroundStyle(Color.Theme.softBrown.opacity(0.7))
@@ -536,7 +536,7 @@ struct SignInView: View {
         guard isFormValid else { return }
         
         guard password == confirmPassword else {
-            errorMessage = "Passwords do not match"
+            errorMessage = "Passwords do not match".localized
             showError = true
             return
         }
@@ -544,7 +544,7 @@ struct SignInView: View {
         // Validate password with security requirements
         let validation = validatePassword(password)
         guard validation.isValid else {
-            errorMessage = validation.errorMessage ?? "Password does not meet security requirements"
+            errorMessage = validation.errorMessage ?? "Password does not meet security requirements".localized
             showError = true
             return
         }
@@ -573,14 +573,14 @@ struct SignInView: View {
     
     private func signInWithGoogle() {
         guard authService.isOnline else {
-            errorMessage = "You're offline. Please connect to the internet to sign in with Google."
+            errorMessage = "You're offline. Please connect to the internet to sign in with Google.".localized
             showError = true
             return
         }
         
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootViewController = windowScene.windows.first?.rootViewController else {
-            errorMessage = "Unable to present Google Sign In"
+            errorMessage = "Unable to present Google Sign In".localized
             showError = true
             return
         }
@@ -605,7 +605,7 @@ struct SignInView: View {
     
     private func signInWithApple() {
         guard authService.isOnline else {
-            errorMessage = "You're offline. Please connect to the internet to sign in with Apple."
+            errorMessage = "You're offline. Please connect to the internet to sign in with Apple.".localized
             showError = true
             return
         }
@@ -647,19 +647,19 @@ struct SignInView: View {
             // Password requirements checklist
             VStack(alignment: .leading, spacing: 2) {
                 PasswordRequirement(
-                    text: "At least 8 characters",
+                    text: "At least 8 characters".localized,
                     isMet: password.count >= 8
                 )
                 PasswordRequirement(
-                    text: "Contains uppercase letter",
+                    text: "Contains uppercase letter".localized,
                     isMet: password.rangeOfCharacter(from: .uppercaseLetters) != nil
                 )
                 PasswordRequirement(
-                    text: "Contains lowercase letter",
+                    text: "Contains lowercase letter".localized,
                     isMet: password.rangeOfCharacter(from: .lowercaseLetters) != nil
                 )
                 PasswordRequirement(
-                    text: "Contains number",
+                    text: "Contains number".localized,
                     isMet: password.rangeOfCharacter(from: .decimalDigits) != nil
                 )
             }
@@ -691,7 +691,7 @@ struct SignInView: View {
             // Check if passwords match
             await MainActor.run {
                 if password != confirmPassword {
-                    passwordMatchError = "Passwords do not match"
+                    passwordMatchError = "Passwords do not match".localized
                 } else {
                     passwordMatchError = nil
                 }
@@ -704,25 +704,25 @@ struct SignInView: View {
     private func validatePassword(_ password: String) -> (isValid: Bool, errorMessage: String?, strength: PasswordStrength) {
         // Check minimum length
         guard password.count >= 8 else {
-            return (false, "Password must be at least 8 characters long", .weak)
+            return (false, "Password must be at least 8 characters long".localized, .weak)
         }
         
         // Check for at least one uppercase letter
         let hasUppercase = password.rangeOfCharacter(from: .uppercaseLetters) != nil
         guard hasUppercase else {
-            return (false, "Password must contain at least one uppercase letter", .weak)
+            return (false, "Password must contain at least one uppercase letter".localized, .weak)
         }
         
         // Check for at least one lowercase letter
         let hasLowercase = password.rangeOfCharacter(from: .lowercaseLetters) != nil
         guard hasLowercase else {
-            return (false, "Password must contain at least one lowercase letter", .weak)
+            return (false, "Password must contain at least one lowercase letter".localized, .weak)
         }
         
         // Check for at least one number
         let hasNumber = password.rangeOfCharacter(from: .decimalDigits) != nil
         guard hasNumber else {
-            return (false, "Password must contain at least one number", .weak)
+            return (false, "Password must contain at least one number".localized, .weak)
         }
         
         // Check for common passwords
@@ -730,7 +730,7 @@ struct SignInView: View {
                                "Password1", "Password123", "Welcome1", "Welcome123"]
         let lowercased = password.lowercased()
         if commonPasswords.contains(where: { lowercased.contains($0.lowercased()) }) {
-            return (false, "This password is too common. Please choose a more unique password.", .weak)
+            return (false, "This password is too common. Please choose a more unique password.".localized, .weak)
         }
         
         // Calculate strength
@@ -1184,7 +1184,7 @@ struct ChildAccountCreationGuidanceView: View {
                     Button {
                         onSwitchToSignIn()
                     } label: {
-                        Text("Already have an account? Sign in")
+                        Text("Already have an account? Sign in".localized)
                             .font(.system(.subheadline, design: .rounded))
                             .foregroundStyle(Color.Theme.primaryBlue)
                     }

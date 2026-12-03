@@ -57,7 +57,7 @@ enum UserDriversLicenseBuilder {
         }
         return [LicenseBadge(
             symbol: badgeIconSymbol(for: definition),
-            label: definition.name,
+            label: definition.localizedName,
             color: badgeAccentColor(for: definition.category)
         )]
     }

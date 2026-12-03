@@ -239,10 +239,10 @@ struct TravelLogView: View {
             parts.append(dateLine)
         }
         if let pc = entry.participantCount, pc > 0 {
-            parts.append("\(pc) participants".localized)
+            parts.append("%d participants".localized(pc))
         }
         if let gc = entry.gameCount, gc > 0 {
-            parts.append("\(gc) games".localized)
+            parts.append("%d games".localized(gc))
         }
         return parts.joined(separator: ", ")
     }
@@ -269,12 +269,12 @@ private struct TravelLogRowView: View {
             if let pc = entry.participantCount, let gc = entry.gameCount, (pc > 0 || gc > 0) {
                 HStack(spacing: 12) {
                     if pc > 0 {
-                        Label("\(pc) participants".localized, systemImage: "person.2.fill")
+                        Label("%d participants".localized(pc), systemImage: "person.2.fill")
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
                     }
                     if gc > 0 {
-                        Label("\(gc) games".localized, systemImage: "gamecontroller.fill")
+                        Label("%d games".localized(gc), systemImage: "gamecontroller.fill")
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
                     }
