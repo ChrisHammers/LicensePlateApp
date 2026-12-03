@@ -202,8 +202,10 @@ export interface ExpiryFlipResult {
  * cannot skip a row written while the sweep was mid-scan. Idempotent by the same property —
  * a second run over a clean collection reads one empty page and writes nothing.
  *
- * The `match` + range + `orderBy` shape is served by the composite indexes these three
- * collections already carry in `firestore.indexes.json`; no new index is required.
+ * The `match` + range + `orderBy` shape needs a composite index `(match.field ASC,
+ * timestampField ASC)` on each collection it runs on, declared in `firestore.indexes.json`.
+ * Without one the query fails with FAILED_PRECONDITION — `device_transfer_codes` had none
+ * until 2026-12-02. `expireInvitesAndCodesPasses.test.ts` fails if a pass lacks its index.
  */
 export async function flipExpiredDocuments(
   db: admin.firestore.Firestore,

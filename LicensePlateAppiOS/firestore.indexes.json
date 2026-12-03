@@ -67,6 +67,14 @@
         { "fieldPath": "isRevoked", "order": "ASCENDING" },
         { "fieldPath": "expiresAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "device_transfer_codes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isRevoked", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

@@ -55,7 +55,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * The only "authenticated activity" signal the server holds. Written by the iOS login patch
  * (`FirebaseAuthService.updateLoginTimestampsInFirestore`) as a Firestore `Timestamp`, and
  * listed in `AuthProfileSyncPolicy.loginTimestampFieldKeys` so nothing else may ride along
- * with it. It is the sweep's cursor field.
+ * with it. It is the sweep's cursor field. Since 2026-12-02 the server also sets it once, when
+ * it is missing, at profile set-up (`stampMissingLastSignInDate` below).
  */
 export const LAST_AUTHENTICATED_ACTIVITY_FIELD = "lastDateLoggedIn";
 
@@ -131,6 +132,38 @@ export function lastAuthenticatedActivityMillis(
     return Number.isFinite(millis) ? millis : null;
   }
   return null;
+}
+
+export type MissingSignInDateStampOutcome = "stamped" | "already_dated" | "no_user_document";
+
+/**
+ * Server-set sign-in date (owner, 2026-12-02: "so in production we never have this situation
+ * with no date"). Called by `ensureUserProgressionDocument`, which the app calls right after
+ * it saves a profile, AFTER that callable's unconsented-child refusal.
+ *
+ * The app's own login patch is a separate write after the profile, and on dev it sometimes
+ * never landed — leaving an account this sweep can never reach. This closes that gap from the
+ * server, and nothing more:
+ *  - "no date" is decided by `lastAuthenticatedActivityMillis`, the sweep's own reader, so the
+ *    two cannot disagree about which accounts lack one;
+ *  - it writes with `update`, never `set` / merge, inside a transaction that first saw the
+ *    document — it can never CREATE a users document;
+ *  - it never replaces a date the sweep can read, and writes no other field.
+ * A server timestamp resolves to a Firestore `Timestamp`, the type the sweep reads.
+ */
+export async function stampMissingLastSignInDate(
+  db: Firestore,
+  userId: string,
+  stampValue: unknown = admin.firestore.FieldValue.serverTimestamp()
+): Promise<MissingSignInDateStampOutcome> {
+  const ref = db.collection("users").doc(userId);
+  return db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return "no_user_document";
+    if (lastAuthenticatedActivityMillis(snapshot.data()) !== null) return "already_dated";
+    tx.update(ref, { [LAST_AUTHENTICATED_ACTIVITY_FIELD]: stampValue });
+    return "stamped";
+  });
 }
 
 /** True when a parent-directed deletion is already in flight for this account. */

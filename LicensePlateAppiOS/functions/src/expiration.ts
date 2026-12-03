@@ -1,11 +1,6 @@
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
-import {
-  pendingRequestIdentityRemoval,
-  sweepUnansweredJoinRequests,
-  unansweredJoinRequestCutoffMillis,
-} from "./pendingJoinRequestExpiry";
-import { flipExpiredDocuments } from "./retentionCore";
+import { expiryPasses, runExpiryPasses } from "./expirationCore";
 import { DEVICE_TRANSFER_CODE_COLLECTION } from "./deviceTransferCore";
 
 const db = admin.firestore();
@@ -40,6 +35,15 @@ const db = admin.firestore();
  * Scheduled function to expire invites and share codes
  * Runs every 5 minutes
  *
+ * WHY NOT ONCE A DAY (owner asked, 2026-12-02; kept at 5 minutes). Accepting a family or
+ * friend invite, the duplicate-invite checks on family, friend and trip invites, and the app's
+ * own invite lists all go by `status == "pending"`, not by `expiresAt`, so this flip is what
+ * ends a lapsed invite: daily, a 15-minute family invite could still be accepted, and could
+ * block the captain from inviting that person again, for up to a day. RETENTION_POLICY.md row 4 also names
+ * this job as "every 5 minutes", and Privacy Policy section 9 promises the 7-day join-request
+ * clean-up "as soon as" the request has waited 7 days. Each run is a handful of mostly-empty
+ * queries.
+ *
  * This pass only flips status fields — the UI relies on seeing "expired" invites and
  * revoked share codes. Hard deletion happens later, in the daily retention jobs in
  * `retention.ts` (FR-49), once the grace period has elapsed.
@@ -62,81 +66,37 @@ const db = admin.firestore();
  */
 export const expireInvitesAndCodes = functions.pubsub
   .schedule("every 5 minutes")
-  .onRun(async (context) => {
+  .onRun(async () => {
     const now = admin.firestore.Timestamp.now();
 
-    // Expire pending invites past expiresAt. Every invite type now carries a finite
-    // expiry — friend invites included, see FRIEND_INVITE_EXPIRY_DAYS in retentionCore.ts
-    // (FR-49b) — so this no longer filters by type. E2: a lapsed family invite no longer
-    // renders anywhere, so its FR-86 invitee stamp goes with the flip (a no-op on the other
-    // invite types, which carry none).
-    const invitesResult = await flipExpiredDocuments(db, {
-      collection: "invites",
-      match: { field: "status", value: "pending" },
-      timestampField: "expiresAt",
-      cutoff: now,
-      update: { status: "expired", ...pendingRequestIdentityRemoval() },
-    });
+    // 2026-12-02: the passes are independent (none needs another to have run first), so each
+    // one runs whatever happens to the others; see `expirationCore.ts`.
+    // Before this, one missing index (`device_transfer_codes`) failed every run at its own
+    // pass and the join-request sweep after it never ran.
+    const { reports, failures } = await runExpiryPasses(
+      expiryPasses(db, { cutoff: now, nowMillis: now.toMillis() })
+    );
 
-    // Expire pending trip invites past expiresAt
-    const tripInvitesResult = await flipExpiredDocuments(db, {
-      collection: "trip_invites",
-      match: { field: "status", value: "pending" },
-      timestampField: "expiresAt",
-      cutoff: now,
-      update: {
-        status: "expired",
-        respondedAt: admin.firestore.FieldValue.serverTimestamp(),
-      },
-    });
-
-    // Expire share codes (mark as revoked)
-    const codesResult = await flipExpiredDocuments(db, {
-      collection: "share_codes",
-      match: { field: "isRevoked", value: false },
-      timestampField: "expiresAt",
-      cutoff: now,
-      update: { isRevoked: true },
-    });
-
-    // FR-84 (F-41): device transfer codes flip the same way, on the same 15-minute clock.
-    // Redemption does NOT depend on this pass — `evaluateDeviceTransferRedemption` reads
-    // `expiresAtMillis` inline and refuses a lapsed code whether or not the sweep has run. It
-    // exists so this collection has an owner of its terminal state like every other code
-    // collection: without it, `device_transfer_codes` would be the one place where
-    // `isRevoked == false` does not mean "live", which is exactly the shape a future query
-    // gets wrong.
-    const transferCodesResult = await flipExpiredDocuments(db, {
-      collection: DEVICE_TRANSFER_CODE_COLLECTION,
-      match: { field: "isRevoked", value: false },
-      timestampField: "expiresAt",
-      cutoff: now,
-      update: { isRevoked: true },
-    });
-
-    // Unanswered join requests, on their own 7-day clock. Deliberately NOT followed by an
-    // inline FR-60(c) cleanup of the children whose rows just retired: `inactivateFamily` set
-    // the precedent for exactly this case and left those accounts to the daily FR-77 backstop,
-    // which now picks them up on its next run because retiring the row is what lifts the
-    // `hasLiveJoinRequest` veto. Keeping the deletion machinery out of a 5-minute job also
-    // keeps this pass bounded.
-    const joinRequestSweep = await sweepUnansweredJoinRequests(db, {
-      cutoffMillis: unansweredJoinRequestCutoffMillis(now.toMillis()),
-    });
-
-    const truncated =
-      invitesResult.truncated ||
-      tripInvitesResult.truncated ||
-      codesResult.truncated ||
-      transferCodesResult.truncated ||
-      joinRequestSweep.truncated;
+    const changed = (name: string) => reports.find((r) => r.name === name)?.changed ?? 0;
+    const truncated = reports.some((r) => r.truncated);
     console.log(
-      `Expired ${invitesResult.flipped} invites, ${tripInvitesResult.flipped} trip invites, ` +
-        `${codesResult.flipped} codes, ${transferCodesResult.flipped} device transfer codes, ` +
-        `and ${joinRequestSweep.retired} unanswered join requests` +
+      `Expired ${changed("invites")} invites, ${changed("trip_invites")} trip invites, ` +
+        `${changed("share_codes")} codes, ${changed(DEVICE_TRANSFER_CODE_COLLECTION)} device ` +
+        `transfer codes, and ${changed("unanswered_join_requests")} unanswered join requests` +
         `${truncated ? " (truncated; next run resumes)" : ""}`
     );
 
+    if (failures.length > 0) {
+      for (const failure of failures) {
+        console.error(`expireInvitesAndCodes: pass "${failure.name}" failed`, failure.error);
+      }
+      // Fail the run AFTER every pass has had its turn, so the scheduler history still shows
+      // it as failed. No retry policy is set on this job; the next run is the retry.
+      throw new Error(
+        `expireInvitesAndCodes: ${failures.length} pass(es) failed: ` +
+          failures.map((f) => f.name).join(", ")
+      );
+    }
+
     return null;
   });
-
