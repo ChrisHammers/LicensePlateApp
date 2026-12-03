@@ -340,3 +340,73 @@ describe("FR-61 ex-member entry: listGuardedChildren", () => {
     expect(result.children).toEqual([]);
   });
 });
+
+describe("FR-61 device transfer codes (owner 2026-12-03: deleted with the account)", () => {
+  function seedTransferCodes(): void {
+    // Two rows naming the child; one names nobody here.
+    db.seed(`device_transfer_codes/live`, {
+      code: "AAA111",
+      childUserId: CHILD,
+      familyId: FAMILY,
+      createdBy: GUARDIAN,
+      isRevoked: false,
+    });
+    db.seed(`device_transfer_codes/used`, {
+      code: "BBB222",
+      childUserId: CHILD,
+      familyId: FAMILY,
+      createdBy: GUARDIAN,
+      isRevoked: true,
+      redeemedByUserId: STRANGER,
+    });
+    db.seed(`device_transfer_codes/other`, {
+      code: "CCC333",
+      childUserId: SCOUT,
+      familyId: FAMILY,
+      createdBy: GUARDIAN,
+      isRevoked: false,
+    });
+  }
+
+  it("counts the codes that name the child, and never names anyone", async () => {
+    seedChildWorld();
+    seedTransferCodes();
+    const result = await buildChildDataInventoryFlow(asFirestore(db), {
+      actorId: GUARDIAN,
+      familyId: FAMILY,
+      childUserId: CHILD,
+    });
+    expect(result.sections.device_transfer_codes).toEqual({ present: true, codeCount: 2 });
+  });
+
+  it("reports none for a child without codes", async () => {
+    seedChildWorld();
+    const result = await buildChildDataInventoryFlow(asFirestore(db), {
+      actorId: GUARDIAN,
+      familyId: FAMILY,
+      childUserId: CHILD,
+    });
+    expect(result.sections.device_transfer_codes).toEqual({ present: false, codeCount: 0 });
+  });
+
+  it("reports present: false for a deleted child", async () => {
+    seedChildWorld();
+    seedTransferCodes();
+    db.store.delete(`users/${CHILD}`);
+    db.store.delete(`users/${CHILD}/private/contact`);
+    db.store.delete(`users/${CHILD}/private/fcm`);
+    db.store.delete(`users/${CHILD}/private/guardianship`);
+    const result = await buildChildDataInventoryFlow(asFirestore(db), {
+      actorId: GUARDIAN,
+      familyId: FAMILY,
+      childUserId: CHILD,
+    });
+    expect(result.accountExists).toBe(false);
+    expect(result.sections.device_transfer_codes).toEqual({ present: false, codeCount: 0 });
+  });
+
+  it("is listed in both the inventory manifest and the deletion sweep", () => {
+    expect(PER_UID_DATA_LOCATION_KEYS).toContain("device_transfer_codes");
+    expect(DELETION_SWEEP_LOCATION_KEYS).toContain("device_transfer_codes");
+  });
+});

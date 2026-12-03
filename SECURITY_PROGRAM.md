@@ -36,15 +36,15 @@ person; this section exists so the role is named and transferable if that change
 
 The living data map is code, not prose, and this document does not restate it — it would
 drift the moment the code changed and the restatement didn't. The authority is
-`PER_UID_DATA_LOCATION_KEYS` in `functions/src/childDataInventory.ts:51-64` (FR-61): the
-12-entry manifest of every per-uid location this project holds data at. It is
+`PER_UID_DATA_LOCATION_KEYS` in `functions/src/childDataInventory.ts:52-67` (FR-61): the
+14-entry manifest of every per-uid location this project holds data at. It is
 machine-enforced two ways: the builder's section map is typed
 `Record<PerUidDataLocationKey, …>`, so a key added to the manifest without a
 corresponding inventory section fails to *compile*; and
 `functions/src/childDataInventory.test.ts`'s `describe` block — **"FR-61 parity: deletion
 sweep and review inventory cover the same locations"** — asserts the manifest matches
 `DELETION_SWEEP_LOCATION_KEYS`, declared beside the account-deletion sweep in
-`functions/src/accountDeletion.ts:126`, and fails the *test suite* if they ever diverge.
+`functions/src/accountDeletion.ts:131`, and fails the *test suite* if they ever diverge.
 The deletion code path and the parental-review code path are structurally forced to agree
 on where a child's data lives. If this table and the manifest ever disagree, the manifest
 in the code is the authority, not this document.
@@ -63,11 +63,15 @@ in the code is the authority, not this document.
 | 10 | `gameplay_residue` | Per-trip participation summaries, activity-event counts by kind, whether any stored event still carries a location payload, invites sent/received, share codes, pending notify buffers | `trip_sessions/*`, `trip_invites`, `share_codes`, `plate_found_notify_buffers` |
 | 11 | `revenuecat_vendor` | Standing vendor posture, not per-child state (§5) | RevenueCat (external) |
 | 12 | `analytics_vendor` | Standing vendor posture — no uid ever enters the catalog (§5; **not yet true in code as of 2026-11-17** — events carry participant identifiers until F-28 lands, see §5 and §7.2) | Google Analytics (external) |
+| 13 | `family_admission_requests` | Counts only — consent requests about the child and the family join requests the child made | `consent_requests`, `families/{familyId}/pending` |
+| 14 | `device_transfer_codes` | Count only — transfer codes on which the child's account appears in any role (as the child, as the account that made the code, or as the account that used it); the other people named are never shown | `device_transfer_codes` |
+
+**2026-12-03:** rows 13 and 14 added and the entry count corrected from 12 to 14. Row 13 was already in the code and missing here; row 14 is new — every transfer code that names an account is now deleted with that account (owner's decision, 2026-12-03; `deviceTransferRetention.ts`), so the review inventory reports them too.
 
 Every row is reachable by a guardian through the FR-61 callables
 (`getChildDataInventory`, `listGuardedChildren` — both declared in
 `functions/src/familyChildStatus.ts:144` and `:162`, implemented by
-`buildChildDataInventoryFlow` and `listGuardedChildrenFlow` in `childDataInventory.ts:134`
+`buildChildDataInventoryFlow` and `listGuardedChildrenFlow` in `childDataInventory.ts:141`
 and `:414`, both exported from `functions/src/index.ts`), gated by the same FR-62
 authorizer deletion uses
 (§3d) — so the §312.6(a)(3) review right survives the child's removal from the family,
@@ -169,7 +173,7 @@ not an aspirational one.
    D-24 in `COPPA_SRS.md`, inherited by `COPPA_SRS_v3.md` §2): nothing is called done until its rules
    and functions diffs are deployed to dev and reviewed — the same discipline catches
    most regressions before they reach a real user.
-2. **Assess.** Map the finding onto the inventory in §2 — which of the 12 locations is
+2. **Assess.** Map the finding onto the inventory in §2 — which of the 14 locations is
    touched, whether a child uid is involved, whether the exposure is read-only or a
    mutation. Check §7 first: several known failure signatures (the App Check "Decoding
    App Check token failed" class in particular) already have a documented root cause and

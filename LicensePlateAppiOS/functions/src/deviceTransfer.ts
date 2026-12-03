@@ -61,6 +61,11 @@ import {
 import { authorizeParentalRights } from "./familyChildStatusFlows";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import {
+  INVITE_RATE_LIMIT_COLLECTION,
+  inviteRateLimitDocIdsForUser,
+} from "./inviteRateLimitCore";
+import { deleteDeviceTransferCodesForDeletedUser } from "./deviceTransferRetention";
+import {
   AUDIT_CHILD_DEVICE_TRANSFER_ISSUED,
   AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED,
   DEVICE_TRANSFER_CODE_ALPHABET,
@@ -402,6 +407,18 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
       // deletion cascade.
       await retireConsentRequestsForDeletedUser(db, redeemerUserId, nowMs);
       await retireJoinRequestRowsForDeletedUser(db, redeemerUserId);
+      // Owner 2026-12-03: every transfer code naming a deleted account goes with it. Here
+      // that includes the row this call has just redeemed; it is spent, and the audit row
+      // below is built from local values. A second attempt with the code is refused as
+      // not found, with the same reply as every other refusal.
+      await deleteDeviceTransferCodesForDeletedUser(db, redeemerUserId);
+      // FR-50: the share_redeem counter this call spent names the uid too. Same deletion as
+      // the shared routine (`executeAccountDeletionForUser`).
+      await Promise.all(
+        inviteRateLimitDocIdsForUser(redeemerUserId).map((docId) =>
+          db.collection(INVITE_RATE_LIMIT_COLLECTION).doc(docId).delete()
+        )
+      );
       await db.collection("users").doc(redeemerUserId).delete();
       await admin.auth().deleteUser(redeemerUserId);
       discardedProvisionalAccount = true;

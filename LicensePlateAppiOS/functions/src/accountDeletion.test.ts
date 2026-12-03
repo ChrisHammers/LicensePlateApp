@@ -199,3 +199,34 @@ describe("executeAccountDeletionForUser — FR-78(a): vendor failure is retryabl
     expect(auditRowsOfType(db, "AUDIT_ACCOUNT_DELETED")).toHaveLength(1);
   });
 });
+
+describe("executeAccountDeletionForUser — device transfer codes go with the account (owner 2026-12-03)", () => {
+  it("deletes every transfer code that names the account and leaves a bystander's", async () => {
+    const db = new FakeFirestore();
+    seedDeletableUser(db, "uid1");
+    db.seed("device_transfer_codes/asChild", { code: "AAA111", childUserId: "uid1", createdBy: "parent", familyId: "fam1" });
+    db.seed("device_transfer_codes/asCreator", { code: "BBB222", childUserId: "kid", createdBy: "uid1", familyId: "fam1" });
+    db.seed("device_transfer_codes/asRedeemer", {
+      code: "CCC333",
+      childUserId: "kid",
+      createdBy: "parent",
+      familyId: "fam1",
+      redeemedByUserId: "uid1",
+    });
+    const bystander = { code: "DDD444", childUserId: "kid", createdBy: "parent", familyId: "fam1" };
+    db.seed("device_transfer_codes/bystander", bystander);
+
+    await executeAccountDeletionForUser(
+      asFirestore(db),
+      { userId: "uid1", actorId: "uid1", clientMetadata: null },
+      { ...noClearSearchIndexes, deleteRevenueCatCustomer: vi.fn() }
+    );
+
+    expect(db.docPathsMatching((path) => path.startsWith("device_transfer_codes/"))).toEqual([
+      "device_transfer_codes/bystander",
+    ]);
+    expect(db.store.get("device_transfer_codes/bystander")).toEqual(bystander);
+    const rows = auditRowsOfType(db, "AUDIT_ACCOUNT_DELETED");
+    expect((rows[0].metadata as Record<string, unknown>).removedTransferCodeCount).toBe(3);
+  });
+});

@@ -162,6 +162,19 @@ describe("NP-3 ↔ code parity (FR-77 acceptance)", () => {
     expect(row).toContain(`a code expires **${ttlMinutes} minutes** after it is made`);
   });
 
+  it("device transfer codes that name a deleted account are deleted with it (row 4, owner 2026-12-03)", async () => {
+    const row = scheduleRow("Invites and share codes");
+    expect(row).toContain(
+      "When an account is deleted, every device transfer code that names it (as the child, as the parent who made it, or as the account that used it) is deleted at once"
+    );
+    expect(row).not.toContain("they are not deleted when an account is deleted");
+    // The shared reason ("so the UI can show the outcome") is untrue for transfer codes.
+    expect(row).toContain("so the row has no use once the code is used or expires");
+    expect(row).toContain("`deleteDeviceTransferCodesForDeletedUser`");
+    const retention = (await import("./deviceTransferRetention")) as Record<string, unknown>;
+    expect(typeof retention.deleteDeviceTransferCodesForDeletedUser).toBe("function");
+  });
+
   it("general audit-log retention states the shipped 12 months", () => {
     expect(AUDIT_LOG_RETENTION_MONTHS).toBe(12);
     expect(scheduleRow("Audit logs (general)")).toContain(

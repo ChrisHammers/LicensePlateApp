@@ -371,12 +371,14 @@ describe("FR-84 redemption", () => {
     expect(kid.lastDeviceTransferAtMillis).toBe(kid.deviceTransferEpochMillis);
   });
 
+  // Redeemed by an account that is NOT discarded: a discarded provisional account's codes
+  // are deleted with it (owner 2026-12-03), so its row would not survive to be inspected.
   it("marks the code spent", async () => {
     seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
-    await redeem("newDevice", "TRN111", "anonymous");
+    await redeem("plainAdult", "TRN111");
     const row = db().store.get(`${DEVICE_TRANSFER_CODE_COLLECTION}/c1`)!;
     expect(row.isRevoked).toBe(true);
-    expect(row.redeemedByUserId).toBe("newDevice");
+    expect(row.redeemedByUserId).toBe("plainAdult");
     expect(typeof row.redeemedAtMillis).toBe("number");
   });
 
@@ -545,6 +547,62 @@ describe("FR-84 provisional-account residue (FR-60 / FR-77)", () => {
     expect(db().store.has("families/famX/pending/waiting")).toBe(false);
     expect(db().store.has("families/famY/pending/old")).toBe(false);
     expect(db().store.get("families/famX/pending/stranger")).toEqual(someoneElse);
+  });
+
+  // Owner 2026-12-03: every transfer code that names a deleted account is deleted with it,
+  // and the discarded provisional account is a deleted account. That includes the row it
+  // has just redeemed; a second attempt with that code still gets the one uniform refusal.
+  it("deletes every transfer code naming the throwaway uid; nobody else's", async () => {
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    seedCode("old", {
+      code: "OLD111",
+      childUserId: "kid",
+      familyId: "fam1",
+      createdBy: "parent",
+      isRevoked: true,
+    });
+    db().store.set(`${DEVICE_TRANSFER_CODE_COLLECTION}/old`, {
+      ...db().store.get(`${DEVICE_TRANSFER_CODE_COLLECTION}/old`)!,
+      redeemedByUserId: "newDevice",
+    });
+    seedCode("other", { code: "OTH111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    await redeem("newDevice", "TRN111", "anonymous");
+
+    expect(holder.deleteUser).toHaveBeenCalledWith("newDevice");
+    expect(codeDocs().map((doc) => doc.path)).toEqual([`${DEVICE_TRANSFER_CODE_COLLECTION}/other`]);
+    for (const doc of codeDocs()) {
+      expect(JSON.stringify(doc.data)).not.toContain("newDevice");
+    }
+    // The audit row is built from local values, so it still records the redemption.
+    const rows = auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata).toMatchObject({
+      codeId: "c1",
+      redeemedByUserId: "newDevice",
+      discardedProvisionalAccount: true,
+    });
+
+    db().seed("users/newDevice2", { isChildAccount: true });
+    const error = await refusal(redeem("newDevice2", "TRN111", "anonymous"));
+    expect(error.code).toBe("not-found");
+    expect(error.message).toBe(DEVICE_TRANSFER_UNAVAILABLE_MESSAGE);
+    expect(error.details).toBeUndefined();
+  });
+
+  // FR-50: the share_redeem counter the throwaway uid spent on this call names it too.
+  it("deletes the throwaway uid's rate-limit counters; a registered redeemer keeps theirs", async () => {
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    await redeem("newDevice", "TRN111", "anonymous");
+    expect(
+      db().docPathsMatching((path) => path.startsWith(`${INVITE_RATE_LIMIT_COLLECTION}/`) && path.includes("newDevice"))
+    ).toEqual([]);
+
+    seedCode("c2", { code: "TRN222", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+    await redeem("plainAdult", "TRN222");
+    expect(
+      db().store.get(`${INVITE_RATE_LIMIT_COLLECTION}/${inviteRateLimitDocId("share_redeem", "plainAdult")}`)?.count
+    ).toBe(1);
   });
 
   it("never touches a registered adult's own account", async () => {

@@ -21,6 +21,7 @@ import {
   retireConsentRequestsForDeletedUser,
   retireJoinRequestRowsForDeletedUser,
 } from "./admissionRequestRetention";
+import { deleteDeviceTransferCodesForDeletedUser } from "./deviceTransferRetention";
 import {
   RECENT_LOGIN_MAX_AGE_SECONDS,
   isRecentLogin,
@@ -131,6 +132,7 @@ export const DELETION_SWEEP_LOCATION_KEYS = [
   "friend_edges", // removeAllFriendEdgesForUser
   "family_membership", // remove_member / inactivate_family branches
   "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows
+  "device_transfer_codes", // every transfer code naming the uid (owner 2026-12-03)
   "search_indexes", // clearSearchIndexes
   "private_subcollection", // users/{uid}/private/*
   "progression", // user_progression/{uid} + xp_grants
@@ -312,6 +314,15 @@ export async function executeAccountDeletionForUser(
   await retireConsentRequestsForDeletedUser(db, userId, Date.now());
   await retireJoinRequestRowsForDeletedUser(db, userId);
 
+  // ---- Device transfer codes (owner 2026-12-03). Every code that names this uid — as the
+  // child, the parent who made it, or the account that used it — is deleted now, not left to
+  // the 30-day schedule. Before `users/{uid}` is deleted, so a failure here leaves the account
+  // findable by every retry path. Idempotent: a re-run finds nothing.
+  const { deleted: removedTransferCodeCount } = await deleteDeviceTransferCodesForDeletedUser(
+    db,
+    userId
+  );
+
   // ---- Search lookup indexes (usernames / user_lookup_email)
   const hints = await searchIndexHintsForUser(db, userId, userData);
   await deps.clearSearchIndexes(userId, hints);
@@ -383,6 +394,7 @@ export async function executeAccountDeletionForUser(
       removedFriendEdgeCount,
       familyAction,
       ...deidentified,
+      removedTransferCodeCount,
       revenueCatDeletionOutcome,
     },
     clientMetadata,

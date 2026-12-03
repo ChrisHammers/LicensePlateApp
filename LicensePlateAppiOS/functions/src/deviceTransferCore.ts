@@ -40,6 +40,18 @@
 export const DEVICE_TRANSFER_CODE_COLLECTION = "device_transfer_codes";
 
 /**
+ * The fields of a transfer-code row that hold an account id: the child, the parent who made
+ * the code, and the account that used it. A row "names" an account when the uid is in any of
+ * them; every such row is deleted with that account (owner 2026-12-03,
+ * `deviceTransferRetention.ts`).
+ */
+export const DEVICE_TRANSFER_CODE_UID_FIELDS = [
+  "childUserId",
+  "createdBy",
+  "redeemedByUserId",
+] as const;
+
+/**
  * TTL, matching `createShareCode`'s 15 minutes.
  *
  * Sized for the flow it actually serves: the guardian is next to the child, reading the code

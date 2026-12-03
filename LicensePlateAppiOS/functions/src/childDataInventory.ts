@@ -25,6 +25,7 @@ import * as admin from "firebase-admin";
 import { authorizeParentalRights } from "./familyChildStatusFlows";
 import { discoverAffectedSessionIds } from "./accountDeletionDeidentify";
 import { findJoinRequestRowsForUser } from "./admissionRequestRetention";
+import { findDeviceTransferCodesNamingUser } from "./deviceTransferRetention";
 import { CONSENT_REQUESTS_COLLECTION } from "./consentRequestsCore";
 import { currentRevenueCatApiKey } from "./accountDeletion";
 import { searchIndexHintsForUser } from "./userResidueCleanup";
@@ -55,6 +56,7 @@ export const PER_UID_DATA_LOCATION_KEYS = [
   "friend_edges",
   "family_membership",
   "family_admission_requests",
+  "device_transfer_codes",
   "progression",
   "achievements",
   "public_lifetime_stats",
@@ -106,6 +108,7 @@ function emptySections(): Record<PerUidDataLocationKey, Record<string, unknown>>
     friend_edges: { present: false, edgeCount: 0 },
     family_membership: { present: false },
     family_admission_requests: { present: false, consentRequestCount: 0, joinRequestCount: 0 },
+    device_transfer_codes: { present: false, codeCount: 0 },
     progression: { present: false },
     achievements: { present: false },
     public_lifetime_stats: { present: false },
@@ -270,6 +273,14 @@ export async function buildChildDataInventoryFlow(
     present: consentRequests.size + joinRequestRows.length > 0,
     consentRequestCount: consentRequests.size,
     joinRequestCount: joinRequestRows.length,
+  };
+
+  // ---- device_transfer_codes: counted, never named — the rows naming the child in any
+  // account-id field (they also hold the parent's id), found with the deletion step's query.
+  const transferCodes = await findDeviceTransferCodesNamingUser(db, childUserId);
+  sections.device_transfer_codes = {
+    present: transferCodes.length > 0,
+    codeCount: transferCodes.length,
   };
 
   // ---- progression (+ xp_grants ledger)
