@@ -73,6 +73,7 @@ confirming the request comes from the account's owner or the child's parent (own
 - **Starts:** Launch.
 - **Source:** in-app Privacy Policy: "You can delete your account … or by emailing support@roadtriproyale.com from the email address on your account."
 - **To automate:** the operator tool above; identity check stays with a person unless the request starts from a signed-in web page.
+- **Warning (2026-12-03):** deleting only the Authentication user in the Firebase console is NOT "the same way the app does". The trigger that runs then (`functions/src/auth.ts:13-100`) only closes the user's families; invitations, transfer codes, join requests and the rest of the account's data stay, and the Privacy Policy, section 9, would not be true for that account. The deletion must run the server path the app uses (`deleteAccount`, or `requestChildDataDeletion` for a child; both end in `executeAccountDeletionForUser`). Until the operator tool exists, the way to run that path by hand for an email request is not written down. Found by the review of the section 9 text.
 
 ### B2 — A parent's request to review, delete, or withdraw consent for a child
 - **Do:** verify the person is the child's parent or guardian, then give them the child's information, delete it, or end consent, and confirm back. This covers a parent who has no app, a parent who is no longer a captain (owner decision E4a: handled by hand for now), and a parent who lost access to the email address used for consent (no written process; do not simply change the address — a new consent run is the safe answer).
@@ -238,6 +239,7 @@ unless the text version is bumped in the same commit.
 | G2 | Run the rules tests and deploy to dev before calling a rules or functions change done (there is no CI) | `COPPA_SRS_v3.md` §2; `SECURITY_PROGRAM.md` §4 step 1 | CI |
 | G3 | If an SDK, a permission or the privacy manifest changed: redo the App Store privacy answers (F8) | FR-81 | A test that compares the manifest with a saved copy |
 | G4 | If policy text changed: website and app go out together (F10), old version saved (B7), E4 decided | NP-2 | — |
+| G5 | Website and app say the same: privacy policy, terms, retention and safe driving text, in English, es-419 and fr-CA. Change both sides in the same piece of work, and compare them before each release. On 2026-12-03 the comparison was run by hand with a scratch script (privacy and terms, character for character): privacy equal; terms equal except the date (app August 8, 2026, website November 17, 2026 — owner to decide); safe driving is two different writings on the two sides (owner to decide which is kept) | Owner 2026-12-03: "website and app should always be in sync on policy, terms, [retention] and safe driving policy text"; `COPPA_SRS_v3.md` §7.1 TWENTIETH ROUND | A script in the repository that reads the app's three `Localizable.strings` and the website's three `messages/*.json` and fails on any difference |
 
 ---
 
