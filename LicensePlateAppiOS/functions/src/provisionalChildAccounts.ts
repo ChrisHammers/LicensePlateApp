@@ -72,6 +72,10 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * `familyMembershipGrantUserUpdate` at admission and by `familyMembershipLeaveUserUpdate` on
  * every exit, and nothing ever sets it back to false — so `!== true` means "no family has
  * ever admitted this account", which is exactly FR-60(c)'s never-consented population.
+ *
+ * A copy of this test lives in `deviceTransferCore.ts` (`mayDiscardRedeemingProvisionalAccount`,
+ * the discard when a device transfer code is redeemed); `deviceTransfer.test.ts` pins the two
+ * equal. Change them together.
  */
 export function isNeverConsentedProvisionalChildUserData(
   data: Record<string, unknown> | undefined | null

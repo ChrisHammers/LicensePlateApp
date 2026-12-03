@@ -86,6 +86,25 @@ import {
 const db = admin.firestore();
 
 /**
+ * The invites (`invites` and `trip_invites`) that name a uid as sender or recipient: the same
+ * rows `deidentifyUserResidue` deletes inside every account deletion. Used only by the short
+ * discard of a provisional account in `redeemDeviceTransferCode`, which holds a handful at most.
+ */
+async function deleteInvitesNamingDiscardedUser(userId: string): Promise<void> {
+  const refs = new Map<string, admin.firestore.DocumentReference>();
+  for (const collectionId of ["invites", "trip_invites"]) {
+    const [from, to] = await Promise.all([
+      db.collection(collectionId).where("fromUserId", "==", userId).get(),
+      db.collection(collectionId).where("toUserId", "==", userId).get(),
+    ]);
+    for (const doc of [...from.docs, ...to.docs]) {
+      refs.set(doc.ref.path, doc.ref);
+    }
+  }
+  await Promise.all([...refs.values()].map((ref) => ref.delete()));
+}
+
+/**
  * Same uid-only invariant `childConsent.ts` enforces, for the same reason: these rows name a
  * child, are read by humans reconstructing what happened to an account, and outlive the
  * account itself. A name or email here would be permanent PII. Failing loudly beats logging.
@@ -277,9 +296,13 @@ export const createDeviceTransferCode = enforcedCallable(async (data, context) =
  * Every refusal in steps 1/3/4 is the identical `DEVICE_TRANSFER_UNAVAILABLE_MESSAGE`.
  *
  * OPEN TO DECLARED CHILDREN, like the other two exits. Under FR-60 the new device is a
- * local-first child with no backend identity, so it arrives here holding a freshly minted,
- * declared, anonymous uid — exactly the population `assertRegisteredAccountOrDeclaredChild`
- * exists for. That provisional uid is discarded below once the real account is handed over.
+ * local-first child with no backend identity, so it usually arrives here holding a freshly
+ * minted, declared, anonymous uid — exactly the population
+ * `assertRegisteredAccountOrDeclaredChild` exists for. That provisional uid is discarded below
+ * once the real account is handed over. A device can also arrive holding an account that is
+ * somebody's: an adult's, a consented child's, or a child a parent removed while keeping the
+ * data (a hand-me-down device). None of those is discarded; see
+ * `mayDiscardRedeemingProvisionalAccount`.
  */
 export const redeemDeviceTransferCode = enforcedCallable(async (data, context) => {
   const redeemerUserId = await assertRegisteredAccountOrDeclaredChild(db, context);
@@ -390,6 +413,11 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
   // same reasoning as `childConsent.ts`'s guardianship/push cleanups: the transfer has
   // already happened and a residue-cleanup failure must not fail it. FR-77's 7-day
   // redemption-window sweep is the backstop.
+  // This is a SHORT deletion, not `executeAccountDeletionForUser`. It is only for an account
+  // no family has ever admitted. An account a family did admit (`wasEverInFamily`), including
+  // a removed child whose data the parent kept, is refused by
+  // `mayDiscardRedeemingProvisionalAccount` and left whole for retention row 3 and the
+  // parent's own delete (2026-12-03).
   let discardedProvisionalAccount = false;
   const redeemerSnap =
     redeemerUserId === childUserId ? childUserSnap : await db.collection("users").doc(redeemerUserId).get();
@@ -412,6 +440,9 @@ export const redeemDeviceTransferCode = enforcedCallable(async (data, context) =
       // below is built from local values. A second attempt with the code is refused as
       // not found, with the same reply as every other refusal.
       await deleteDeviceTransferCodesForDeletedUser(db, redeemerUserId);
+      // Retention row 4, "a deleted account's invites are deleted with it": a child can
+      // enter a family code on the new device before the transfer code.
+      await deleteInvitesNamingDiscardedUser(redeemerUserId);
       // FR-50: the share_redeem counter this call spent names the uid too. Same deletion as
       // the shared routine (`executeAccountDeletionForUser`).
       await Promise.all(

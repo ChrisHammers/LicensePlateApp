@@ -70,8 +70,10 @@ import {
   DEVICE_TRANSFER_SIGNING_FAILED_MESSAGE,
   DEVICE_TRANSFER_SIGNING_FAILED_REASON,
   DEVICE_TRANSFER_UNAVAILABLE_MESSAGE,
+  mayDiscardRedeemingProvisionalAccount,
 } from "./deviceTransferCore";
 import { CHILD_CONSENT_EVENT_TYPES } from "./childAccountCore";
+import { isNeverConsentedProvisionalChildUserData } from "./provisionalChildAccounts";
 import {
   INVITE_RATE_LIMIT_COLLECTION,
   SHARE_REDEEM_MAX_PER_WINDOW,
@@ -626,6 +628,130 @@ describe("FR-84 provisional-account residue (FR-60 / FR-77)", () => {
 
     expect(db().store.get("users/kid2")).toBeDefined();
     expect(holder.deleteUser).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The other near-miss (2026-12-03): a child a parent REMOVED from the family and chose to
+   * keep the data of. That account has no `activeFamilyId` either, but it is not provisional:
+   * `wasEverInFamily` is true, retention row 3 keeps it 12 months, and only the full deletion
+   * routine may remove it. Its device still holds its uid (the user document exists, so the
+   * app redeems with the existing identity), which is exactly the hand-me-down case: the old
+   * device of a removed child becomes the new device of a sibling.
+   */
+  it("never deletes a REMOVED child's kept account, even when they are the redeemer", async () => {
+    db().seed("users/kidGone", { userName: "KidGone", isChildAccount: true, wasEverInFamily: true });
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    const result = (await redeem("kidGone", "TRN111", "anonymous")) as any;
+
+    expect(result.childUserId).toBe("kid");
+    expect(db().store.get("users/kidGone")).toMatchObject({ isChildAccount: true, wasEverInFamily: true });
+    expect(holder.deleteUser).not.toHaveBeenCalled();
+    // Not discarded, so the spent row stays (it names a living account) for the 30-day purge.
+    expect(db().store.get("device_transfer_codes/c1")).toMatchObject({ redeemedByUserId: "kidGone" });
+    expect(auditRowsOfType(AUDIT_CHILD_DEVICE_TRANSFER_REDEEMED)[0].metadata).toMatchObject({
+      redeemedByUserId: "kidGone",
+      discardedProvisionalAccount: false,
+    });
+  });
+
+  it("still discards a never-admitted provisional child (wasEverInFamily false)", async () => {
+    db().seed("users/fresh", { userName: "Fresh", isChildAccount: true, wasEverInFamily: false });
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    await redeem("fresh", "TRN111", "anonymous");
+
+    expect(db().store.get("users/fresh")).toBeUndefined();
+    expect(holder.deleteUser).toHaveBeenCalledWith("fresh");
+  });
+
+  /**
+   * Retention row 4: "a deleted account's invites are deleted with it". The shared routine
+   * does that in `deidentifyUserResidue`; this short discard has to do the same, or a child
+   * who entered a family code on the new device before the transfer code leaves an invite
+   * row naming a deleted account until the 30-day purge.
+   */
+  it("deletes the invites that name the throwaway uid; nobody else's", async () => {
+    db().seed("invites/toNew", { type: "family", fromUserId: "parent", toUserId: "newDevice", status: "pending" });
+    db().seed("invites/fromNew", { type: "family", fromUserId: "newDevice", toUserId: "parent", status: "pending" });
+    db().seed("trip_invites/tripToNew", { fromUserId: "parent", toUserId: "newDevice", status: "pending" });
+    db().seed("invites/bystander", { type: "family", fromUserId: "parent", toUserId: "plainAdult", status: "pending" });
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    await redeem("newDevice", "TRN111", "anonymous");
+
+    expect(db().store.get("users/newDevice")).toBeUndefined();
+    expect(db().store.get("invites/toNew")).toBeUndefined();
+    expect(db().store.get("invites/fromNew")).toBeUndefined();
+    expect(db().store.get("trip_invites/tripToNew")).toBeUndefined();
+    expect(db().store.get("invites/bystander")).toBeDefined();
+  });
+
+  it("keeps a registered redeemer's invites (no discard, nothing deleted)", async () => {
+    db().seed("invites/toAdult", { type: "family", fromUserId: "parent", toUserId: "plainAdult", status: "pending" });
+    seedCode("c1", { code: "TRN111", childUserId: "kid", familyId: "fam1", createdBy: "parent" });
+
+    await redeem("plainAdult", "TRN111");
+
+    expect(db().store.get("invites/toAdult")).toBeDefined();
+  });
+});
+
+/**
+ * The discard rule is a COPY of `isNeverConsentedProvisionalChildUserData` (the core module
+ * imports nothing). This pins the two together for every shape of user data, so a change to
+ * one that is not made to the other fails here.
+ */
+describe("mayDiscardRedeemingProvisionalAccount (pure)", () => {
+  const flags = [true, false, undefined] as const;
+  const families = ["fam1", "", undefined] as const;
+
+  it("equals isNeverConsentedProvisionalChildUserData for every shape of user data", () => {
+    const shapes: (Record<string, unknown> | undefined)[] = [undefined];
+    for (const isChildAccount of flags) {
+      for (const wasEverInFamily of flags) {
+        for (const activeFamilyId of families) {
+          const data: Record<string, unknown> = {};
+          if (isChildAccount !== undefined) data.isChildAccount = isChildAccount;
+          if (wasEverInFamily !== undefined) data.wasEverInFamily = wasEverInFamily;
+          if (activeFamilyId !== undefined) data.activeFamilyId = activeFamilyId;
+          shapes.push(data);
+        }
+      }
+    }
+    expect(shapes).toHaveLength(28);
+    for (const data of shapes) {
+      expect(
+        mayDiscardRedeemingProvisionalAccount({
+          redeemerUserId: "a",
+          targetChildUserId: "b",
+          redeemerUserData: data,
+        }),
+        JSON.stringify(data)
+      ).toBe(isNeverConsentedProvisionalChildUserData(data));
+    }
+  });
+
+  it("never discards the transfer target itself, whatever its data says", () => {
+    expect(
+      mayDiscardRedeemingProvisionalAccount({
+        redeemerUserId: "a",
+        targetChildUserId: "a",
+        redeemerUserData: { isChildAccount: true },
+      })
+    ).toBe(false);
+  });
+
+  it("discards exactly one shape: a declared child no family has ever admitted", () => {
+    const discard = (data: Record<string, unknown>) =>
+      mayDiscardRedeemingProvisionalAccount({ redeemerUserId: "a", targetChildUserId: "b", redeemerUserData: data });
+    expect(discard({ isChildAccount: true })).toBe(true);
+    expect(discard({ isChildAccount: true, wasEverInFamily: false })).toBe(true);
+    expect(discard({ isChildAccount: true, wasEverInFamily: true })).toBe(false);
+    expect(discard({ isChildAccount: true, activeFamilyId: "fam1" })).toBe(false);
+    expect(discard({ isChildAccount: true, wasEverInFamily: true, activeFamilyId: "fam1" })).toBe(false);
+    expect(discard({ isChildAccount: false })).toBe(false);
+    expect(discard({})).toBe(false);
   });
 });
 

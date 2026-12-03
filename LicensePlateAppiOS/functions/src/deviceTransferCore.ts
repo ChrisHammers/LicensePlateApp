@@ -241,7 +241,10 @@ export function buildDeviceTransferRedeemedMetadata(input: {
   childUserId: string;
   familyId: string;
   codeId: string;
-  /** The uid that made the call — the new device's throwaway session, or an adult's. */
+  /**
+   * The uid that made the call — the new device's throwaway session, an adult's, or a child's
+   * own account that is kept (in a family, or removed with the data kept).
+   */
   redeemedByUserId: string;
   /** Whether the redeeming session's provisional child account was cleaned up. */
   discardedProvisionalAccount: boolean;
@@ -277,7 +280,14 @@ export function buildDeviceTransferRedeemedMetadata(input: {
  *    device setup — a parent who sets the new device up from their own session keeps it);
  *  - only an UNCONSENTED one (no `activeFamilyId`): a consented child's account is a live,
  *    parent-approved account and deleting it would destroy exactly the history FR-84 exists
- *    to preserve, for the wrong child.
+ *    to preserve, for the wrong child;
+ *  - only one NO family has ever admitted (`wasEverInFamily` not true, the same test as
+ *    `isNeverConsentedProvisionalChildUserData`, repeated here because this module imports
+ *    nothing). A child a parent removed while keeping the data has no `activeFamilyId`
+ *    either, and its old device redeems with that existing uid (hand-me-down device). It is
+ *    not residue: retention row 3 keeps it 12 months, and only the full deletion routine may
+ *    remove it. This short discard would delete the user document and strand the rest where
+ *    no job and no parent action can reach it. (Added 2026-12-03.)
  */
 export function mayDiscardRedeemingProvisionalAccount(input: {
   redeemerUserId: string;
@@ -288,6 +298,7 @@ export function mayDiscardRedeemingProvisionalAccount(input: {
   const data = input.redeemerUserData;
   if (!data) return false;
   if (data.isChildAccount !== true) return false;
+  if (data.wasEverInFamily === true) return false;
   const activeFamilyId = data.activeFamilyId;
   return typeof activeFamilyId !== "string" || activeFamilyId.length === 0;
 }
