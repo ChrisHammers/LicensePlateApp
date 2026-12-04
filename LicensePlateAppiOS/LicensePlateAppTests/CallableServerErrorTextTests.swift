@@ -202,6 +202,9 @@ struct CallableServerErrorTextTests {
     static let newReasons = [
         "invite_not_pending", "already_in_family", "share_code_expired",
         "share_code_own", "invite_expired", "trip_family_only",
+        // Owner 2026-12-03 ("Codes for them make sense."): four refusals when an invite is sent.
+        "recipient_friend_cap_reached", "already_friends",
+        "trip_invite_already_participant", "trip_invite_family_only",
     ]
 
     private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))
@@ -235,6 +238,86 @@ struct CallableServerErrorTextTests {
         #expect(key(.failedPrecondition, "invite_expired", .respondToTripInvite) == "callable.error.invite_expired")
         #expect(key(.failedPrecondition, "trip_family_only", .respondToTripInvite)
             == "callable.error.trip_family_only_join")
+    }
+
+    // MARK: - 2026-12-03 (third build): four refusals when an invite is sent
+
+    @Test func theFourSendReasonsGetTheirOwnSentences() {
+        func key(_ code: FunctionsErrorCode, _ reason: String, _ callable: Callable) -> String {
+            CallableServerErrorText.messageKey(code: code, reason: reason, callable: callable)
+        }
+        #expect(key(.failedPrecondition, "recipient_friend_cap_reached", .sendFriendInvite)
+            == "callable.error.recipient_friend_cap")
+        #expect(key(.alreadyExists, "already_friends", .sendFriendInvite)
+            == "callable.error.already_friends")
+        #expect(key(.failedPrecondition, "trip_invite_already_participant", .sendTripInvite)
+            == "callable.error.already_on_trip")
+        #expect(key(.failedPrecondition, "trip_invite_family_only", .sendTripInvite)
+            == "callable.error.trip_family_only_invite")
+        // The send-path family-only sentence is not the accept path's (written for the joiner).
+        #expect("callable.error.trip_family_only_invite".localized
+            != "callable.error.trip_family_only_join".localized)
+        // The recipient's cap is not the sender's own cap.
+        #expect("callable.error.recipient_friend_cap".localized != "callable.error.friend_cap".localized)
+        // Without a reason (an older server) both send callables keep today's by-code sentence.
+        #expect(CallableServerErrorText.messageKey(code: .failedPrecondition, reason: nil, callable: .sendTripInvite)
+            == "callable.error.trip_invite_not_possible")
+    }
+
+    @Test func theFriendMapperShowsTheTwoSendFriendInviteSentences() {
+        let cap = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Recipient has reached friend cap",
+                             reason: "recipient_friend_cap_reached"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(cap.localizedDescription == "callable.error.recipient_friend_cap".localized)
+        #expect(cap.code == FunctionsErrorCode.failedPrecondition.rawValue)
+        // Analytics keep the server's own message, so the failure is classified by it.
+        #expect(CallableServerErrorText.analyticsDescription(of: cap) == "Recipient has reached friend cap")
+
+        let friends = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.alreadyExists, message: "Friendship already exists", reason: "already_friends"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(friends.localizedDescription == "callable.error.already_friends".localized)
+        #expect(friends.code == FunctionsErrorCode.alreadyExists.rawValue)
+
+        // The same two refusals from an older server (no reason) keep today's sentences.
+        let oldCap = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Recipient has reached friend cap"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(oldCap.localizedDescription == "Create an account to use Friends & Family features.".localized)
+        let oldFriends = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.alreadyExists, message: "Friendship already exists"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(oldFriends.localizedDescription == "A friend request already exists for this user.".localized)
+    }
+
+    @Test func theTripInviteMapperShowsTheTwoSendTripInviteSentences() {
+        let aboard = TripInviteRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "User is already a participant in this trip",
+                             reason: "trip_invite_already_participant"),
+            callable: .sendTripInvite
+        ) as NSError
+        #expect(aboard.localizedDescription == "callable.error.already_on_trip".localized)
+
+        let familyOnly = TripInviteRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Trips that include a child are limited to that child's family",
+                             reason: "trip_invite_family_only"),
+            callable: .sendTripInvite
+        ) as NSError
+        #expect(familyOnly.localizedDescription == "callable.error.trip_family_only_invite".localized)
+        #expect(CallableServerErrorText.analyticsDescription(of: familyOnly)
+            == "Trips that include a child are limited to that child's family")
+
+        // A child target is refused with no reason (FR-24): still the non-disclosing sentence.
+        let childTarget = TripInviteRepository.userFacingCallableError(
+            Self.serverError(.permissionDenied, message: "User is not searchable by this method"),
+            callable: .sendTripInvite
+        ) as NSError
+        #expect(childTarget.localizedDescription == "callable.error.trip_invite_not_possible".localized)
     }
 
     @Test func anUnknownReasonGivesExactlyTheReasonlessResultForEveryCodeAndCallable() {

@@ -28,13 +28,17 @@ import { FakeDocumentSnapshot, type FakeFirestore } from "./testSupport/fakeFire
 import { createFamily, respondToFamilyInvite_UserStep } from "./family";
 import { cancelTripInvite, respondToTripInvite } from "./tripInvites";
 import {
+  ALREADY_FRIENDS_REASON,
   ALREADY_IN_FAMILY_REASON,
   CALLABLE_REFUSAL_REASONS,
   INVITE_EXPIRED_REASON,
   INVITE_NOT_PENDING_REASON,
+  RECIPIENT_FRIEND_CAP_REACHED_REASON,
   SHARE_CODE_EXPIRED_REASON,
   SHARE_CODE_OWN_REASON,
   TRIP_FAMILY_ONLY_REASON,
+  TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
+  TRIP_INVITE_FAMILY_ONLY_REASON,
 } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
@@ -78,8 +82,20 @@ describe("the reason list", () => {
         SHARE_CODE_EXPIRED_REASON,
         SHARE_CODE_OWN_REASON,
         TRIP_FAMILY_ONLY_REASON,
+        RECIPIENT_FRIEND_CAP_REACHED_REASON,
+        ALREADY_FRIENDS_REASON,
+        TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
+        TRIP_INVITE_FAMILY_ONLY_REASON,
       ].sort()
     );
+  });
+
+  it("the send-path family-only reason is not the accept path's", () => {
+    expect(TRIP_INVITE_FAMILY_ONLY_REASON).toBe("trip_invite_family_only");
+    expect(TRIP_INVITE_FAMILY_ONLY_REASON).not.toBe(TRIP_FAMILY_ONLY_REASON);
+    expect(RECIPIENT_FRIEND_CAP_REACHED_REASON).toBe("recipient_friend_cap_reached");
+    expect(ALREADY_FRIENDS_REASON).toBe("already_friends");
+    expect(TRIP_INVITE_ALREADY_PARTICIPANT_REASON).toBe("trip_invite_already_participant");
   });
 });
 

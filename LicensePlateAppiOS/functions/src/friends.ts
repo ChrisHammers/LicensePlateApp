@@ -18,7 +18,11 @@ import {
 import { friendInviteExpiresAtMillis } from "./retentionCore";
 import { friendshipEdgeId } from "./inviteRelationshipGate";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
-import { INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
+import {
+  ALREADY_FRIENDS_REASON,
+  INVITE_NOT_PENDING_REASON,
+  RECIPIENT_FRIEND_CAP_REACHED_REASON,
+} from "./callableRefusalReasons";
 
 const db = admin.firestore();
 
@@ -72,7 +76,8 @@ export const sendFriendInvite = enforcedCallable(
     if (!recipientCap.canAdd) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "Recipient has reached friend cap"
+        "Recipient has reached friend cap",
+        { reason: RECIPIENT_FRIEND_CAP_REACHED_REASON }
       );
     }
 
@@ -108,7 +113,8 @@ export const sendFriendInvite = enforcedCallable(
     if (friendshipDoc.exists) {
       throw new functions.https.HttpsError(
         "already-exists",
-        "Friendship already exists"
+        "Friendship already exists",
+        { reason: ALREADY_FRIENDS_REASON }
       );
     }
 

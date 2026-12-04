@@ -57,6 +57,7 @@ import {
   inviteRateLimitDocId,
 } from "./inviteRateLimitCore";
 import { friendshipEdgeId } from "./inviteRelationshipGate";
+import { TRIP_INVITE_ALREADY_PARTICIPANT_REASON } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -284,11 +285,14 @@ describe("sender-membership gate", () => {
     });
   });
 
-  it("the 'already a participant' reply carries no details (FR-24 surface; owner not yet asked)", async () => {
+  it("the 'already a participant' reply carries trip_invite_already_participant (owner 2026-12-03)", async () => {
+    // Only a roster member reaches this branch (the gate above), and a member can already
+    // see who is aboard, so the reason discloses nothing new.
     db().seed("trip_sessions/s1/members/friend", { role: "member" });
     const error = await sendTrip("friend", "parent").catch((e) => e);
+    expect(error.code).toBe("failed-precondition");
     expect(error.message).toBe("User is already a participant in this trip");
-    expect(error.details).toBeUndefined();
+    expect(error.details).toEqual({ reason: TRIP_INVITE_ALREADY_PARTICIPANT_REASON });
   });
 });
 

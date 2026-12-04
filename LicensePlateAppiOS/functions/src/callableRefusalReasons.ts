@@ -32,6 +32,25 @@ export const INVITE_EXPIRED_REASON = "invite_expired";
  */
 export const TRIP_FAMILY_ONLY_REASON = "trip_family_only";
 
+// Owner 2026-12-03 ("Yes that extra detail is good. Codes for them make sense."): four refusals
+// on SEND gain a reason. A child target and a child caller are still refused exactly as before
+// (those guards run earlier and carry no reason from here).
+
+/** `sendFriendInvite`: the person being invited already has the maximum number of friends. */
+export const RECIPIENT_FRIEND_CAP_REACHED_REASON = "recipient_friend_cap_reached";
+
+/** `sendFriendInvite`: the two players are already friends. */
+export const ALREADY_FRIENDS_REASON = "already_friends";
+
+/** `sendTripInvite`: the person being invited is already on this trip's roster. */
+export const TRIP_INVITE_ALREADY_PARTICIPANT_REASON = "trip_invite_already_participant";
+
+/**
+ * `sendTripInvite`: a child is on the roster (or is the sender) and the invite would break the
+ * family-only rule. Not `trip_family_only`: that one is the accept path's, worded for the joiner.
+ */
+export const TRIP_INVITE_FAMILY_ONLY_REASON = "trip_invite_family_only";
+
 /** Every reason this module defines, for parity checks against the app's table. */
 export const CALLABLE_REFUSAL_REASONS = [
   INVITE_NOT_PENDING_REASON,
@@ -40,4 +59,8 @@ export const CALLABLE_REFUSAL_REASONS = [
   SHARE_CODE_OWN_REASON,
   INVITE_EXPIRED_REASON,
   TRIP_FAMILY_ONLY_REASON,
+  RECIPIENT_FRIEND_CAP_REACHED_REASON,
+  ALREADY_FRIENDS_REASON,
+  TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
+  TRIP_INVITE_FAMILY_ONLY_REASON,
 ] as const;

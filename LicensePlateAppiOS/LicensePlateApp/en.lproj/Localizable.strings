@@ -1994,3 +1994,7 @@
 "callable.error.invite_expired" = "This invite has expired. Ask for a new one.";
 "callable.error.trip_family_only_join" = "You can't join this trip. Everyone on it would have to be in the same family.";
 "callable.error.code_not_usable_here" = "This code can't be used here. Check that it's the right kind of code.";
+"callable.error.recipient_friend_cap" = "This player has reached the maximum number of friends.";
+"callable.error.already_friends" = "You're already friends with this player.";
+"callable.error.already_on_trip" = "This player is already on this trip.";
+"callable.error.trip_family_only_invite" = "This player can't be added to this trip. When a child is on a trip, everyone on it has to be in that child's family.";

@@ -38,7 +38,10 @@ import {
   CHILD_FAMILY_ONLY_TRIP_MESSAGE,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
 } from "./childAccountCore";
-import { TRIP_FAMILY_ONLY_REASON } from "./callableRefusalReasons";
+import {
+  TRIP_FAMILY_ONLY_REASON,
+  TRIP_INVITE_FAMILY_ONLY_REASON,
+} from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -144,16 +147,18 @@ describe("FR-38: the other direction, and the child as sender", () => {
   });
 
   /**
-   * FR-24 names `sendTripInvite` as an oracle-sensitive surface ("no `details` payload"); the
-   * owner has not ruled on reasons here, so the family-only refusal on SEND stays reason-less.
-   * Pinned so that adding one later is a deliberate change.
+   * Owner 2026-12-03 ("Codes for them make sense."): the family-only refusal on SEND carries
+   * `trip_invite_family_only` — for an adult sender and for the child sender alike. The child
+   * is already on the roster, so the reason tells the sender nothing new. It is NOT the
+   * accept path's `trip_family_only` (that sentence is written for the person joining).
    */
-  it("the family-only refusal on send carries no details", async () => {
+  it("the family-only refusal on send carries trip_invite_family_only", async () => {
     const fromAdult = await send({ ...BASE, toUserId: "stranger" }, "parent").catch((e) => e);
     const fromChild = await send({ ...BASE, toUserId: "stranger" }, "kid").catch((e) => e);
     for (const error of [fromAdult, fromChild]) {
+      expect(error.code).toBe("failed-precondition");
       expect(error.message).toBe(CHILD_FAMILY_ONLY_TRIP_MESSAGE);
-      expect(error.details).toBeUndefined();
+      expect(error.details).toEqual({ reason: TRIP_INVITE_FAMILY_ONLY_REASON });
     }
   });
 
@@ -164,6 +169,48 @@ describe("FR-38: the other direction, and the child as sender", () => {
       code: "failed-precondition",
       message: CHILD_FAMILY_ONLY_TRIP_MESSAGE,
     });
+  });
+});
+
+/**
+ * FR-24 after the 2026-12-03 send reasons: a child TARGET is still refused with the
+ * privacy-opt-out wording and no details, and a child CALLER's refusals other than the
+ * family-only one (which names a rule the child is already part of) carry no details either.
+ */
+describe("FR-24: child target and child caller keep today's reason-less refusals", () => {
+  beforeEach(() => {
+    db().seed("users/otherkid", {
+      userName: "OtherKid",
+      isChildAccount: true,
+      activeFamilyId: "fam2",
+    });
+    db().seed("families/fam2/members/otherkid", { role: "scout", isChild: true });
+  });
+
+  it("a child target gets the verbatim privacy-opt-out refusal with no details", async () => {
+    // A family sender with an outsider aboard, a stranger sender, and a child sender of
+    // another family: all three reach the child-joiner branch.
+    db().seed("trip_sessions/s1/members/stranger", { role: "member" });
+    const fromFamily = await send({ ...BASE, toUserId: "kid" }, "parent").catch((e) => e);
+    const fromStranger = await send({ ...BASE, toUserId: "kid" }, "stranger").catch((e) => e);
+    db().seed("trip_sessions/s2", { name: "Trip 2", createdBy: "otherkid" });
+    db().seed("trip_sessions/s2/members/otherkid", { role: "owner" });
+    const fromOtherChild = await send(
+      { tripSessionId: "s2", tripName: "Trip 2", toUserId: "kid" },
+      "otherkid"
+    ).catch((e) => e);
+    for (const error of [fromFamily, fromStranger, fromOtherChild]) {
+      expect(error.code).toBe("permission-denied");
+      expect(error.message).toBe(CHILD_TARGET_NOT_SEARCHABLE_MESSAGE);
+      expect(error.details).toBeUndefined();
+    }
+  });
+
+  it("a child caller who is not on the trip gets the membership refusal with no details", async () => {
+    const error = await send({ ...BASE, toUserId: "stranger" }, "otherkid").catch((e) => e);
+    expect(error.code).toBe("permission-denied");
+    expect(error.message).toBe("Not a member of this trip session");
+    expect(error.details).toBeUndefined();
   });
 });
 

@@ -35,6 +35,8 @@ import {
   INVITE_EXPIRED_REASON,
   INVITE_NOT_PENDING_REASON,
   TRIP_FAMILY_ONLY_REASON,
+  TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
+  TRIP_INVITE_FAMILY_ONLY_REASON,
 } from "./callableRefusalReasons";
 
 const db = admin.firestore();
@@ -111,7 +113,8 @@ export const sendTripInvite = enforcedCallable(async (data, context) => {
   if (recipientMemberSnap.exists) {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      "User is already a participant in this trip"
+      "User is already a participant in this trip",
+      { reason: TRIP_INVITE_ALREADY_PARTICIPANT_REASON }
     );
   }
 
@@ -132,10 +135,12 @@ export const sendTripInvite = enforcedCallable(async (data, context) => {
       );
     }
     // The child is already on this roster, so the sender is either that child or one of
-    // their family members — the explicit reason discloses nothing new.
+    // their family members — the explicit reason discloses nothing new. 2026-12-03 (owner):
+    // the send-path reason, not the accept path's `trip_family_only`.
     throw new functions.https.HttpsError(
       "failed-precondition",
-      CHILD_FAMILY_ONLY_TRIP_MESSAGE
+      CHILD_FAMILY_ONLY_TRIP_MESSAGE,
+      { reason: TRIP_INVITE_FAMILY_ONLY_REASON }
     );
   }
 

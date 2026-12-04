@@ -33,7 +33,11 @@ import {
   CHILD_CALLER_NOT_SEARCHABLE_MESSAGE,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
 } from "./childAccountCore";
-import { INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
+import {
+  ALREADY_FRIENDS_REASON,
+  INVITE_NOT_PENDING_REASON,
+  RECIPIENT_FRIEND_CAP_REACHED_REASON,
+} from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -98,18 +102,19 @@ describe("FR-14: sendFriendInvite and children", () => {
   });
 
   /**
-   * FR-24 names `sendFriendInvite` as an oracle-sensitive surface ("no `details` payload").
-   * These refusals stay reason-less until the owner rules; pinned so a change is deliberate.
+   * Owner 2026-12-03 ("Codes for them make sense."): the recipient's cap and already-friends
+   * refusals carry a reason. Code and English message are unchanged. They are reached only
+   * after both child guards, so neither can tell a sender anything about a child.
    */
-  it("the recipient's friend cap refusal carries no details", async () => {
+  it("the recipient's friend cap refusal carries recipient_friend_cap_reached", async () => {
     db().seed("users/stranger", { userName: "Stranger", friendCount: 100 });
     const error = await send("adult", "stranger").catch((e) => e);
     expect(error.code).toBe("failed-precondition");
     expect(error.message).toBe("Recipient has reached friend cap");
-    expect(error.details).toBeUndefined();
+    expect(error.details).toEqual({ reason: RECIPIENT_FRIEND_CAP_REACHED_REASON });
   });
 
-  it("the already-friends refusal carries no details", async () => {
+  it("the already-friends refusal carries already_friends", async () => {
     db().seed("friends/adult_stranger", {
       userA: "adult",
       userB: "stranger",
@@ -118,7 +123,65 @@ describe("FR-14: sendFriendInvite and children", () => {
     const error = await send("adult", "stranger").catch((e) => e);
     expect(error.code).toBe("already-exists");
     expect(error.message).toBe("Friendship already exists");
-    expect(error.details).toBeUndefined();
+    expect(error.details).toEqual({ reason: ALREADY_FRIENDS_REASON });
+  });
+
+  /** Nothing else on send gains details: the sender's own cap and a pending duplicate. */
+  it("the sender's own cap and a pending duplicate still carry no details", async () => {
+    db().seed("users/adult", { userName: "Grown", friendCount: 100 });
+    const ownCap = await send("adult", "stranger").catch((e) => e);
+    expect(ownCap.code).toBe("resource-exhausted");
+    expect(ownCap.message).toBe("Friend cap reached (100)");
+    expect(ownCap.details).toBeUndefined();
+
+    db().seed("users/adult", { userName: "Grown" });
+    db().seed("invites/pending1", {
+      type: "friend",
+      fromUserId: "adult",
+      toUserId: "stranger",
+      status: "pending",
+      method: "search",
+    });
+    const pending = await send("adult", "stranger").catch((e) => e);
+    expect(pending.code).toBe("already-exists");
+    expect(pending.message).toBe("Pending invite already exists");
+    expect(pending.details).toBeUndefined();
+  });
+
+  /**
+   * FR-24: a child target and a child caller are refused exactly as before, even when the
+   * other party is at the friend cap or already a friend (the conditions that now carry a
+   * reason). The child guards run first.
+   */
+  it("FR-24: a child target or child caller gets today's refusal, never a new reason", async () => {
+    db().seed("users/stranger", { userName: "Stranger", friendCount: 100 });
+    db().seed("users/famkid", {
+      userName: "FamKid",
+      isChildAccount: true,
+      activeFamilyId: "fam1",
+      friendCount: 100,
+    });
+    db().seed("friends/adult_famkid", { userA: "adult", userB: "famkid", status: "accepted" });
+    db().seed("friends/famkid_stranger", {
+      userA: "famkid",
+      userB: "stranger",
+      status: "accepted",
+    });
+
+    for (const target of ["famkid", "lonekid"]) {
+      const error = await send("adult", target).catch((e) => e);
+      expect(error.code).toBe("permission-denied");
+      expect(error.message).toBe(CHILD_TARGET_NOT_SEARCHABLE_MESSAGE);
+      expect(error.details).toBeUndefined();
+    }
+    for (const sender of ["famkid", "lonekid"]) {
+      const error = await send(sender, "stranger").catch((e) => e);
+      expect(error.code).toBe("permission-denied");
+      expect(error.message).toBe(CHILD_CALLER_NOT_SEARCHABLE_MESSAGE);
+      // Today's caller refusal: the child-restriction reason the app already reads, and
+      // nothing else.
+      expect(error.details).toEqual({ reason: "child_account" });
+    }
   });
 
   it("regression: adult to adult still works", async () => {

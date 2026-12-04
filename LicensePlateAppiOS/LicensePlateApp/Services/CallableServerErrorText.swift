@@ -70,6 +70,17 @@ enum CallableServerErrorText {
         // respondToTripInvite (accept): joining would mix a child with players outside that
         // child's family.
         "trip_family_only": "callable.error.trip_family_only_join",
+        // 2026-12-03 (owner: "Codes for them make sense."): four refusals when an invite is
+        // sent. A child target or child caller is still refused with no reason (FR-24).
+        // sendFriendInvite: the person invited already has the maximum number of friends.
+        "recipient_friend_cap_reached": "callable.error.recipient_friend_cap",
+        // sendFriendInvite: the two players are already friends.
+        "already_friends": "callable.error.already_friends",
+        // sendTripInvite: the person invited is already on the trip's roster.
+        "trip_invite_already_participant": "callable.error.already_on_trip",
+        // sendTripInvite: a child is on the trip (or is the sender) and the person invited
+        // would break the family-only rule. The accept path's sentence is the one above.
+        "trip_invite_family_only": "callable.error.trip_family_only_invite",
     ]
 
     /// The two reasons that predate the table keep their original condition on the code (and,
@@ -126,8 +137,9 @@ enum CallableServerErrorText {
             // internal (no reason) falls to the generic message below.
             return "callable.error.transfer_failed"
         case (.permissionDenied, .sendTripInvite), (.failedPrecondition, .sendTripInvite):
-            // Non-member sender, child target (deliberately non-disclosing), already on the
-            // trip, child-family-only trip.
+            // Non-member sender, child target (deliberately non-disclosing), the relationship
+            // gate; and, from an older server with no reason, already on the trip and
+            // child-family-only trip (a current server sends a reason for those two).
             return "callable.error.trip_invite_not_possible"
         // Gone, or a failed-precondition with no reason: an older server, or a refusal that
         // carries none on purpose (the registered-account refusal and a missing familyId on

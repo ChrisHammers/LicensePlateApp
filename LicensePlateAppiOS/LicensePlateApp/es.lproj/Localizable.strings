@@ -1985,3 +1985,7 @@
 "callable.error.invite_expired" = "Esta invitación venció. Pide una nueva.";
 "callable.error.trip_family_only_join" = "No puedes unirte a este viaje. Todas las personas del viaje tendrían que ser de la misma familia.";
 "callable.error.code_not_usable_here" = "Este código no se puede usar aquí. Revisa que sea el tipo de código correcto.";
+"callable.error.recipient_friend_cap" = "Este jugador alcanzó el número máximo de amigos.";
+"callable.error.already_friends" = "Este jugador ya es tu amigo.";
+"callable.error.already_on_trip" = "Este jugador ya está en este viaje.";
+"callable.error.trip_family_only_invite" = "No se puede agregar a este jugador a este viaje. Cuando un menor está en un viaje, todas las personas del viaje tienen que ser de la familia de ese menor.";
