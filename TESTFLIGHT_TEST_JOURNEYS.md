@@ -1,8 +1,14 @@
 # TestFlight test journeys
 
-Revision 7, 2026-12-03 (evening). Written from the records and the code; no step in it has been run.
+Revision 8, 2026-12-04 (after midnight). Written from the records and the code; no step in it has been run.
 
-What changed since revision 6:
+What changed since revision 7:
+
+- Your answers of 2026-12-04. They are recorded in the new section "Your answers of 2026-12-04 (after midnight)".
+- The look at changes B, E and H on your phones is now written down as three checks, U1, U2 and U3, in that section. Earlier revisions named "checks U1 and U2" but the steps were never in this file; they were only in a chat message. Change G has no step on a phone.
+- No journey and no step of the TestFlight run changed. The count is unchanged.
+
+What revision 7 changed (kept for the record):
 
 - Your answers of 2026-12-03 (evening). They are recorded in the new section "Your answers of 2026-12-03 (evening)".
 - Production, two changes, each on your word. The App Check debug token "Phone Xcode" was deleted at 02:25 UTC on 2026-12-04 (21:25 Eastern on December 3); production now has no debug token (P2 (c)). The token-creator role was granted to the functions' account at 02:48 UTC (21:48 Eastern) and read back (P2 (d)). Your first answer on the role was "not yet"; later that evening you wrote "please implement". A new document, `OPERATOR_TOKEN_CREATOR_ROLE.md`, explains the role, how to check it and how to undo it. No device move has run on production yet: J9-1 is the proof.
@@ -507,11 +513,74 @@ The numbers answer the eight decisions of my afternoon report: 1 the debug token
 - **"Still mine will be checked next".** Recorded. What is still yours is under "Still open" below.
 - **The second captain** (your point 2 above the decisions). Recorded: choosing a member as a second captain is a to-do for after release. See J14 and "Not covered on TestFlight".
 
+## Your answers of 2026-12-04 (after midnight)
+
+> Decision 1. TEll me how to test this exactly.
+>
+> DEcision 2. Build later.  We have process. So we can make that a tool easily later.
+>
+> Decision 3. Make forgot password an immediate post MVP fix.
+>
+> Decision 4. That is fine for Guest, little info is on the server. None of their trips should be.
+>
+> Decision 5. What is easier, and still legal, adding them to the policy or removing them? What makes sense?
+>
+> Decision 6. Let's do it how you recommend, as I have zero experience with it.
+>
+> Decision 7. We will run production deloy once we are done making any changes. And the branch is merged to main, make a release branch.  And we tag the release.
+>
+> Decision 8.  I have nothing in git for me to push...
+
+What follows from each:
+
+- **1. The look at B, E, G and H.** The steps are below, as checks U1 to U3.
+- **2. The operator deletion tool.** Build later (SRS later list, L20). Until then the requests of `OPERATOR_ACCOUNT_DELETION_BY_HAND.md`, section 8, get the holding reply.
+- **3. "Forgot password".** The first item after the MVP release (L19). Until then a reset is sent from the Firebase console (duty B8).
+- **4. Guests.** No "Delete Account" for a guest; recorded. One thing you said is not what the code does: a guest's trips are on the server. This is reported to you; nothing was changed. See "Found on 2026-12-04" below.
+- **5. Records that still name a deleted account.** Answered in the chat: removing is easier than describing them in the policy. Nothing was built. It waits for your word.
+- **6. The narrower token-creator role.** Yes, in the recommended order: nothing before this run; afterwards dev first, one device move tested there, then production on your word (L21).
+- **7. The release order.** Recorded as duty G6: every change finished and committed, `feature/MVPPush` merged into `main`, a release branch, a tag, and then the production deploy (P3 and P4 of this document) from that tag.
+- **8. The website.** The six commits are on the branch `coppa/policy-documents` of the website repository. Your checkout is on `main`, so it shows nothing to push. To publish, in your checkout: `git merge coppa/policy-documents`, then `git push` (duty F10).
+
+### The look at B, E and H before they are committed (checks U1, U2, U3)
+
+This is not a step of the TestFlight run. It is done with the Debug build from Xcode of your current tree, against dev. The steps were derived from the code and checked by a second reader (job `wf_86401989-a6c`). None has been run.
+
+What you need:
+
+- Two phones with two adult accounts that have an e-mail address and a password. "Parent phone" is your account. "Second phone" is any other adult account (your wife's, or one of your test adults).
+- The new build on the parent phone. The second phone needs the new build only for U3.
+- The two accounts are not friends, and no friend request is waiting between them. (Read on dev on 2026-12-04, about 00:30 Eastern: your account has no friends and no waiting friend request.)
+- Both phones online.
+
+| Check | Phone | Do | Expect | If you see this instead |
+|---|---|---|---|---|
+| U1 (change B) | Parent phone | Tap your profile picture at the top right. Tap "Friends", then "+", then "Create Share Code". Write down the code and tap "Close". Tap "+" again, then "Enter Share Code". Type that same code and tap "Send Request". Read the alert, tap "OK", then "Cancel". Note the time: the code works for 15 minutes, and U2 uses it again. | An alert "Error": "That's your own share code. Share it with the person you want to invite." | "This code can't be used. It may have expired, or it may be your own code." means the phone does not have the new build, or dev does not have change B. |
+| U2 (change E), part 1 | Parent phone | Tap "+", then "Search for Friend". Type the second account's username. Its row appears under "Results" with "Add". Do NOT tap "Add". Do not touch the search field again. Leave this sheet open. | The row with "Add" stays on the screen. | — |
+| U2, part 2 | Second phone | Within 15 minutes of U1: profile picture, "Friends", "+", "Enter Share Code". Type the parent's code and tap "Send Request". On "Friend Invite" tap "Accept". Wait for "Friend request accepted!". Tap "Done", then "Cancel". | "Friend request accepted!" | If it does not appear, stop and tell me. Part 3 would then show the old sentence for another reason. |
+| U2, part 3 | Parent phone | On the sheet you left open, tap "Add" on the row. Read the alert, tap "OK", then "Cancel". | An alert "Error": "You're already friends with this player." | "A friend request already exists for this user." means change E is missing on the phone or on dev. If the row is gone, tell me: then change E has no step on a phone and only its unit tests show it. |
+| U3 (change H) | Either phone, with the new build | Profile picture, "Profile". Under "Authentication Status" tap "Sign Out". A spinner shows for a moment, then the page comes back. Tap "Sign In or Create Account". Type the account's e-mail address. Type a wrong password by hand; do not accept a password the phone offers. Tap "Sign In". Read the alert and tap "OK". Then type the right password and tap "Sign In". | An alert "Error": "Invalid email or password." | "Unknown Network Error. Please try again later." means change H is not in the build. "You are currently offline. Please check your connection." means the phone is offline; try again. |
+
+Notes:
+
+- **U2 is an inference.** The code filters the search results only when the search runs, so the row should stay on the screen while the two accounts become friends. That was never run. It also means J14-4 and "Not covered on TestFlight" are wrong where they say this sentence cannot be caused from the app. They are left as they are until your run shows it.
+- **U3 signs the phone out.** Sign Out deletes what the app stored on that phone for the account. Signing in again should bring it back from the server; that restore was not traced in the code. Use the phone whose stored data matters less.
+- **Change G has no step on a phone.** G changes one case: a child from outside the family is invited onto a trip that has a child on it. The app never offers such a child in the invite list (the list holds your friends and your own family; a child can be nobody's friend). Inviting an adult from outside the family (J14-8) shows the same long sentence with or without G. G is shown by its server unit tests only.
+- **Optional, once, for the translations.** Set the phone to Spanish and repeat U1 with a new code. Expect "Ese es tu propio código para compartir. Compártelo con la persona que quieres invitar." Then set the language back.
+- **Afterwards.** Nothing on dev has to be undone. The two accounts stay friends on dev; remove the friendship only if you want to run U2 again (profile picture, "Friends", swipe the row, "Remove friend", confirm). Before the TestFlight run, delete the Xcode-built app from each phone.
+
+### Found on 2026-12-04 (reported, nothing changed)
+
+- **A guest's trips are uploaded.** A person aged 13 or over who plays without an account gets an anonymous account on the server after the age answer. Each trip, each plate found, and (if the phone allows location) a rounded location of each find are uploaded, and the server adds XP, achievement and stats records. Read in the current code by two readers. Seen in dev data from an older build: one guest account of September 2026 has two trips on the server, one with a found plate and its location. Not run with the current build. The Terms say "Guest progress is stored on your device", and the onboarding button reads "Continue as Guest (no sync)". The data is deleted 36 months after the guest's last use; a guest has no way to ask for an earlier deletion from the app.
+- **Six kinds of records still name a deleted account**, not three. The three known ones: late-sync markers, the closed family's record (family name and creator id), and the parent's id on a child's consent record. Three more: the account id inside the names of some trip events (a removal from a trip, and a trip ended because a child left); stats and XP records the server creates under the placeholder id after a deletion (seen in dev data: five of each); and the family name in plain text in the "family created" log entry, for 12 months.
+
 ### Still open
 
 - Your look at Firebase console → App Check → Apps: is App Attest registered on production (P2 (a))?
 - The DeviceCheck key for production (P2 (b)): yours to upload.
 - The secret keys `RESEND_API_KEY` and `WELCOME_EMAIL_FROM` on production (P2 (e)): yours, before P4.
-- Your look at changes B and E (checks U1 and U2), and at changes G and H, before they are committed ("Will test later").
-- Your push of the website commits ("I'll do later").
+- Your look at changes B, E and H (checks U1, U2, U3 above). G has no step on a phone. I commit each on your word.
+- Your merge and push of the six website commits (branch `coppa/policy-documents`; duty F10), on the day of the release (duty G6).
+- Your word on the records that still name a deleted account: remove them (my recommendation) or describe them in the policy.
+- Your word on the guest finding: stop uploading a guest's trips, or change the Terms sentence and the onboarding button.
 - Two points that no run has settled: whether your phone still holds the moved child's session after the deletion in J10-4 (the code does not settle it; already in the list of revision 5; J10-5 and J10-7 show it), and which layout of the "Account" screen a reused phone shows in J9-6 and J10-7 (an inference; see "The parent needs a device after the move").

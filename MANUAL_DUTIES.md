@@ -119,6 +119,13 @@ confirming the request comes from the account's owner or the child's parent (own
 - **Source:** in-app Privacy Policy: "Previous versions are available on request."
 - **To automate:** archive each published version on the website with its date.
 
+### B8 — A password reset asked for by email
+- **Do:** send the reset e-mail from the Firebase console ("Authentication", "Users", the user's row, the menu with three dots, "Reset password"). Only when the request came from the account's own address; the reset e-mail then goes only to that address. A request from another address gets Reply 3 of `OPERATOR_ACCOUNT_DELETION_BY_HAND.md` and no reset.
+- **When:** on each request.
+- **Starts:** the first build that other people use (TestFlight testers outside the family, or launch).
+- **Source:** the app has no "forgot password" link (searched 2026-12-04); `OPERATOR_ACCOUNT_DELETION_BY_HAND.md`, Path 2.
+- **To automate:** the "forgot password" link in the app. Owner 2026-12-04: "Make forgot password an immediate post MVP fix." (`COPPA_SRS_v3.md`, L19). This duty ends when the link ships.
+
 ---
 
 ## C. Settings that must stay where they are
@@ -225,7 +232,7 @@ unless the text version is bumped in the same commit.
 | F7 | A TestFlight build with one full consent run. The App Attest path that every real user takes has never been exercised | `SECURITY_PROGRAM.md` §7.2 |
 | F8 | App Store Connect: privacy-policy link, privacy answers from `.claude/board/f37-mapping-table.txt`, age rating, not the Kids Category. The "used to track you" answer is No on the app's present set-up, and is on the counsel list (N2) | `COPPA_SRS_v3.md` FR-81 and §7.1 |
 | F9 | A native speaker reads the Spanish and French policy, consent and email text | `COPPA_SRS_v3.md` FR-65 and §7.1 |
-| F10 | Publish the website policy only when the app build it describes has shipped. Pushing the website branch publishes it | `COPPA_SRS_v3.md` NP-2 / NP-3; reading page approved 2026-11-19 |
+| F10 | Publish the website policy only when the app build it describes has shipped. Pushing the website branch publishes it **[2026-12-04: six commits wait on the local branch `coppa/policy-documents` of the website repository (`/Users/christopherhammers/Documents/GitHub/RoadTripRoyaleWebsite`; the branch is checked out in a second folder, `.claude/worktrees/website-coppa` of the app repository). The owner's checkout is on `main`, which is why it shows nothing to push. To publish: in his checkout `git merge coppa/policy-documents`, then `git push`. The branch changes only `messages/en.json`, `messages/es-419.json` and `messages/fr-CA.json`; `main` has one commit the branch lacks (`Footer.tsx`), so the two cannot conflict. Part of the release order, G6.]** | `COPPA_SRS_v3.md` NP-2 / NP-3; reading page approved 2026-11-19 |
 | F11 | Put the yearly review (E1) in a calendar | `COPPA_SRS_v3.md` §7.1 |
 | F12 | Clear test children and families out of the dev project, or accept the standing finding in D1, so a clean nightly log means something | Handoff note 2026-11-19 |
 | F13 | Set the three version labels once to the release text: `CONSENT_TEXT_VERSION`, `CONSENT_POLICY_VERSIONS.privacyPolicy` and `CONSENT_NOTICE_TEXT_VERSION` (`functions/src/childAccountCore.ts`), plus the Swift `ConsentScopeCatalog.consentTextVersion`, both `consentScopeCatalog.v1.json` fixtures and every test pin of them. Pre-release wording edits (2026-11-24, 2026-12-01) kept the old labels, so today's labels do not name today's text | Owner, 2026-12-01: nothing is released, keep the version and change the date |
@@ -242,6 +249,7 @@ unless the text version is bumped in the same commit.
 | G3 | If an SDK, a permission or the privacy manifest changed: redo the App Store privacy answers (F8) | FR-81 | A test that compares the manifest with a saved copy |
 | G4 | If policy text changed: website and app go out together (F10), old version saved (B7), E4 decided | NP-2 | — |
 | G5 | Website and app say the same: privacy policy, terms, retention and safe driving text, in English, es-419 and fr-CA. Change both sides in the same piece of work, and compare them before each release. On 2026-12-03 the comparison was run by hand with a scratch script (privacy and terms, character for character): privacy equal; terms equal except the date (app August 8, 2026, website November 17, 2026 — owner to decide); safe driving is two different writings on the two sides (owner to decide which is kept) **[2026-12-03, evening: the Terms date is now equal on both sides, November 17, 2026 (app commit `36fce1dc`; the website already had it). Safe driving: owner, "Keep them separate for now." — the two writings stay different on purpose until he says otherwise, and the comparison skips them.]** | Owner 2026-12-03: "website and app should always be in sync on policy, terms, [retention] and safe driving policy text"; `COPPA_SRS_v3.md` §7.1 TWENTIETH ROUND | A script in the repository that reads the app's three `Localizable.strings` and the website's three `messages/*.json` and fails on any difference (skipping the safe-driving texts while the owner keeps them separate, 2026-12-03) |
+| G6 | The release order. Owner 2026-12-04: "We will run production deloy once we are done making any changes. And the branch is merged to main, make a release branch. And we tag the release." In steps: (1) every change is finished and committed on `feature/MVPPush`, the four waiting changes B, E, G, H included; (2) `feature/MVPPush` is merged into `main` (on 2026-12-04 `main` had no commit of its own, so this is a fast-forward); (3) a release branch is made from `main`; (4) the release is tagged; (5) the production deploy runs from that tag, indexes first, then functions and rules, each production write on the owner's yes; (6) the TestFlight archive is built from the same tag; (7) the website branch is merged and pushed the same day (F10). Names proposed and not yet confirmed by him: branch `release/1.0`, tag `v1.0-b` plus the build number of the archive | Owner 2026-12-04; `COPPA_SRS_v3.md` §7.1 TWENTY-SECOND ROUND | A release script that refuses to deploy from anything but a tag |
 
 ---
 

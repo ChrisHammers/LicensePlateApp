@@ -180,6 +180,8 @@ Way 1 and Way 2 differ in one point. With Way 1 the functions' account may also 
 
 Recommendation: after the TestFlight run, change dev to Way 2, test one device move there, then change production the same way. Each of these is a change that needs your word.
 
+**Owner's decision, 2026-12-04: yes, in this order.** His words: "Let's do it how you recommend, as I have zero experience with it." So nothing changes before the TestFlight run. After it: dev is changed to Way 2 and one device move is tested on dev. Only if that passes is production changed the same way, and I ask again before that change, as before every write on production. If the move fails on dev, dev goes back to Way 1 and production is not touched. It is on the later list of the SRS (`COPPA_SRS_v3.md`, L21).
+
 ---
 
 ## 10. Do not confuse it with

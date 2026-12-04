@@ -95,7 +95,7 @@ If the deletion stops half-way, it can still be finished: the sign-in stays unti
 
 ### Path 2 — the person forgot the password
 
-The app has no "forgot password" link. You send the reset e-mail from the Firebase console:
+The app has no "forgot password" link. (Owner, 2026-12-04: "Make forgot password an immediate post MVP fix." It is the first item after the MVP release; `COPPA_SRS_v3.md`, L19. Until then this path is the only way.) You send the reset e-mail from the Firebase console:
 
 1. Check that the request came **from the address of the account**. If it came from another address, send Reply 3 and stop. If they answer that they can no longer use that address, it is a section 8 case.
 2. Firebase console, project `roadtrip-royale-b694d`, "Authentication", "Users". Search for that e-mail address.
@@ -213,6 +213,8 @@ For these, **do not improvise**. Send Reply 7, note the date, and tell the owner
 What is needed is a small operator tool: a script, not a part of the app, that runs the same server code the app uses and deletes the login entry last. It would have a practice run that changes nothing, would ask for a typed confirmation, and would write the deletion record with a name that shows an operator did it. It was designed on 2026-12-03 and is **not built**. Building it is the owner's decision. To run it on production it needs a key for running scripts against production, which only the owner can create. (That key is not the token-creator role of `OPERATOR_TOKEN_CREATOR_ROLE.md`; the two have nothing to do with each other.)
 
 Recommendation: build it before the app has real users.
+
+**Owner's decision, 2026-12-04: build later.** His words: "Build later. We have process. So we can make that a tool easily later." It is on the later list of the SRS (`COPPA_SRS_v3.md`, L20). Until it is built, the cases of this section get Reply 7. What follows from the decision (my note, not his words): the 30 days of the Privacy Policy start on the day such a request arrives, so the tool has to be built and run within those 30 days at the latest.
 
 Also not written down yet: **how a parent is confirmed** in these cases. The child's account has no e-mail address. The only stored link is the account of the adult who gave the consent. Whether matching the sender's address to that account is enough is a question for a lawyer.
 
