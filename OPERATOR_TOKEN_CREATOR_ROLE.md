@@ -182,6 +182,15 @@ Recommendation: after the TestFlight run, change dev to Way 2, test one device m
 
 **Owner's decision, 2026-12-04: yes, in this order.** His words: "Let's do it how you recommend, as I have zero experience with it." So nothing changes before the TestFlight run. After it: dev is changed to Way 2 and one device move is tested on dev. Only if that passes is production changed the same way, and I ask again before that change, as before every write on production. If the move fails on dev, dev goes back to Way 1 and production is not touched. It is on the later list of the SRS (`COPPA_SRS_v3.md`, L21).
 
+**Owner's question, 2026-12-04 (morning): "Why are we doing this after testflight? Are we changing before release or after?"** The answer given to him:
+
+- "After the TestFlight run" does not mean "after the store release". The record above did not say on which side of the release the change falls.
+- Why not before the TestFlight run: Way 1 is the only setting a device move has ever run with, and that was on dev. On production no device move has run yet; the TestFlight run (J9-1) is the first one. If the setting changed before that run and the move failed, the failure would have two possible causes.
+- Before or after the release: my recommendation is after the release. Way 2 is a tightening, not a repair: Way 1 opens no way in from outside (see the list above). His rule of 2026-11-21 keeps tightening for after the release, and each change of this setting needs a device move tested on dev and again on production.
+- If he wants it before the release instead, the cost is: two settings changes and one device move on dev; then, on his yes, the same two changes on production and one device move with the TestFlight build.
+
+His choice between the two is open. Until he chooses, nothing changes on either project.
+
 ---
 
 ## 10. Do not confuse it with

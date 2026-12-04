@@ -1,8 +1,15 @@
 # TestFlight test journeys
 
-Revision 8, 2026-12-04 (after midnight). Written from the records and the code; no step in it has been run.
+Revision 9, 2026-12-04 (morning). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 7:
+What changed since revision 8:
+
+- Your answers of 2026-12-04 (morning). They are recorded in the new section "Your answers of 2026-12-04 (morning)".
+- U1, U2 and U3 passed on your phones. Changes B, E, G and H are committed: `0184ea6a`, `c7508be8`, `a7e3eab8`, `2e4c2910`.
+- J14-4 and one row of "Not covered on TestFlight" said that the sentence "You're already friends with this player." cannot be caused from the app. Your run of U2 caused it. Both places now say so. The steps of J14-4 did not change.
+- No journey and no step of the TestFlight run changed. The count is unchanged.
+
+What revision 8 changed (kept for the record):
 
 - Your answers of 2026-12-04. They are recorded in the new section "Your answers of 2026-12-04 (after midnight)".
 - The look at changes B, E and H on your phones is now written down as three checks, U1, U2 and U3, in that section. Earlier revisions named "checks U1 and U2" but the steps were never in this file; they were only in a chat message. Change G has no step on a phone.
@@ -244,7 +251,7 @@ Correction: revision 5 and my morning report spoke of a role change that offers 
 | J14-1 | First note the iOS version of your wife's phone (Settings → General → About) in your results. Wife's phone: install from TestFlight and open the app. Go through "Get Started" and the safety notice. Answer the age question with her own month and year of birth. Tap "Create Account". Enter a username, her e-mail address and a password, and confirm. Note the time. On "Choose your avatar" choose one and tap "Continue". On "Create a Family" tap "Maybe Later". On "Permissions" tap "Notifications" and allow them. Tap "Continue", then "Get Started". | As in J1-2 to J1-5: the "Account" screen with "Sign In", "Create Account" and "Continue as Guest (no sync)", then the home screen. A welcome e-mail arrives in her inbox. | A new `users` document, not marked as a child, with the founder tag. `private/contact` exists (presence only). `private/fcm` exists. | Required (her account, needed for J14-2, J14-3 and J14-8); Watch (the welcome e-mail) | Checklist 6.2; Duties F15 |
 | J14-2 | After J14-8. Parent phone: Settings, "Family", "Create Share Code" (or "View Active Share Code" if a code is still active). Within 15 minutes, wife's phone: Settings, "Family", "Join Family". Enter the code and tap "Join". On "Family Invitation" tap "Accept". Note the time. | Wife's phone: "Waiting for Captain approval". Parent phone: a notification "Family Join Request", "Someone wants to join your family". | A waiting join request for her. No consent request. | Required (the request); Watch (the notification) | Code `Views/Family/JoinFamilySheet.swift:22-130`, `functions/src/family.ts:660-700` |
 | J14-3 | Parent phone: Settings, "Family", "Pending Approvals". On her request leave "This member is a child (under 13)" off. Tap "Approve". Note the time. | She is in the member list at once, as "Scout", with no "Child" badge. No e-mail is sent. Her phone shows the family. Tell me whether she had to close the app first. | Her member row with role `scout`. The audit row `AUDIT_FAMILY_JOIN_APPROVED`. No consent request and no guardianship record for her. | Required | Code `functions/src/family.ts:966-975, 1120-1130`, `Views/Family/FamilyPendingApprovals.swift:385-405` |
-| J14-4 | Right after J14-1, before J14-2: she is not yet in the family. Parent phone: Settings, "Friends", "+", "Search for Friend". Type your wife's username and tap "Add" on her row. Wife's phone: Settings, "Friends", "Requests". Open the request and tap "Accept". Then the parent phone again: "+", "Search for Friend", her username. Note the time. | First "Invite Sent". On her phone "Friend request accepted!". The second search does not list her: the search hides players who are already friends or have a request waiting. So the sentence "You're already friends with this player." cannot be caused from the app (an inference from the code). | One friendship between the two accounts, and no second invitation. | Required (the friendship, needed for J14-8); Watch (the second search) | Code `functions/src/friends.ts:104-118`, `ViewModels/AddFriendViewModel.swift:136-150`, `Views/Friends/AddFriendSheet.swift:91-160`, `Views/Friends/FriendsHub.swift:55-75` |
+| J14-4 | Right after J14-1, before J14-2: she is not yet in the family. Parent phone: Settings, "Friends", "+", "Search for Friend". Type your wife's username and tap "Add" on her row. Wife's phone: Settings, "Friends", "Requests". Open the request and tap "Accept". Then the parent phone again: "+", "Search for Friend", her username. Note the time. | First "Invite Sent". On her phone "Friend request accepted!". The second search does not list her: the search hides players who are already friends or have a request waiting. So this step cannot cause the sentence "You're already friends with this player." (Until revision 8 this cell said the sentence cannot be caused from the app at all. That was wrong: a search row left open while the friendship is made with a share code causes it. You showed that on 2026-12-04, check U2, debug build on dev. It is not a step of this journey.) | One friendship between the two accounts, and no second invitation. | Required (the friendship, needed for J14-8); Watch (the second search) | Code `functions/src/friends.ts:104-118`, `ViewModels/AddFriendViewModel.swift:136-150`, `Views/Friends/AddFriendSheet.swift:91-160`, `Views/Friends/FriendsHub.swift:55-75` |
 | J14-5 to J14-7 | Removed in revision 6. In this build no user can become a second captain, so these checks would test a state that only a hand edit of the database can make. | — | — | Removed | "What this build does with your wife" above; "Not covered on TestFlight" |
 | J14-8 | After J5-2 (and after J14-9 if you run it), before J14-2: the child is on the trip from J5-1, and your wife is your friend but not in the family. Parent phone: open the trip from J5-1. Tap "Driver & Passengers", then "Invite Passengers". Tap your wife's row (it reads "Friend"), then "Send". Read the message and tap "OK". Then tap "Cancel", and then "Close". Note the time. | An alert "Error" with the text "This player can't be added to this trip. When a child is on a trip, everyone on it has to be in that child's family." The invite sheet stays open until you tap "Cancel". Her phone gets no "New trip invite". If her row cannot be tapped (it is dimmed and shows "Invite pending"), see J14-9. If the invitation is sent with no error, stop and tell me. | No trip invitation from you to her is created at the time of J14-8. If you ran J14-9, the invitation from J5-1 stays `declined`. The function log shows a `sendTripInvite` call at that time that did not succeed. The log does not name the reason: the function writes no line for this refusal (`functions/node_modules/firebase-functions/lib/common/providers/https.js:569-570` logs only errors of another kind; what the platform log shows is an inference). | Required | Change 12-03 (changes E and G); Code `functions/src/tripInvites.ts:121-151` (the check runs before any write: the first write is the rate-limit count at `tripInvites.ts:187`, then the batch that is built from `189` and written at `234`), `functions/src/tripChildParticipation.ts:66-76, 107-120, 124-151`, `Services/CallableServerErrorText.swift:85`, `en.lproj/Localizable.strings:2000`, `ViewModels/InvitePlayersViewModel.swift:85-95, 158-180`, `Views/Trips/InvitePlayersView.swift:90-135`, `Views/Trips/TripParticipantsView.swift:77-83, 111-124` |
 | J14-9 | Optional. Only if in J5-1 you chose your wife as well as the child. Only after J5-2 (the child has accepted), never before it, and before J14-8. Your wife must have no active trip of her own: a free account holds one active trip, and with one the app shows its trip-limit screen on "Accept" and never asks the server. Wife's phone: on the home screen, under "Pending Invites", the trip invitation from you. Tap "Accept". Read the message and tap "OK". Then tap "Decline" on the same invitation. Note the time. Then J14-8. | After "Accept": an alert "Error" with the text "You can't join this trip. Everyone on it would have to be in the same family." She is not on the trip. After "Decline": the invitation leaves her list. If "Decline" also shows an error, try it again as in the one rule. If it still fails, stop and tell me. Her invitation then stays waiting, her row in J14-8 stays "Invite pending", and the app gives you no way to cancel it. J14-8 then cannot be run. Record it as blocked by J14-9, not as failed. If you want no risk to J14-8, leave J14-9 out. If "Accept" puts her on the trip with no error, stop and tell me. After her "Decline", her row in J14-8 should be free to tap again. That is read in the code but not run: her decline is a server write, and your phone follows the invitations you sent through a live listener, so your picker sees "declined" and offers her again (an inference about timing). If her row still cannot be tapped in J14-8, close the invite sheet, wait one minute and open it again. If it still cannot be tapped, close the app and open it again; the app then reads all invitations you sent again. If her row still shows "Invite pending", look at her phone. If the invitation is still under "Pending Invites", she taps "Decline" again. Then open the invite sheet again on your phone. Your own "Cancel" for a sent invitation is not a way out here: the "Pending Trips" screen with "Outgoing Invites" opens in this build only from a trip-invite notification or a trip-invite link (`Services/DeepLinkHandler.swift:96-99, 165-168`). You have neither for this invitation. | After "Accept": her invitation still waiting, and she is not a trip member. After "Decline": her invitation `declined`. | Optional | Change 12-03 (change B); Code `functions/src/tripInvites.ts:333-351` (the accept re-check throws before the update; decline skips it), `Services/CallableServerErrorText.swift:72`, `en.lproj/Localizable.strings:1995`, `Repositories/TripInviteRepository.swift:95-116, 138-163`, `ViewModels/PendingTripsViewModel.swift:139-143, 160-164` (the trip limit is checked before the server is asked), `Services/TripEntitlementGate.swift:49-58, 64-79`, `ViewModels/InvitePlayersViewModel.swift:20-22, 104-109`, `Views/Trips/InvitePlayersView.swift:125-127`, `App Shell/RootView.swift:358-360` |
@@ -406,7 +413,8 @@ All of these passed on your phone or a simulator with a debug build against dev.
 - Moving a child's account by all three paths (2026-09-11).
 - XP messages, rank banners and the two-device sync fixes (2026-09-18 to 10-06).
 - Notifications on Apple's development service, and the record following the permission (2026-11-21 to 11-24).
-- The Delete Account sheet, the translated policy names, Safe Driving, the month names, the counted words and the first form of the server error texts (2026-12-02 and 12-03). Change B, which gives each refusal its own sentence, has not been run on a phone. Neither has commit `a08cbe16` (transfer codes deleted when used, replaced or expired) nor change E (four send refusals with their own sentence). Changes G (one sentence for every outsider on a trip with a child) and H (the wrong-password sentence) have not been run on a phone either.
+- The Delete Account sheet, the translated policy names, Safe Driving, the month names, the counted words and the first form of the server error texts (2026-12-02 and 12-03). Change B, which gives each refusal its own sentence, has not been run on a phone. Neither has commit `a08cbe16` (transfer codes deleted when used, replaced or expired) nor change E (four send refusals with their own sentence). Changes G (one sentence for every outsider on a trip with a child) and H (the wrong-password sentence) have not been run on a phone either. **[2026-12-04, morning: B, E and H have now been run, see the next line.]**
+- Three of the new sentences, on two phones with the debug build against dev (2026-12-04): your own share code (change B, check U1), already friends (change E, check U2), and a wrong password on the sign-in screen (change H, check U3). Change G has no step on a phone. Commit `a08cbe16` (transfer codes deleted when used, replaced or expired) has still not been run on a phone.
 
 ## Not covered on TestFlight
 
@@ -414,7 +422,7 @@ All of these passed on your phone or a simulator with a debug build against dev.
 |---|---|---|
 | The long retention periods: an unused account after 36 months, a removed child after 12 months, find locations and route points after 36 months, audit rows after 12 months, expired invitations and share codes after 30 days (an expired transfer code is deleted within minutes; see "Transfer codes" in J9), an unanswered join request after 7 days | The periods are longer than a test run. Production must not shorten them (Duties C10). | Unit tests, and J12-2 for the jobs running at all. |
 | Three checks that need a second captain: step M2 (a second captain's view of "Child privacy"), the captain's view of the parent's rights, and a captain who loses the role while a request waits. The code that only a second captain could reach is NOT tested, and no user can reach it in this build: the captain half of the creator-or-captain checks (`functions/src/family.ts:235, 669, 744, 1528`), the captain branch of member removal, "Captains cannot remove other Captains" included (`functions/src/familyMemberRemovalPolicy.ts:31-38`), the refusal to change a captain's role (`family.ts:1557`), the limit "Maximum 2 Captains allowed" (`functions/src/utils/validation.ts:50-51`), the `captain` entry of the roles that may manage a child (`functions/src/childAccountCore.ts:363`), and the `captain` entry in the database rules (`firestore.rules:261-270`). | This build cannot make a second captain. The creator gets `creator`, a joining adult gets `scout`, the only role change accepts `scout` and `sergeant` and refuses to change a creator or captain, the app never calls it, and the rules refuse client writes to member rows (`functions/src/family.ts:156-158, 838-840, 1535-1562`, `firestore.rules:695-702`). J14-5 to J14-7 are removed in revision 6. | Unit tests only. Recorded as not tested (SRS L414, L388, L236). Choosing a second captain is a to-do for after release (your answer of 2026-12-03, evening); these checks come back with it. |
-| Three refusals when an invitation is sent: to someone who is already a friend, to someone whose friend list is full, and to someone already on the trip. (The fourth, to someone outside the child's family for a trip with a child, is J14-8. Its receiving side is the optional J14-9. With change G an outside child gets the same sentence as an outside adult; no step invites an outside child, so that case has only the server unit tests `tripChildParticipation.test.ts` and `tripInvitesChildGates.test.ts`.) | The friend search does not offer a player who is already a friend or has a request waiting (`ViewModels/AddFriendViewModel.swift:136-150`). A full friend list needs 100 friends. The app does not offer a player who is already on the trip (`ViewModels/InvitePlayersViewModel.swift:20-22, 99-129`). Since change E each has its own sentence in three languages. | Unit tests on the server and in the app (`CallableServerErrorTextTests`). Never run on a phone. |
+| Three refusals when an invitation is sent: to someone who is already a friend, to someone whose friend list is full, and to someone already on the trip. (The fourth, to someone outside the child's family for a trip with a child, is J14-8. Its receiving side is the optional J14-9. With change G an outside child gets the same sentence as an outside adult; no step invites an outside child, so that case has only the server unit tests `tripChildParticipation.test.ts` and `tripInvitesChildGates.test.ts`.) | The friend search does not offer a player who is already a friend or has a request waiting (`ViewModels/AddFriendViewModel.swift:136-150`). A full friend list needs 100 friends. The app does not offer a player who is already on the trip (`ViewModels/InvitePlayersViewModel.swift:20-22, 99-129`). Since change E each has its own sentence in three languages. | Unit tests on the server and in the app (`CallableServerErrorTextTests`). **[2026-12-04: the first of the three, "already a friend", was shown on your phones in the debug build on dev (check U2: a search row left open while the friendship was made with a share code). The other two have never been run on a phone.]** |
 | Buying anything, and deleting purchase data at the vendor | The build has no purchase key | After release (Duties F2). |
 | Sign-in with Google or Apple, linked accounts, and Google Maps | Hidden or never started in this build (you confirmed the sign-in buttons) | Not in this release. |
 | Notifications in Spanish or French | English only in this build | After release (your decision of 2026-12-03). |
@@ -544,6 +552,8 @@ What follows from each:
 
 ### The look at B, E and H before they are committed (checks U1, U2, U3)
 
+**Result, 2026-12-04 (morning): all passed.** Your words: "Decision 1 tests B, E and H are good, all fives steps worked as expected.." The four changes are committed, one commit each: B `0184ea6a`, E `c7508be8`, G `a7e3eab8`, H `2e4c2910`. The text below is kept as it was written before your run.
+
 This is not a step of the TestFlight run. It is done with the Debug build from Xcode of your current tree, against dev. The steps were derived from the code and checked by a second reader (job `wf_86401989-a6c`). None has been run.
 
 What you need:
@@ -563,8 +573,8 @@ What you need:
 
 Notes:
 
-- **U2 is an inference.** The code filters the search results only when the search runs, so the row should stay on the screen while the two accounts become friends. That was never run. It also means J14-4 and "Not covered on TestFlight" are wrong where they say this sentence cannot be caused from the app. They are left as they are until your run shows it.
-- **U3 signs the phone out.** Sign Out deletes what the app stored on that phone for the account. Signing in again should bring it back from the server; that restore was not traced in the code. Use the phone whose stored data matters less.
+- **U2 is an inference.** The code filters the search results only when the search runs, so the row should stay on the screen while the two accounts become friends. That was never run. It also means J14-4 and "Not covered on TestFlight" are wrong where they say this sentence cannot be caused from the app. They are left as they are until your run shows it. **[2026-12-04, morning: your run showed it. Both places are corrected in revision 9.]**
+- **U3 signs the phone out.** Sign Out deletes what the app stored on that phone for the account. Signing in again should bring it back from the server; that restore was not traced in the code. Use the phone whose stored data matters less. **[2026-12-04, morning: traced after your question; read from the code by a reader and a checker, not run. Sign Out asks no confirmation and uploads nothing first. It deletes every record the app holds on the phone for the account. Signing in brings back what the server holds: profile, rank and XP, achievements, lifetime stats, friends, family, purchases, settings, and every trip that is not cancelled, with its finds. It does not bring back the return streak (kept on the phone only; it starts again from 0), the GPS route lines of trips (never uploaded), or anything played that had not reached the server before Sign Out. Details: `COPPA_SRS_v3.md`, later list, L26.]**
 - **Change G has no step on a phone.** G changes one case: a child from outside the family is invited onto a trip that has a child on it. The app never offers such a child in the invite list (the list holds your friends and your own family; a child can be nobody's friend). Inviting an adult from outside the family (J14-8) shows the same long sentence with or without G. G is shown by its server unit tests only.
 - **Optional, once, for the translations.** Set the phone to Spanish and repeat U1 with a new code. Expect "Ese es tu propio código para compartir. Compártelo con la persona que quieres invitar." Then set the language back.
 - **Afterwards.** Nothing on dev has to be undone. The two accounts stay friends on dev; remove the friendship only if you want to run U2 again (profile picture, "Friends", swipe the row, "Remove friend", confirm). Before the TestFlight run, delete the Xcode-built app from each phone.
@@ -576,6 +586,8 @@ Notes:
 
 ### Still open
 
+(This list is as of 2026-12-04, after midnight. The current list is at the end of "Your answers of 2026-12-04 (morning)".)
+
 - Your look at Firebase console → App Check → Apps: is App Attest registered on production (P2 (a))?
 - The DeviceCheck key for production (P2 (b)): yours to upload.
 - The secret keys `RESEND_API_KEY` and `WELCOME_EMAIL_FROM` on production (P2 (e)): yours, before P4.
@@ -584,3 +596,167 @@ Notes:
 - Your word on the records that still name a deleted account: remove them (my recommendation) or describe them in the policy.
 - Your word on the guest finding: stop uploading a guest's trips, or change the Terms sentence and the onboarding button.
 - Two points that no run has settled: whether your phone still holds the moved child's session after the deletion in J10-4 (the code does not settle it; already in the list of revision 5; J10-5 and J10-7 show it), and which layout of the "Account" screen a reused phone shows in J9-6 and J10-7 (an inference; see "The parent needs a device after the move").
+
+## Your answers of 2026-12-04 (morning)
+
+Your message, word for word:
+
+> Decision 1 tests B, E and H are good, all fives steps worked as expected..  What do you mean Step 5 deletes, what is step 5, the sign out for Change H above?  What should signing in bring back?
+>
+> 6. Why are we doing this after testflight? Are we changing before release or after?
+> 7. The tag will happen after we get approval from Apple.
+>
+> Decision 4. Understood we do hold that data.  So we should add the delete button to Guest, and we should change the onboarding text.  We uploaded them because of an issue a long time ago. We needed them on the server to do get some info.  Check why we may do it online for now and what would be affected if we did it as you stated, not uploading.  Before we proceed, i want to understand what would happen, and how complex this code would be.
+>
+> Decision 5. Go with you recommendation. 4 for now, 2 more after release (so add to documents that state such)
+>
+> Decision 8. It's the We keep your account... text section? From 17 hours ago?  Keep it.  Merge to main.
+>
+> SMaller findings. mark as things to fix later if not already fixed.
+>
+> Yes you read it correct, we are pushing towards MVP, before you make a change and commit confirm with me what the issue is, what you findings show and what you would change before we attempt it. I want to get this out, not keep fixing 1000 minor things that we then forget to regression test.
+
+What follows from each:
+
+- **Decision 1.** U1, U2 and U3 passed. The four changes are committed, one commit each: B `0184ea6a`, E `c7508be8`, G `a7e3eab8`, H `2e4c2910`. Your tree and the tested copy were the same, byte for byte, before the commits.
+- **Step 5.** Step 5 of my message was check U3: Sign Out, then a wrong password (change H). What Sign Out removes and what signing in brings back is traced now; see the note under U3 above and `COPPA_SRS_v3.md`, later list, L26. In short: Sign Out asks no confirmation, uploads nothing first, and deletes everything the app holds on that phone for the account. Signing in brings back everything the server holds. The return streak, the route lines of trips, and anything that had not been uploaded do not come back. Read from the code, not run.
+- **6, the narrower role.** "After the TestFlight run" did not mean "after the release"; the record did not say. Not before the TestFlight run, because that run is the first device move on production, and a failure should have one possible cause. Before or after the release is your choice. My recommendation: after the release. Written into `OPERATOR_TOKEN_CREATOR_ROLE.md`, section 9.
+- **7, the tag.** Recorded in duty G6 (`MANUAL_DUTIES.md`): the production deploy and the archive come from the release branch; the tag is set on the commit of the build Apple approved.
+- **Decision 4, guests.** The study you asked for is the next heading. Nothing was changed.
+- **Decision 5, the records.** Four removals are built as one server change, "J". Its state is under the heading "Change J" below. The other two kinds are on the list for after release (`COPPA_SRS_v3.md`, L24 and L25).
+- **Decision 8, the website.** Yes: the commit of 17 hours ago is the section "We keep your account…" (Privacy Policy, section 9: when a transfer code is deleted). The other five are on the Retention page, row 4. All six are merged into the local `main` of your website folder (merge commit `93233f2`). Nothing is pushed. From now on any push of `main` publishes these texts.
+- **Smaller findings.** On the later list: the child data review shows no consent date (L22); a database rule lets a registered adult create a family record directly (L23; looked at: such a record gets no member and gives no right the normal way does not give). J14-4 is corrected in this revision, because your run of U2 settled it.
+- **The working rule.** Confirmed by you. Before any change that you have not already approved, you get three things: the issue, what the findings show, and what I would change. Nothing is built or committed before your answer. Small findings go on the later list.
+
+### The guest question: why, what would change, how complex
+
+A read-only study (job `wf_a8d0de25-d9e`: six readers, three checkers). Nothing was changed and nothing was run on a device.
+
+**Why a guest's trips are uploaded.** The record gives the reason. Commit `510c0197` of 2026-04-27 is titled "Step 17.1 - Cloud updates and save Anon user trips in cloud (because we calculate lifetime and XP on backend)". Trips had reached the server since 2026-03-27 (`bf7a09bc`, the multiplayer sync), with no exception for guests. Your ruling OD-9 of 2026-08-14 says the same: "Guest accounts ARE in the cloud, only children accounts are local... Reinstalled guest should have this info." The button text "(no sync)" is from 2026-03-05, before any trip was uploaded. The Terms sentence is from 2026-08-08, after.
+
+**Is the reason still there?** Less than in April. Since September (OD-16) the phone decides XP, and the phone can work out lifetime stats by itself. What only the server does for a guest today: it pays three kinds of XP (the trip bonus, achievement XP, and placement in a competitive game), it confirms achievements, it fills the lifetime-stats block of the profile, and it gives a guest the trips back after the app was deleted and installed again (by the code; not run on a phone).
+
+**What a guest would notice if trips were held on the phone until an account is made:**
+
+- The lifetime-stats block on the profile would be empty while the phone is online, unless that screen is changed to use the phone's own numbers.
+- The trip bonus XP and achievement XP would be missing until the guest makes an account. Then they arrive at once. The shown XP number would never go down.
+- The profile would show the line "On this device: +N XP not yet reflected in your synced total." until then.
+- After deleting the app and installing it again, trips and XP would be gone. That is what the Terms say today.
+- Placement XP of a competitive game played alone and ended before the account was made would never be paid.
+- No change to: trips, finds, the travel log, the recap, XP per find, rank, streaks, purchases.
+
+**It would not empty the server.** Even with trips held, a guest still has a profile record, a progression record, streak XP, achievement records, the notification token and the purchase identity on the server. So the delete button and correct texts are needed either way.
+
+**How complex.** App only; no server change.
+
+- A guest condition in the existing hold, which is read in four places. It must not catch a child with consent, who also has no e-mail sign-in.
+- A release when the account is made: publish the trips, then send the finds, then send the achievements again. That order exists for children only today.
+- The lifetime-stats screen needs a path that uses the phone's numbers.
+- Three smaller trip calls have no hold check.
+- Size: the reader said 40 to 70 lines; the checker said that is too low, 70 to 120 lines of app code, and a few hundred lines in 8 to 10 files with the tests. Estimates.
+- Seven checks on a device. It touches the upload queue and the moment an account is made, which are the parts with the known flaky test.
+
+**Recommendation.** For the release: keep uploading, add the delete button for a guest, correct the texts. That is what you wrote. Holding a guest's trips can follow after the release if you still want it.
+
+**The delete button for a guest: what it takes.**
+
+- Today a guest is refused in four places: the Profile page does not build the row; the server function asks for a registered account; it asks for a sign-in less than 5 minutes old, which a guest cannot renew; and the re-sign-in card has no method for a guest.
+- The server's cleanup and the phone's cleanup need no change (read from the code; never run for a guest).
+- The change: a server gate (about 15 to 25 lines), a flag and a button on the Profile page (about 35), guest wording on the Delete screen (about 50 to 80), 10 to 14 new sentences in three languages, tests. Estimates.
+- A guest's trips stay on the server with the identity removed, as for an adult. The screen must say so.
+- Three things for you to decide: (1) after the deletion the app stays as it is, with a "Local Account", or goes back to the first screen; (2) whether a guest who installed the app again and never answered the age question gets the button too; (3) a child's account stays refused, as today, with the same sentence as today. (A comment in the server code says a child may delete its own account; the code refuses it. Which one is right is on the later list.)
+
+**The texts.** 21 texts tell a person what happens to a guest's data. With uploads as today, the reader counted 8 false and 9 misleading or incomplete; the checker took one of the 8 back (the profile caption "Local Account … stored locally only" is true for a guest who has not answered the age question). The seven false ones: the onboarding button "Continue as Guest (no sync)" and its VoiceOver hint; the Terms sentence "Guest progress is stored on your device…"; the help answer "If you sign in with an account, your data will sync…"; Privacy Policy section 11 (a guest has no delete button and no e-mail address); and on the website the Terms, section 11, and the Retention sentence "Any player can delete their own account". The full list with proposed wording in three languages is in the notes of this round (`.claude/studies/2026-12-04-round23/texts.txt` and its check). Nothing is changed; the wording needs your approval first.
+
+**The wording, one by one.** Drafts for your approval. English only here; Spanish and French follow the English once you approve it. "App and website" means the same sentence stands in both and both change together.
+
+False today:
+
+| # | Where | It says today | Proposed |
+|---|---|---|---|
+| T1 | Onboarding, the guest button | "Continue as Guest (no sync)" | "Continue as Guest (no account)" |
+| T2 | The same button, VoiceOver hint | "Continues as guest without syncing" | "Continues as guest without an account" |
+| T3 | Terms, section 4. App and website | "Guest progress is stored on your device and may be lost if the app is deleted before you register." | "Guest progress is stored on your device and on our servers, but it can be used only on that device and may be lost if the app is deleted before you register." |
+| T4 | Help, "Do I need an internet connection?" | "If you sign in with an account, your data will sync to the cloud when you're online." | "Your data syncs to the cloud when you're online (except for children who have not joined a family). Sign in with an account to use it on other devices." |
+| T5 | Privacy Policy, section 11. App and website | "You can delete your account … in Settings, or by emailing … from the email address on your account." A guest has no button and no e-mail address. | Add: "A guest account has no email address, so a guest deletes it in the app in Settings." True only once the button exists. |
+| T6 | Website, Retention page | "Any player can delete their own account" | No new wording. It becomes true for a guest with the button. |
+
+Misleading or incomplete today:
+
+| # | Where | It says today | Proposed |
+|---|---|---|---|
+| T7 | Guest dialog, the list "you'll miss" | "• Trip backup & sync" | "• Your trips on all your devices" |
+| T8 | Profile, under "Anonymous Account" | "Sign up to sync your account and access more features" | "Sign up to use your account on other devices and access more features" |
+| T9 | Help, "Can I share my trips with others?" | "Trips are stored both on your device and online when you're signed in, so you can keep playing offline and stay in sync when you reconnect." | "Trips are stored both on your device and online (except for children who have not joined a family), so you can keep playing offline and stay in sync when you reconnect." |
+| T10 | Sign-up sheet, subtitle | "Create an account to save your progress" | "Create an account to keep your progress on every device" |
+| T11 | Avatar sheet | "Create an account to use this avatar and save your progress." | "Create an account to use this avatar and keep your progress on every device." (my draft; the study gave none) |
+| T12 | Privacy Policy, section 2. App and website | Guests are not named. | Add after the first sentence: "If you play as a guest, we create an account for you without an email address, and your gameplay data is stored on our servers under it." |
+| T13 | Privacy Policy, section 9. App and website | "If an account is not used for 36 months, we delete it, whatever the player's age." Guests are not named. | Add after it: "This includes guest accounts." |
+| T14 | Website, five marketing texts (Home ×2, Features, How it works, FAQ answer 2) | "Sign in later to sync trips…", "sign in when you want sync…" | Replace "sync" with "your trips on every device". Example: "Play through dead zones. Sign in later to use your trips on every device and play with others." |
+| T15 | Website, Retention row 11, and `RETENTION_POLICY.md` row 11 | "Accounts of any age that have had no signed-in activity." | "Accounts of any age, guest accounts included, that have had no signed-in activity." |
+| T16 | Website, Retention rows 7 and 8 | No row covers trips played alone. This is so for every account, not only for a guest. | No wording drafted. A point for the lawyer. |
+
+Not on the list, checked: the caption "Local Account — Your account is stored locally only. Sign in to sync to the cloud" is true for a guest who has not answered the age question. The checker suggests changing only its second sentence to "Create an account to use it on other devices". Optional.
+
+One more fact from the checker: a phone on which a child's age was once entered never makes a guest account, so on that phone a guest's trips are not uploaded. The proposed sentences are true for most guests, not for that one.
+
+### Change J: four kinds of records are removed when an account is deleted
+
+Your word: "Decision 5. Go with you recommendation. 4 for now, 2 more after release". Change J is on the server only. No screen and no text changed.
+
+**What the server does now when an account is deleted:**
+
+1. **Late-sync markers.** They are deleted together with the stats record they belong to.
+2. **A closed family.** The family record stays, because other records point to it. It no longer holds the family name or the creator's id. This covers three cases: the family is closed by this deletion; the person closed it earlier; the person made another family that is still active (the server closes that one right after the sign-in record is removed, and clears it in the same step).
+3. **The parent's id on a child's consent record.** The id is removed. The record stays, so the rule "a child without a family is deleted after 12 months" still finds it.
+4. **The "family created" log entry.** It holds a fingerprint of the family name, not the name. This is for families made from now on. An entry written before the change keeps the name until it expires after 12 months.
+
+**Files:** `functions/src/accountDeletion.ts` (+41 −2), `auth.ts` (+4 −1), `family.ts` (+1 −1), `testSupport/fakeFirestore.ts` (+15 −1, test helper), and the new test file `accountDeletionResidue.test.ts` (8 tests).
+
+**What was run, by me, on the final files:**
+
+- The server's type check: clean.
+- The whole server test suite: 87 files, 1369 tests, all passing. The 8 new tests were each run against the old code and fail there.
+- The deletion against a local Firestore emulator (a real database engine on the Mac, a made-up project, no real data): 11 checks, all passing. They cover the four removals, a family of another person left alone, a second run of the same deletion, and the 12-month rule. The emulator does not check database indexes; the one index the new step needs was read on dev and is ready there.
+
+**What was not run:** no account was deleted on dev or on production after the change. Nothing was run on a phone. The iOS tests were not run, because no Swift file changed.
+
+**State:** committed as `d94cd45a` on `feature/MVPPush` (one commit, five files). The way back is `git revert d94cd45a`. On dev since 2026-12-04, 08:54 EST: the deploy ended without an error and all 59 functions are active. Not on production; that comes with the production deploy from the release branch (duty G6), indexes first.
+
+**The regression test.** Account deletion is the flow J touches. In the TestFlight run it is covered by J10 (the parent deletes the child's data) and J11-1 (the parent deletes the account). These run on production after the production deploy. If you want a check before that: delete a throwaway account that created a family on dev with the dev build, tell me, and I read the dev database.
+
+**The two kinds left for after release:** the account id inside the names of some trip events (`COPPA_SRS_v3.md`, L24; needs a design, because a rename could count XP twice), and the stats and XP records the server creates under the placeholder id (L25).
+
+**What the reviewers found beside the task. None is changed. Each is on the later list as L27:**
+
+- (a) A parent who gave consent but is not the creator of the family deletes the account: the family stays, the child's consent record stays live, and it now names no parent. Before J it named a deleted one. In this build nobody can be such a parent. Open for you or the lawyer: should the deletion of the consenting adult end the child's consent?
+- (b) Older than J: if a creator's deletion fails at one exact point (after the family is closed, before the children's records are ended), the retry does not end them. Read from the code; that failure was not run.
+- (c) The family name also lives in copies: in a consent request that names another adult as parent, and in family invitations sent by other members until they expire. In this build both usually go with the creator's own records (an inference).
+- (d) The test that keeps family names out of the log looks for one spelling of the field only. That is how the name got into the "family created" entry.
+- (e) No committed test checks that step 3 touches only the consent record and no other private record. My emulator run checked it once; that check is not in the test suite.
+- (f) For the creator's own family the two fields are cleared in two places. Either one alone gives the same result. Kept as built.
+
+One more change of mine after the review: a test used your surname as a sample family name. I replaced it with "Roadsters".
+
+### Still open (as of 2026-12-04, morning)
+
+Waiting for your word:
+
+- **The narrower role (6):** before or after the release. My recommendation: after.
+- **The guest plan (Decision 4):** yes or no to the delete button for a guest; its three decisions (stay as "Local Account" or go back to the first screen; the reinstalled guest with no age answer; a child stays refused); and the wording of the texts, in the app and on the website, in three languages. Nothing is built.
+- **Your push of the website `main`** (7 commits ahead; a push publishes), on the day of the release (duty G6).
+- **The release names:** I proposed `release/1.0` for the branch and `v1.0-b<build>` for the tag.
+
+Yours to do, unchanged:
+
+- Your look at Firebase console → App Check → Apps: is App Attest registered on production (P2 (a))?
+- The DeviceCheck key for production (P2 (b)).
+- The secret keys `RESEND_API_KEY` and `WELCOME_EMAIL_FROM` on production (P2 (e)), before P4.
+- The production deploy (indexes first) and the founder seed: each needs your yes on the day.
+
+Not settled by any run:
+
+- Whether your phone still holds the moved child's session after the deletion in J10-4, and which layout of the "Account" screen a reused phone shows in J9-6 and J10-7.
+- Change J on a real account (see "The regression test" above).
+
+Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). The guest texts, the two record kinds left for after release, and point (a) above are points for the lawyer too.
