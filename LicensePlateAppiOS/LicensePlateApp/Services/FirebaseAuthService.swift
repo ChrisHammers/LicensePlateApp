@@ -1429,15 +1429,26 @@ class FirebaseAuthService: ObservableObject {
                 // updateLoginTracking is called in loadUserFromFirebase
             }
         } catch {
-            if let error = error as NSError? {
-                switch error.code {
-                case 17008, 17009, 17010, 17011:
-                    throw AuthError.invalidCredentials
-                default:
-                    throw AuthError.networkError
-                }
-            }
-            throw AuthError.networkError
+            throw Self.mapEmailSignInError(error)
+        }
+    }
+
+    /// The text the sign-in screen shows for a failed e-mail sign-in.
+    ///
+    /// 17004 (`invalidCredential`) is what Firebase answers for a wrong password, and for an
+    /// e-mail address with no account, while e-mail enumeration protection is on — and it is
+    /// on in dev and in production. The older 17009 (`wrongPassword`) and 17011
+    /// (`userNotFound`) then no longer arrive from the server. Until 2026-12-03 this list had
+    /// no 17004, so a wrong password read "Unknown Network Error. Please try again later."
+    /// (owner, on device).
+    /// The same code is already mapped in `mapReauthenticationError`.
+    nonisolated static func mapEmailSignInError(_ error: Error) -> AuthError {
+        switch (error as NSError).code {
+        case 17004, 17008, 17009, 17010, 17011:
+            // invalidCredential, invalidEmail, wrongPassword, tooManyRequests, userNotFound
+            return .invalidCredentials
+        default:
+            return .networkError
         }
     }
     
