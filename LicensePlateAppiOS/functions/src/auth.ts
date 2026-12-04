@@ -31,10 +31,13 @@ export const onAuthUserDeleted = functions.auth
       const familyId = familyDoc.id;
       const familyData = familyDoc.data();
 
-      // Mark family as inactive
+      // Mark family as inactive; a closed family keeps no name and no creator id
+      // (owner 2026-12-04, FR-50). The audit row below hashes the name from the snapshot.
       batch.update(familyDoc.ref, {
         status: "inactive",
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        name: admin.firestore.FieldValue.delete(),
+        creatorId: admin.firestore.FieldValue.delete(),
       });
 
       // Get all members

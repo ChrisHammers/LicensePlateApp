@@ -176,7 +176,7 @@ export const createFamily = enforcedCallable(
       actorId: userId,
       subjectType: "family",
       subjectId: familyRef.id,
-      metadata: { name: name.trim() },
+      metadata: { familyNameHash: auditValueHash(name) },
       clientMetadata,
     });
 

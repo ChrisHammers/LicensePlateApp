@@ -131,7 +131,7 @@ export interface AccountDeletionResult {
 export const DELETION_SWEEP_LOCATION_KEYS = [
   "friend_edges", // removeAllFriendEdgesForUser
   "family_membership", // remove_member / inactivate_family branches
-  "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows
+  "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows + guardianUid on children's guardianship records
   "device_transfer_codes", // every transfer code naming the uid (owner 2026-12-03)
   "search_indexes", // clearSearchIndexes
   "private_subcollection", // users/{uid}/private/*
@@ -212,10 +212,15 @@ export async function executeAccountDeletionForUser(
     if (familyAction === "inactivate_family" && familyDoc.exists) {
       // Mirrors inactivateFamily / onAuthUserDeleted: mark inactive, remove all
       // members, and clear activeFamilyId (sticky wasEverInFamily) for the others.
+      // The closed family keeps no name and no creator id (owner 2026-12-04, FR-50); the
+      // same batch deletes every member doc, so a retry resolves to "none" and never needs
+      // the creatorId this clears.
       const batch = db.batch();
       batch.update(familyRef, {
         status: "inactive",
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        name: admin.firestore.FieldValue.delete(),
+        creatorId: admin.firestore.FieldValue.delete(),
       });
 
       // FR-6: capture flagged children BEFORE their member docs are deleted.
@@ -306,6 +311,22 @@ export async function executeAccountDeletionForUser(
     }
   }
 
+  // ---- Families this user created and closed earlier (inactivateFamily) keep no name and
+  // no creator id either (owner 2026-12-04, FR-50). ONLY inactive ones: a still-active
+  // family created by this uid is found by onAuthUserDeleted through creatorId alone, after
+  // the Auth user is deleted, and that trigger closes and clears it. Idempotent.
+  const createdFamilies = await db
+    .collection("families")
+    .where("creatorId", "==", userId)
+    .get();
+  for (const family of createdFamilies.docs) {
+    if (family.data()?.status !== "inactive") continue;
+    await family.ref.update({
+      name: admin.firestore.FieldValue.delete(),
+      creatorId: admin.firestore.FieldValue.delete(),
+    });
+  }
+
   // ---- Family-admission requests (R5 / E2, owner 2026-11-18; R9, 2026-11-19). No
   // `consent_requests` document still names this uid as child or guardian (FR-50), and
   // every join-request row this requester made is deleted, decided or still waiting.
@@ -313,6 +334,21 @@ export async function executeAccountDeletionForUser(
   // consent request. Both idempotent: a re-run finds nothing.
   await retireConsentRequestsForDeletedUser(db, userId, Date.now());
   await retireJoinRequestRowsForDeletedUser(db, userId);
+
+  // ---- A child's guardianship record no longer names this uid as guardian (owner
+  // 2026-12-04, FR-50). Only the field goes: the record itself is the 12-month sweep's clock
+  // (revokedChildRetention) and the nightly consent check's input, and neither reads
+  // guardianUid. After the family phase (which ends the records it revokes) and after the
+  // consent-request phase (no request names this uid any more, so no later grant can write
+  // it back). Counted under "family_admission_requests". Idempotent: a re-run finds nothing.
+  const guardedChildRecords = await db
+    .collectionGroup("private")
+    .where("guardianUid", "==", userId)
+    .get();
+  for (const record of guardedChildRecords.docs) {
+    if (record.id !== "guardianship") continue;
+    await record.ref.update({ guardianUid: admin.firestore.FieldValue.delete() });
+  }
 
   // ---- Device transfer codes (owner 2026-12-03). Every code that names this uid — as the
   // child, the parent who made it, or the account that used it — is deleted now, not left to
@@ -339,7 +375,10 @@ export async function executeAccountDeletionForUser(
   await deleteSubcollectionDocs(db, achievementsRef, "achievements");
   await achievementsRef.delete();
 
-  await db.collection("public_lifetime_stats").doc(userId).delete();
+  // late_replay_applied: per-trip late-sync markers; a document delete does not reach them.
+  const statsRef = db.collection("public_lifetime_stats").doc(userId);
+  await deleteSubcollectionDocs(db, statsRef, "late_replay_applied");
+  await statsRef.delete();
 
   // ---- Invite rate-limit counters (FR-47). Uid-keyed by doc id, so they would otherwise be
   // residue that names a deleted user and violate FR-50's "no doc anywhere carries the uid".

@@ -14,6 +14,16 @@
 
 const MAX_BATCH_OPS = 500;
 
+/**
+ * Opt-in stand-in for `FieldValue.delete()`. A suite whose mocked `firebase-admin` returns
+ * this object gets real field removal from `update()` (batch and transaction included), so
+ * it can assert a field is absent. The older `"__delete__"` string convention is untouched:
+ * it is still stored verbatim.
+ */
+export const FAKE_FIELD_DELETE: Readonly<Record<string, unknown>> = Object.freeze({
+  __fakeFieldDelete__: true,
+});
+
 type Data = Record<string, unknown>;
 
 function isPlainObject(value: unknown): value is Data {
@@ -166,7 +176,11 @@ export class FakeDocumentRef {
     if (!existing) {
       throw new Error(`update() on missing document: ${this.path}`);
     }
-    this.db.store.set(this.path, { ...existing, ...deepClone(data) });
+    const next: Data = { ...existing, ...deepClone(data) };
+    for (const [key, value] of Object.entries(data)) {
+      if (value === FAKE_FIELD_DELETE) delete next[key];
+    }
+    this.db.store.set(this.path, next);
   }
 
   applyDelete(): void {
