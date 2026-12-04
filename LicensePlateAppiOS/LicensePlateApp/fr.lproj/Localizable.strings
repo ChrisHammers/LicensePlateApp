@@ -1979,3 +1979,10 @@
 "callable.error.transfer_failed" = "Les transferts ne fonctionnent pas en ce moment. Rien n’a été modifié — il faut réessayer plus tard.";
 "callable.error.trip_invite_not_possible" = "Ce joueur ne peut pas être ajouté à ce voyage.";
 "callable.error.permission_denied" = "Vous n’avez pas la permission de faire cela.";
+"callable.error.invite_not_pending" = "Cette invitation n’est plus ouverte. Elle a peut-être déjà reçu une réponse, été annulée ou expiré.";
+"callable.error.already_in_family" = "Vous faites déjà partie d’une famille, vous ne pouvez donc pas en créer une nouvelle.";
+"callable.error.code_expired" = "Ce code ne fonctionne plus. Demandez-en un nouveau.";
+"callable.error.code_own" = "C’est votre propre code de partage. Partagez-le avec la personne que vous voulez inviter.";
+"callable.error.invite_expired" = "Cette invitation a expiré. Demandez-en une nouvelle.";
+"callable.error.trip_family_only_join" = "Vous ne pouvez pas rejoindre ce voyage. Toutes les personnes du voyage devraient faire partie de la même famille.";
+"callable.error.code_not_usable_here" = "Ce code ne peut pas être utilisé ici. Vérifiez qu’il s’agit du bon type de code.";

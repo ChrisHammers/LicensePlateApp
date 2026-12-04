@@ -52,6 +52,7 @@ import {
 import { sweepLiveTripsAfterFamilyMembershipExit } from "./childTripRosterInvariants";
 import { assertCallerIsNotChild } from "./childAccessGuards";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
+import { ALREADY_IN_FAMILY_REASON, INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
 import { currentRevenueCatApiKey } from "./accountDeletion";
 import {
   CHILD_DECLARED_AT_FIELD,
@@ -136,7 +137,8 @@ export const createFamily = enforcedCallable(
     if (!userData.isRetiredGeneral && userData.activeFamilyId) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "User already has an active family"
+        "User already has an active family",
+        { reason: ALREADY_IN_FAMILY_REASON }
       );
     }
 
@@ -455,7 +457,8 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
     if (inviteData.status !== "pending" && !repeatAccept) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "Invite already responded to"
+        "Invite already responded to",
+        { reason: INVITE_NOT_PENDING_REASON }
       );
     }
 

@@ -283,6 +283,13 @@ describe("sender-membership gate", () => {
       message: "User is already a participant in this trip",
     });
   });
+
+  it("the 'already a participant' reply carries no details (FR-24 surface; owner not yet asked)", async () => {
+    db().seed("trip_sessions/s1/members/friend", { role: "member" });
+    const error = await sendTrip("friend", "parent").catch((e) => e);
+    expect(error.message).toBe("User is already a participant in this trip");
+    expect(error.details).toBeUndefined();
+  });
 });
 
 // ---------------------------------------------------------------------------

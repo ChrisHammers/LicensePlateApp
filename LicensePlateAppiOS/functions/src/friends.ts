@@ -18,6 +18,7 @@ import {
 import { friendInviteExpiresAtMillis } from "./retentionCore";
 import { friendshipEdgeId } from "./inviteRelationshipGate";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
+import { INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
 
 const db = admin.firestore();
 
@@ -226,7 +227,8 @@ export const respondToFriendInvite = enforcedCallable(
     if (inviteData.status !== "pending") {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "Invite already responded to"
+        "Invite already responded to",
+        { reason: INVITE_NOT_PENDING_REASON }
       );
     }
 

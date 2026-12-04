@@ -31,6 +31,11 @@ import {
 } from "./childAccountCore";
 import { assertTripInviteRelationship } from "./inviteRelationshipGate";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
+import {
+  INVITE_EXPIRED_REASON,
+  INVITE_NOT_PENDING_REASON,
+  TRIP_FAMILY_ONLY_REASON,
+} from "./callableRefusalReasons";
 
 const db = admin.firestore();
 
@@ -291,7 +296,8 @@ export const respondToTripInvite = enforcedCallable(
     if (inviteData.status !== "pending") {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "Invite already responded to"
+        "Invite already responded to",
+        { reason: INVITE_NOT_PENDING_REASON }
       );
     }
 
@@ -303,7 +309,8 @@ export const respondToTripInvite = enforcedCallable(
       });
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "Invite has expired"
+        "Invite has expired",
+        { reason: INVITE_EXPIRED_REASON }
       );
     }
 
@@ -320,7 +327,8 @@ export const respondToTripInvite = enforcedCallable(
       if (childRejection) {
         throw new functions.https.HttpsError(
           "failed-precondition",
-          CHILD_FAMILY_ONLY_TRIP_MESSAGE
+          CHILD_FAMILY_ONLY_TRIP_MESSAGE,
+          { reason: TRIP_FAMILY_ONLY_REASON }
         );
       }
     }
@@ -415,7 +423,8 @@ export const cancelTripInvite = enforcedCallable(async (data, context) => {
   if (inviteData.status !== "pending") {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      "Invite is no longer pending"
+      "Invite is no longer pending",
+      { reason: INVITE_NOT_PENDING_REASON }
     );
   }
 

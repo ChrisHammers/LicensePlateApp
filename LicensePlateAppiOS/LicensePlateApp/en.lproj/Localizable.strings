@@ -1987,3 +1987,10 @@
 "callable.error.transfer_failed" = "Transfers aren't working right now. Nothing was changed — please try again later.";
 "callable.error.trip_invite_not_possible" = "This player can't be added to this trip.";
 "callable.error.permission_denied" = "You don't have permission to do that.";
+"callable.error.invite_not_pending" = "This invite is no longer open. It may have been answered, cancelled or expired.";
+"callable.error.already_in_family" = "You're already in a family, so you can't create a new one.";
+"callable.error.code_expired" = "This code no longer works. Ask for a new one.";
+"callable.error.code_own" = "That's your own share code. Share it with the person you want to invite.";
+"callable.error.invite_expired" = "This invite has expired. Ask for a new one.";
+"callable.error.trip_family_only_join" = "You can't join this trip. Everyone on it would have to be in the same family.";
+"callable.error.code_not_usable_here" = "This code can't be used here. Check that it's the right kind of code.";

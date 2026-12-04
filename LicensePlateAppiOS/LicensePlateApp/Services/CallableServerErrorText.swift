@@ -9,8 +9,9 @@
 //
 //  The mapping goes by three stable facts only — the HttpsError code, which callable failed,
 //  and the server's machine-readable `details.reason` — never by the English message text.
-//  Where the server throws several messages under one code with no reason, they share one
-//  translated message (listed for the owner in the 2026-12-03 report).
+//  2026-12-03 (owner: "Why would we want to lose detail on our errors?"): a reason the server
+//  sends decides the sentence first (`reasonMessageKeys`); the by-code mapping is the fallback
+//  for a reason-less reply (an older server, or a refusal the server merges on purpose).
 //
 
 import Foundation
@@ -47,6 +48,35 @@ enum CallableServerErrorText {
     /// other `internal` on redeemDeviceTransferCode may come after the claim, when it is not.
     static let transferSigningFailedReason = "transfer_signing_failed"
 
+    /// `details.reason` → Localizable key. Mirrors `functions/src/callableRefusalReasons.ts`
+    /// (pinned by `CallableRefusalReasonParityTests`). Consulted before the by-code mapping; a
+    /// reason that is not listed (or no reason) gives exactly the by-code result, so an older
+    /// app and a newer server, or the reverse, keep working.
+    static let reasonMessageKeys: [String: String] = [
+        rateLimitedReason: "callable.error.rate_limited",
+        transferSigningFailedReason: "callable.error.transfer_failed",
+        // respondToFriendInvite, respondToFamilyInvite_UserStep, respondToTripInvite,
+        // cancelTripInvite: answered, declined, canceled or expired (one server branch each).
+        "invite_not_pending": "callable.error.invite_not_pending",
+        // createFamily: the caller is already in a family.
+        "already_in_family": "callable.error.already_in_family",
+        // redeemShareCode: expired or revoked, or a family code whose creator is no longer a
+        // manager (the server keeps those two identical on purpose).
+        "share_code_expired": "callable.error.code_expired",
+        // redeemShareCode: the caller made this code.
+        "share_code_own": "callable.error.code_own",
+        // respondToTripInvite: past its expiry.
+        "invite_expired": "callable.error.invite_expired",
+        // respondToTripInvite (accept): joining would mix a child with players outside that
+        // child's family.
+        "trip_family_only": "callable.error.trip_family_only_join",
+    ]
+
+    /// The two reasons that predate the table keep their original condition on the code (and,
+    /// for the signing probe, the callable): checked explicitly in `messageKey`, so a stray
+    /// reason on another code still gets today's by-code sentence.
+    static let codeScopedReasons: Set<String> = [rateLimitedReason, transferSigningFailedReason]
+
     static let genericServerErrorKey = "The server encountered an error. Try again in a moment."
     static let unavailableKey = "The server is temporarily unavailable. Try again shortly."
 
@@ -56,10 +86,20 @@ enum CallableServerErrorText {
         return details?["reason"] as? String
     }
 
+    /// True when the error carries a `details.reason` that `reasonMessageKeys` has a sentence
+    /// for. The repositories' own mappers check this before their fixed by-code sentences.
+    static func carriesKnownReason(_ error: Error) -> Bool {
+        guard let reason = reason(of: error) else { return false }
+        return reasonMessageKeys[reason] != nil
+    }
+
     /// The Localizable key for a rejection. Pure: code, reason and callable decide it.
     static func messageKey(code: FunctionsErrorCode, reason: String?, callable: Callable) -> String {
         if code == .resourceExhausted, reason == rateLimitedReason {
             return "callable.error.rate_limited"
+        }
+        if let reason, !codeScopedReasons.contains(reason), let key = reasonMessageKeys[reason] {
+            return key
         }
 
         switch (code, callable) {
@@ -71,8 +111,14 @@ enum CallableServerErrorText {
         case (.notFound, .redeemShareCode):
             return "callable.error.code_not_found"
         case (.invalidArgument, .redeemShareCode):
-            // Expired, revoked, minter no longer a captain, own code — one code, no reason.
+            // Reason-less only (an older server, or a blank or malformed request the app never
+            // sends): `share_code_expired` and `share_code_own` are caught by the table above.
             return "callable.error.code_unusable"
+        case (.permissionDenied, .redeemShareCode):
+            // The server merges "wrong kind of code" with "a child with a friend code" on purpose
+            // (FR-24 / FR-67, no `details`), so one sentence for both; the player is redeeming,
+            // never creating a code.
+            return "callable.error.code_not_usable_here"
         case (.notFound, .redeemDeviceTransferCode), (.invalidArgument, .redeemDeviceTransferCode):
             return "callable.error.transfer_code_unavailable"
         case (.internal, .redeemDeviceTransferCode) where reason == transferSigningFailedReason:
@@ -83,6 +129,10 @@ enum CallableServerErrorText {
             // Non-member sender, child target (deliberately non-disclosing), already on the
             // trip, child-family-only trip.
             return "callable.error.trip_invite_not_possible"
+        // Gone, or a failed-precondition with no reason: an older server, or a refusal that
+        // carries none on purpose (the registered-account refusal and a missing familyId on
+        // respondToFamilyInvite_UserStep). `invite_not_pending`, `invite_expired` and
+        // `trip_family_only` are caught by the table above.
         case (.notFound, .respondToTripInvite), (.failedPrecondition, .respondToTripInvite),
              (.notFound, .cancelTripInvite), (.failedPrecondition, .cancelTripInvite),
              (.notFound, .respondToFamilyInviteUserStep), (.failedPrecondition, .respondToFamilyInviteUserStep),

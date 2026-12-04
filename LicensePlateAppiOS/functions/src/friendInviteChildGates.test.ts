@@ -33,6 +33,7 @@ import {
   CHILD_CALLER_NOT_SEARCHABLE_MESSAGE,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
 } from "./childAccountCore";
+import { INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -94,6 +95,30 @@ describe("FR-14: sendFriendInvite and children", () => {
         details: { reason: "child_account" },
       });
     }
+  });
+
+  /**
+   * FR-24 names `sendFriendInvite` as an oracle-sensitive surface ("no `details` payload").
+   * These refusals stay reason-less until the owner rules; pinned so a change is deliberate.
+   */
+  it("the recipient's friend cap refusal carries no details", async () => {
+    db().seed("users/stranger", { userName: "Stranger", friendCount: 100 });
+    const error = await send("adult", "stranger").catch((e) => e);
+    expect(error.code).toBe("failed-precondition");
+    expect(error.message).toBe("Recipient has reached friend cap");
+    expect(error.details).toBeUndefined();
+  });
+
+  it("the already-friends refusal carries no details", async () => {
+    db().seed("friends/adult_stranger", {
+      userA: "adult",
+      userB: "stranger",
+      status: "accepted",
+    });
+    const error = await send("adult", "stranger").catch((e) => e);
+    expect(error.code).toBe("already-exists");
+    expect(error.message).toBe("Friendship already exists");
+    expect(error.details).toBeUndefined();
   });
 
   it("regression: adult to adult still works", async () => {
@@ -187,5 +212,53 @@ describe("FR-14: accepting cannot create a child friend edge", () => {
     expect(friendEdges()).toEqual(["friends/adult_stranger"]);
     expect(db().store.get("users/adult")).toMatchObject({ friendCount: 1 });
     expect(db().store.get("users/stranger")).toMatchObject({ friendCount: 1 });
+  });
+});
+
+describe("respondToFriendInvite refusal reasons", () => {
+  it("an invite that is no longer pending carries invite_not_pending", async () => {
+    db().seed("invites/answered", {
+      type: "friend",
+      fromUserId: "adult",
+      toUserId: "stranger",
+      status: "declined",
+      method: "search",
+    });
+    await expect(respond("answered", "stranger", "accept")).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "Invite already responded to",
+      details: { reason: INVITE_NOT_PENDING_REASON },
+    });
+    expect(friendEdges()).toEqual([]);
+  });
+
+  /**
+   * The child-party refusal at accept is merged on purpose with the child-target wording
+   * (FR-24): it must stay reason-less whichever party is the child.
+   */
+  it("the child-party refusal at accept carries no details", async () => {
+    db().seed("invites/toKid", {
+      type: "friend",
+      fromUserId: "stranger",
+      toUserId: "famkid",
+      status: "pending",
+      method: "code",
+    });
+    db().seed("invites/fromKid", {
+      type: "friend",
+      fromUserId: "famkid",
+      toUserId: "stranger",
+      status: "pending",
+      method: "code",
+    });
+    for (const [inviteId, uid] of [
+      ["toKid", "famkid"],
+      ["fromKid", "stranger"],
+    ]) {
+      const error = await respond(inviteId, uid, "accept").catch((e) => e);
+      expect(error.code).toBe("permission-denied");
+      expect(error.message).toBe(CHILD_TARGET_NOT_SEARCHABLE_MESSAGE);
+      expect(error.details).toBeUndefined();
+    }
   });
 });

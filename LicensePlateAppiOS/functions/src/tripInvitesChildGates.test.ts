@@ -38,6 +38,7 @@ import {
   CHILD_FAMILY_ONLY_TRIP_MESSAGE,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
 } from "./childAccountCore";
+import { TRIP_FAMILY_ONLY_REASON } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -142,6 +143,20 @@ describe("FR-38: the other direction, and the child as sender", () => {
     });
   });
 
+  /**
+   * FR-24 names `sendTripInvite` as an oracle-sensitive surface ("no `details` payload"); the
+   * owner has not ruled on reasons here, so the family-only refusal on SEND stays reason-less.
+   * Pinned so that adding one later is a deliberate change.
+   */
+  it("the family-only refusal on send carries no details", async () => {
+    const fromAdult = await send({ ...BASE, toUserId: "stranger" }, "parent").catch((e) => e);
+    const fromChild = await send({ ...BASE, toUserId: "stranger" }, "kid").catch((e) => e);
+    for (const error of [fromAdult, fromChild]) {
+      expect(error.message).toBe(CHILD_FAMILY_ONLY_TRIP_MESSAGE);
+      expect(error.details).toBeUndefined();
+    }
+  });
+
   it("FR-24: refuses a child sender inviting outside their family, explicitly", async () => {
     await expect(
       send({ ...BASE, toUserId: "stranger" }, "kid")
@@ -171,10 +186,32 @@ describe("FR-38: accept-path re-verification", () => {
     ).rejects.toMatchObject({
       code: "failed-precondition",
       message: CHILD_FAMILY_ONLY_TRIP_MESSAGE,
+      details: { reason: TRIP_FAMILY_ONLY_REASON },
     });
     // The invite is left pending rather than silently consumed.
     expect(db().store.get("trip_invites/inv1")).toMatchObject({ status: "pending" });
     expect(db().store.has("trip_sessions/s1/members/stranger")).toBe(false);
+  });
+
+  it("gives the CHILD who accepts the same reply when an outsider is already aboard", async () => {
+    db().seed("trip_sessions/s1/members/stranger", { role: "member" });
+    db().seed("trip_invites/invKid", {
+      tripSessionId: "s1",
+      tripName: "Trip",
+      fromUserId: "parent",
+      toUserId: "kid",
+      status: "pending",
+      method: "search",
+    });
+    await expect(
+      respond({ inviteId: "invKid", response: "accept" }, "kid")
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: CHILD_FAMILY_ONLY_TRIP_MESSAGE,
+      details: { reason: TRIP_FAMILY_ONLY_REASON },
+    });
+    expect(db().store.get("trip_invites/invKid")).toMatchObject({ status: "pending" });
+    expect(db().store.has("trip_sessions/s1/members/kid")).toBe(false);
   });
 
   it("never blocks a DECLINE — refusing is always safe", async () => {

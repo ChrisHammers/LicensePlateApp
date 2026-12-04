@@ -13,6 +13,7 @@ import {
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
 } from "./childAccountCore";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
+import { SHARE_CODE_EXPIRED_REASON, SHARE_CODE_OWN_REASON } from "./callableRefusalReasons";
 import {
   buildPendingRequestIdentity,
   timestampToMillis,
@@ -258,7 +259,9 @@ export const redeemShareCode = enforcedCallable(
     // TTL cannot be established must not be honoured indefinitely.
     const expiresAtMs = timestampToMillis(codeData.expiresAt);
     if (expiresAtMs === null || expiresAtMs < Date.now() || codeData.isRevoked) {
-      throw new functions.https.HttpsError("invalid-argument", "Code expired");
+      throw new functions.https.HttpsError("invalid-argument", "Code expired", {
+        reason: SHARE_CODE_EXPIRED_REASON,
+      });
     }
 
     // E1c: a family code is honoured only while its minter is still the family's creator or
@@ -270,7 +273,9 @@ export const redeemShareCode = enforcedCallable(
         ? await db.collection(`families/${codeData.familyId}/members`).doc(minterId).get()
         : null;
       if (!minter || !minter.exists || !CHILD_STATUS_MANAGER_ROLES.includes(String(minter.data()?.role ?? ""))) {
-        throw new functions.https.HttpsError("invalid-argument", "Code expired");
+        throw new functions.https.HttpsError("invalid-argument", "Code expired", {
+          reason: SHARE_CODE_EXPIRED_REASON,
+        });
       }
     }
 
@@ -278,7 +283,8 @@ export const redeemShareCode = enforcedCallable(
     if (codeData.createdBy === userId) {
       throw new functions.https.HttpsError(
         "invalid-argument",
-        "Cannot use your own code"
+        "Cannot use your own code",
+        { reason: SHARE_CODE_OWN_REASON }
       );
     }
 

@@ -195,4 +195,227 @@ struct CallableServerErrorTextTests {
         ) as NSError
         #expect(mapped.localizedDescription == "callable.error.no_longer_available".localized)
     }
+
+    // MARK: - 2026-12-03: the server's reason decides the sentence before the code does
+
+    /// The reasons the server added on 2026-12-03 (`functions/src/callableRefusalReasons.ts`).
+    static let newReasons = [
+        "invite_not_pending", "already_in_family", "share_code_expired",
+        "share_code_own", "invite_expired", "trip_family_only",
+    ]
+
+    private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))
+
+    @Test func aReasonBeatsTheByCodeMappingOnRedeemShareCode() {
+        let expired = CallableServerErrorText.messageKey(
+            code: .invalidArgument, reason: "share_code_expired", callable: .redeemShareCode
+        )
+        let own = CallableServerErrorText.messageKey(
+            code: .invalidArgument, reason: "share_code_own", callable: .redeemShareCode
+        )
+        let none = CallableServerErrorText.messageKey(
+            code: .invalidArgument, reason: nil, callable: .redeemShareCode
+        )
+        #expect(expired == "callable.error.code_expired")
+        #expect(own == "callable.error.code_own")
+        #expect(none == "callable.error.code_unusable")
+        #expect(Set([expired, own, none]).count == 3)
+        #expect(expired.localized != own.localized)
+    }
+
+    @Test func eachNewReasonGetsItsOwnSentenceOnTheCallableThatSendsIt() {
+        func key(_ code: FunctionsErrorCode, _ reason: String, _ callable: Callable) -> String {
+            CallableServerErrorText.messageKey(code: code, reason: reason, callable: callable)
+        }
+        for callable in [Callable.respondToFriendInvite, .respondToFamilyInviteUserStep,
+                         .respondToTripInvite, .cancelTripInvite] {
+            #expect(key(.failedPrecondition, "invite_not_pending", callable) == "callable.error.invite_not_pending")
+        }
+        #expect(key(.failedPrecondition, "already_in_family", .createFamily) == "callable.error.already_in_family")
+        #expect(key(.failedPrecondition, "invite_expired", .respondToTripInvite) == "callable.error.invite_expired")
+        #expect(key(.failedPrecondition, "trip_family_only", .respondToTripInvite)
+            == "callable.error.trip_family_only_join")
+    }
+
+    @Test func anUnknownReasonGivesExactlyTheReasonlessResultForEveryCodeAndCallable() {
+        for callable in Callable.allCases {
+            for code in Self.allCodes {
+                let none = CallableServerErrorText.messageKey(code: code, reason: nil, callable: callable)
+                for unknown in ["", "some_future_reason", "child_account", "INVITE_NOT_PENDING"] {
+                    #expect(
+                        CallableServerErrorText.messageKey(code: code, reason: unknown, callable: callable) == none,
+                        "\(code.rawValue) \(callable) \(unknown)"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test func theTwoOlderReasonsKeepTheirConditionOnTheCode() {
+        // Before the table, `invite_rate_limited` counted only on resource-exhausted and
+        // `transfer_signing_failed` only on internal from redeemDeviceTransferCode.
+        for callable in Callable.allCases {
+            for code in Self.allCodes {
+                let none = CallableServerErrorText.messageKey(code: code, reason: nil, callable: callable)
+                if code != .resourceExhausted {
+                    #expect(CallableServerErrorText.messageKey(
+                        code: code, reason: CallableServerErrorText.rateLimitedReason, callable: callable
+                    ) == none)
+                }
+                if !(code == .internal && callable == .redeemDeviceTransferCode) {
+                    #expect(CallableServerErrorText.messageKey(
+                        code: code, reason: CallableServerErrorText.transferSigningFailedReason, callable: callable
+                    ) == none)
+                }
+            }
+        }
+    }
+
+    @Test func reasonlessPermissionDeniedOnRedeemShareCodeIsNotAboutCreatingACode() {
+        #expect(CallableServerErrorText.messageKey(
+            code: .permissionDenied, reason: nil, callable: .redeemShareCode
+        ) == "callable.error.code_not_usable_here")
+    }
+
+    @Test func everyTableKeyExistsAndIsNonEmptyInAllThreeLanguages() throws {
+        for key in CallableServerErrorText.reasonMessageKeys.values {
+            for language in ConsentTextBundles.languages {
+                let value = try ConsentTextBundles.value(for: key, language: language)
+                #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(language) \(key)")
+                #expect(value != key, "\(language) \(key) is untranslated")
+            }
+        }
+        let codeNotUsableHere = "callable.error.code_not_usable_here"
+        for language in ConsentTextBundles.languages {
+            #expect(!(try ConsentTextBundles.value(for: codeNotUsableHere, language: language)).isEmpty)
+        }
+    }
+
+    @Test func tableCoversExactlyTheAgreedReasons() {
+        #expect(Set(CallableServerErrorText.reasonMessageKeys.keys)
+            == Set(Self.newReasons).union(CallableServerErrorText.codeScopedReasons))
+    }
+
+    @Test func noTableSentenceTellsAnyoneToSignInOrCreateAnAccount() throws {
+        let forbiddenKeys: Set<String> = [
+            "You are not signed in. Sign in and try again.",
+            "The server rejected this request. Sign in and try again.",
+            "Create an account to use Friends & Family features.",
+            "You must be signed in",
+            "family.child.error.signed_out",
+        ]
+        let keys = Set(CallableServerErrorText.reasonMessageKeys.values).union(["callable.error.code_not_usable_here"])
+        #expect(keys.isDisjoint(with: forbiddenKeys))
+        for key in keys {
+            let english = try ConsentTextBundles.value(for: key, language: "en").lowercased()
+            for word in ["sign in", "sign up", "register", "account", "log in"] {
+                #expect(!english.contains(word), "\(key): \(english)")
+            }
+        }
+    }
+
+    // MARK: - The friend and family mappers try the reason before their fixed sentences
+
+    @Test func friendMapperUsesTheReasonSentenceWhenThereIsOne() {
+        let withReason = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Invite already responded to", reason: "invite_not_pending"),
+            callable: .respondToFriendInvite
+        ) as NSError
+        #expect(withReason.localizedDescription == "callable.error.invite_not_pending".localized)
+        #expect(withReason.code == FunctionsErrorCode.failedPrecondition.rawValue)
+
+        let noReason = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Invite already responded to"),
+            callable: .respondToFriendInvite
+        ) as NSError
+        #expect(noReason.localizedDescription == "Create an account to use Friends & Family features.".localized)
+
+        let unknownReason = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "x", reason: "some_future_reason"),
+            callable: .respondToFriendInvite
+        ) as NSError
+        #expect(unknownReason.localizedDescription == noReason.localizedDescription)
+
+        let alreadyExists = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.alreadyExists, message: "Pending invite already exists"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(alreadyExists.localizedDescription == "A friend request already exists for this user.".localized)
+
+        let permission = FriendshipRepository.userFacingCallableError(
+            Self.serverError(.permissionDenied, message: "User is not searchable by this method"),
+            callable: .sendFriendInvite
+        ) as NSError
+        #expect(permission.localizedDescription == "You do not have permission to perform this friend action.".localized)
+    }
+
+    @Test func familyMapperUsesTheReasonSentenceWhenThereIsOne() {
+        let session = ChildRestrictedModeService.shared.isChildAccountSession
+        let reasonlessFailedPrecondition = session
+            ? FriendsFamilyCallableErrors.childRestrictionMessage
+            : "Create an account to use Friends & Family features.".localized
+
+        let already = FamilyRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "User already has an active family", reason: "already_in_family"),
+            callable: .createFamily
+        ) as NSError
+        #expect(already.localizedDescription == "callable.error.already_in_family".localized)
+
+        let familyInvite = FamilyRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "Invite already responded to", reason: "invite_not_pending"),
+            callable: .respondToFamilyInviteUserStep
+        ) as NSError
+        #expect(familyInvite.localizedDescription == "callable.error.invite_not_pending".localized)
+
+        let expired = FamilyRepository.userFacingCallableError(
+            Self.serverError(.invalidArgument, message: "Code expired", reason: "share_code_expired"),
+            callable: .redeemShareCode
+        ) as NSError
+        let own = FamilyRepository.userFacingCallableError(
+            Self.serverError(.invalidArgument, message: "Cannot use your own code", reason: "share_code_own"),
+            callable: .redeemShareCode
+        ) as NSError
+        #expect(expired.localizedDescription == "callable.error.code_expired".localized)
+        #expect(own.localizedDescription == "callable.error.code_own".localized)
+
+        let noReason = FamilyRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "User already has an active family"),
+            callable: .createFamily
+        ) as NSError
+        #expect(noReason.localizedDescription == reasonlessFailedPrecondition)
+
+        let unknownReason = FamilyRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "x", reason: "some_future_reason"),
+            callable: .createFamily
+        ) as NSError
+        #expect(unknownReason.localizedDescription == reasonlessFailedPrecondition)
+    }
+
+    @Test func familyMapperSpeaksOfCreatingAShareCodeOnlyOnCreateShareCode() {
+        func text(_ code: FunctionsErrorCode, _ callable: Callable) -> String {
+            (FamilyRepository.userFacingCallableError(
+                Self.serverError(code, message: "x"), callable: callable
+            ) as NSError).localizedDescription
+        }
+        #expect(text(.permissionDenied, .createShareCode)
+            == "You do not have permission to create this share code.".localized)
+        #expect(text(.internal, .createShareCode)
+            == "The server encountered an error while creating the share code. Try again in a moment.".localized)
+
+        #expect(text(.permissionDenied, .redeemShareCode) == "callable.error.code_not_usable_here".localized)
+        #expect(text(.permissionDenied, .createFamily) == "callable.error.permission_denied".localized)
+        #expect(text(.permissionDenied, .createDeviceTransferCode) == "callable.error.permission_denied".localized)
+        for callable in [Callable.createFamily, .redeemShareCode, .createDeviceTransferCode,
+                         .respondToFamilyInviteUserStep, .redeemDeviceTransferCode] {
+            #expect(text(.internal, callable) == CallableServerErrorText.genericServerErrorKey.localized)
+        }
+    }
+
+    @Test func aChildRestrictionRejectionStillGetsTheChildCopyFromTheFamilyMapper() {
+        let child = FamilyRepository.userFacingCallableError(
+            Self.serverError(.failedPrecondition, message: "child", reason: "child_account"),
+            callable: .respondToFamilyInviteUserStep
+        ) as NSError
+        #expect(child.localizedDescription == FriendsFamilyCallableErrors.childRestrictionMessage)
+    }
 }

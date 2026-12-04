@@ -225,6 +225,12 @@ class FriendshipRepository: ObservableObject {
             return error
         }
 
+        // A reason the server sends decides the sentence before the fixed by-code ones below
+        // (e.g. `invite_not_pending` is not "create an account"). Unknown or no reason: as before.
+        if CallableServerErrorText.carriesKnownReason(error) {
+            return CallableServerErrorText.localized(error, callable: callable)
+        }
+
         let message: String
         switch code {
         case .unauthenticated:

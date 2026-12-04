@@ -1857,6 +1857,17 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             )
         }
 
+        // A reason the server sends decides the sentence before the fixed by-code ones below
+        // (e.g. `already_in_family` is not "create an account"). None of the table's sentences
+        // tells anyone to sign in or create an account. Unknown or no reason: as before.
+        if CallableServerErrorText.carriesKnownReason(error) {
+            return CallableServerErrorText.localized(
+                error,
+                callable: callable,
+                isChildSession: ChildRestrictedModeService.shared.isChildAccountSession
+            )
+        }
+
         let message: String
         switch code {
         case .unauthenticated:
@@ -1884,11 +1895,13 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             message = ChildRestrictedModeService.shared.isChildAccountSession
                 ? FriendsFamilyCallableErrors.childRestrictionMessage
                 : "Create an account to use Friends & Family features.".localized
-        case .permissionDenied:
+        case .permissionDenied where callable == .createShareCode:
+            // Only createShareCode is about creating a share code; the other callables fall
+            // to `CallableServerErrorText` (redeemShareCode: "can't be used here").
             message = "You do not have permission to create this share code.".localized
         case .unavailable:
             message = "The server is temporarily unavailable. Try again shortly.".localized
-        case .internal:
+        case .internal where callable == .createShareCode:
             message = "The server encountered an error while creating the share code. Try again in a moment.".localized
         default:
             // Never the server's English message: by code, callable and `details.reason`.

@@ -52,6 +52,7 @@ import {
   SHARE_REDEEM_MAX_PER_WINDOW,
   inviteRateLimitDocId,
 } from "./inviteRateLimitCore";
+import { SHARE_CODE_EXPIRED_REASON, SHARE_CODE_OWN_REASON } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -380,6 +381,7 @@ describe("E1c: family share codes belong to the family's managers", () => {
     await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
       code: "invalid-argument",
       message: "Code expired",
+      details: { reason: SHARE_CODE_EXPIRED_REASON },
     });
     expect(invitePaths()).toEqual([]);
   });
@@ -395,6 +397,7 @@ describe("E1c: family share codes belong to the family's managers", () => {
     });
     await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
       message: "Code expired",
+      details: { reason: SHARE_CODE_EXPIRED_REASON },
     });
     expect(db().store.get("invites/live1")?.fromUserId).toBe("cap");
   });
@@ -403,6 +406,7 @@ describe("E1c: family share codes belong to the family's managers", () => {
     db().store.delete("families/fam1/members/parent");
     await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject({
       message: "Code expired",
+      details: { reason: SHARE_CODE_EXPIRED_REASON },
     });
     expect(invitePaths()).toEqual([]);
   });
@@ -512,5 +516,73 @@ describe("FR-86: redemption stamps the invitee onto the family invite", () => {
     const invite = db().store.get(`invites/${inviteId}`)!;
     expect("userName" in invite).toBe(false);
     expect("avatarId" in invite).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Owner 2026-12-03 — keep the detail of each refusal: expired and own-code refusals carry a
+// stable `details.reason` so the app can word them; code and English message unchanged.
+// ---------------------------------------------------------------------------
+
+describe("redeemShareCode refusal reasons", () => {
+  it("an expired code carries share_code_expired", async () => {
+    db().seed("share_codes/old", {
+      code: "OLD333",
+      type: "friend",
+      createdBy: "parent",
+      expiresAt: Date.now() - 1000,
+      isRevoked: false,
+    });
+    await expect(redeem("outsider", "OLD333", "friend")).rejects.toMatchObject({
+      code: "invalid-argument",
+      message: "Code expired",
+      details: { reason: SHARE_CODE_EXPIRED_REASON },
+    });
+    expect(invitePaths()).toEqual([]);
+  });
+
+  it("a revoked code carries share_code_expired", async () => {
+    db().seed("share_codes/revoked", {
+      code: "REV444",
+      type: "friend",
+      createdBy: "parent",
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      isRevoked: true,
+    });
+    await expect(redeem("outsider", "REV444", "friend")).rejects.toMatchObject({
+      code: "invalid-argument",
+      message: "Code expired",
+      details: { reason: SHARE_CODE_EXPIRED_REASON },
+    });
+  });
+
+  it("the two 'Code expired' refusals are deep-equal in code, message and details", async () => {
+    db().seed("share_codes/old", {
+      code: "OLD333",
+      type: "family",
+      createdBy: "parent",
+      familyId: "fam1",
+      expiresAt: Date.now() - 1000,
+      isRevoked: false,
+    });
+    const expiredError = await redeem("outsider", "OLD333", "family").catch((e) => e);
+
+    db().seed("families/fam1/members/parent", { role: "scout" });
+    const demotedMinterError = await redeem("outsider", "FAM111", "family").catch((e) => e);
+
+    expect(expiredError.code).toBe("invalid-argument");
+    expect(demotedMinterError.code).toBe(expiredError.code);
+    expect(demotedMinterError.message).toBe(expiredError.message);
+    expect(expiredError.details).toEqual({ reason: SHARE_CODE_EXPIRED_REASON });
+    expect(demotedMinterError.details).toEqual(expiredError.details);
+  });
+
+  it("redeeming your own code carries share_code_own", async () => {
+    await expect(redeem("parent", "FRD222", "friend")).rejects.toMatchObject({
+      code: "invalid-argument",
+      message: "Cannot use your own code",
+      details: { reason: SHARE_CODE_OWN_REASON },
+    });
+    expect(invitePaths()).toEqual([]);
   });
 });

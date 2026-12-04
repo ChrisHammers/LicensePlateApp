@@ -1,0 +1,187 @@
+/**
+ * Owner 2026-12-03 — "keep the detail of each server refusal". Refusals that no other suite
+ * seeds get their `details.reason` pinned here, against the REAL callables with
+ * `firebase-admin` replaced by a `FakeFirestore` (same shape as `tripInvitesChildGates.test.ts`).
+ * Code and English message are pinned alongside, since both must stay unchanged.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+const holder = vi.hoisted(() => ({ db: undefined as any }));
+
+vi.mock("firebase-admin", async () => {
+  const { FakeFirestore } = await import("./testSupport/fakeFirestore");
+  holder.db = new FakeFirestore();
+  const firestore: any = () => holder.db;
+  firestore.FieldValue = {
+    serverTimestamp: () => "__serverTimestamp__",
+    delete: () => "__delete__",
+  };
+  firestore.Timestamp = {
+    fromMillis: (ms: number) => ({ toMillis: () => ms }),
+    fromDate: (date: Date) => ({ toMillis: () => date.getTime() }),
+  };
+  return { default: { firestore }, firestore };
+});
+
+import { FakeDocumentSnapshot, type FakeFirestore } from "./testSupport/fakeFirestore";
+import { createFamily, respondToFamilyInvite_UserStep } from "./family";
+import { cancelTripInvite, respondToTripInvite } from "./tripInvites";
+import {
+  ALREADY_IN_FAMILY_REASON,
+  CALLABLE_REFUSAL_REASONS,
+  INVITE_EXPIRED_REASON,
+  INVITE_NOT_PENDING_REASON,
+  SHARE_CODE_EXPIRED_REASON,
+  SHARE_CODE_OWN_REASON,
+  TRIP_FAMILY_ONLY_REASON,
+} from "./callableRefusalReasons";
+
+function db(): FakeFirestore {
+  return holder.db as FakeFirestore;
+}
+
+type Runnable = { run: (data: unknown, context: unknown) => Promise<unknown> };
+
+function context(uid: string): unknown {
+  return { auth: { uid, token: { firebase: { sign_in_provider: "password" } } } };
+}
+
+function call(fn: unknown, data: Record<string, unknown>, uid: string) {
+  return (fn as Runnable).run(data, context(uid));
+}
+
+beforeEach(() => {
+  db().store.clear();
+  db().writeCount = 0;
+  db().seed("users/sender", { userName: "Sender" });
+  db().seed("users/recipient", { userName: "Recipient" });
+  db().seed("trip_sessions/s1", { name: "Trip", createdBy: "sender" });
+  db().seed("trip_sessions/s1/members/sender", { role: "owner" });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("the reason list", () => {
+  it("lists each reason once, in snake_case", () => {
+    expect(new Set(CALLABLE_REFUSAL_REASONS).size).toBe(CALLABLE_REFUSAL_REASONS.length);
+    for (const reason of CALLABLE_REFUSAL_REASONS) {
+      expect(reason).toMatch(/^[a-z]+(_[a-z]+)*$/);
+    }
+    expect([...CALLABLE_REFUSAL_REASONS].sort()).toEqual(
+      [
+        ALREADY_IN_FAMILY_REASON,
+        INVITE_EXPIRED_REASON,
+        INVITE_NOT_PENDING_REASON,
+        SHARE_CODE_EXPIRED_REASON,
+        SHARE_CODE_OWN_REASON,
+        TRIP_FAMILY_ONLY_REASON,
+      ].sort()
+    );
+  });
+});
+
+describe("createFamily", () => {
+  it("a caller already in a family gets already_in_family", async () => {
+    db().seed("users/sender", { userName: "Sender", activeFamilyId: "fam1" });
+    await expect(call(createFamily, { name: "Second" }, "sender")).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "User already has an active family",
+      details: { reason: ALREADY_IN_FAMILY_REASON },
+    });
+    expect(db().docPathsMatching((path) => path.startsWith("families/"))).toEqual([]);
+  });
+});
+
+describe("respondToFamilyInvite_UserStep", () => {
+  it("an invite that is no longer pending gets invite_not_pending", async () => {
+    db().seed("invites/fi1", {
+      type: "family",
+      familyId: "fam1",
+      fromUserId: "sender",
+      toUserId: "recipient",
+      status: "declined",
+    });
+    await expect(
+      call(respondToFamilyInvite_UserStep, { inviteId: "fi1", response: "accept" }, "recipient")
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "Invite already responded to",
+      details: { reason: INVITE_NOT_PENDING_REASON },
+    });
+  });
+});
+
+describe("respondToTripInvite", () => {
+  it("an invite that is no longer pending gets invite_not_pending", async () => {
+    db().seed("trip_invites/ti1", {
+      tripSessionId: "s1",
+      tripName: "Trip",
+      fromUserId: "sender",
+      toUserId: "recipient",
+      status: "accepted",
+      method: "search",
+    });
+    await expect(
+      call(respondToTripInvite, { inviteId: "ti1", response: "accept" }, "recipient")
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "Invite already responded to",
+      details: { reason: INVITE_NOT_PENDING_REASON },
+    });
+  });
+
+  it("an expired invite gets invite_expired", async () => {
+    db().seed("trip_invites/ti2", {
+      tripSessionId: "s1",
+      tripName: "Trip",
+      fromUserId: "sender",
+      toUserId: "recipient",
+      status: "pending",
+      method: "search",
+      expiresAt: Date.now() - 1000,
+    });
+    // `FakeFirestore` JSON-clones every read, so a Timestamp's `toMillis` cannot survive a
+    // seed. Hand the callable a Timestamp-shaped `expiresAt` for this one document.
+    const originalData = FakeDocumentSnapshot.prototype.data;
+    vi.spyOn(FakeDocumentSnapshot.prototype, "data").mockImplementation(function (
+      this: FakeDocumentSnapshot
+    ) {
+      const data = originalData.call(this);
+      if (this.ref.path !== "trip_invites/ti2" || !data || typeof data.expiresAt !== "number") {
+        return data;
+      }
+      const ms = data.expiresAt;
+      return { ...data, expiresAt: { toMillis: () => ms } };
+    });
+
+    await expect(
+      call(respondToTripInvite, { inviteId: "ti2", response: "accept" }, "recipient")
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "Invite has expired",
+      details: { reason: INVITE_EXPIRED_REASON },
+    });
+    expect(db().store.get("trip_invites/ti2")).toMatchObject({ status: "expired" });
+  });
+});
+
+describe("cancelTripInvite", () => {
+  it("an invite that is no longer pending gets invite_not_pending", async () => {
+    db().seed("trip_invites/ti3", {
+      tripSessionId: "s1",
+      tripName: "Trip",
+      fromUserId: "sender",
+      toUserId: "recipient",
+      status: "declined",
+      method: "search",
+    });
+    await expect(call(cancelTripInvite, { inviteId: "ti3" }, "sender")).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "Invite is no longer pending",
+      details: { reason: INVITE_NOT_PENDING_REASON },
+    });
+  });
+});
