@@ -1279,8 +1279,8 @@
 "Opens the App Store to download the latest version" = "Opens the App Store to download the latest version";
 "Dismisses the update prompt and continues using this version" = "Dismisses the update prompt and continues using this version";
 
-// MARK: - Terms of Service (effective 2026-08-08)
-"Last updated: August 8, 2026" = "Last updated: August 8, 2026";
+// MARK: - Terms of Service (text of 2026-08-09; date per the owner's rule of 2026-11-17, same as the website)
+"Last updated: November 17, 2026" = "Last updated: November 17, 2026";
 "1. Acceptance of These Terms" = "1. Acceptance of These Terms";
 "These Terms of Service (“Terms”) are a binding agreement between you and Hammers Tech LLC (“HammersTech”, “we”, “us”) governing your use of the RoadTrip Royale app and related services (the “Service”). By downloading, accessing, or using the Service, you agree to these Terms and acknowledge our Privacy Policy. If you do not agree, do not use the Service." = "These Terms of Service (“Terms”) are a binding agreement between you and Hammers Tech LLC (“HammersTech”, “we”, “us”) governing your use of the RoadTrip Royale app and related services (the “Service”). By downloading, accessing, or using the Service, you agree to these Terms and acknowledge our Privacy Policy. If you do not agree, do not use the Service.";
 "2. Eligibility and Age Requirements" = "2. Eligibility and Age Requirements";

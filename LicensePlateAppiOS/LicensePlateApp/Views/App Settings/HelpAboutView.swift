@@ -948,7 +948,7 @@ struct TermsView: View {
                             .foregroundStyle(Color.Theme.primaryBlue)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text("Last updated: August 8, 2026".localized)
+                        Text("Last updated: November 17, 2026".localized)
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
 
