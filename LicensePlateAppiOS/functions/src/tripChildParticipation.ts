@@ -35,7 +35,10 @@ import { isDeletedUserTombstoneId } from "./accountDeletionDeidentifyCore";
 type Firestore = admin.firestore.Firestore;
 
 export type TripChildParticipationRejection =
-  /** The user about to join is the child whose family the roster violates. */
+  /**
+   * The user about to join is the child whose family the roster violates. Returned only when
+   * no child ALREADY on the roster is violated first (COPPA — see the evaluation order below).
+   */
   | { kind: "child_joiner"; childUserId: string }
   /** Someone already on the roster (possibly the sender) is that child. */
   | { kind: "child_participant"; childUserId: string };
@@ -101,11 +104,19 @@ export async function evaluateTripChildParticipation(
     return null;
   }
 
-  // Evaluate the joiner first so a caller inviting a child gets the non-disclosing
-  // `child_joiner` reason even when the roster also violates some other child's family.
+  // COPPA (FR-24 / FR-38) — DO NOT CHANGE THIS ORDER.
+  // The children already on the roster are judged BEFORE the joiner. On a trip that holds a
+  // child, every outsider — an outside adult and an outside child alike — must get the same
+  // `child_participant` answer. Until 2026-12-03 the joiner was judged first: an outside
+  // CHILD then got `child_joiner` and an outside ADULT `child_participant`, `sendTripInvite`
+  // turns those into two different sentences, and so the reply told the sender that the
+  // invited account is a child's. `child_joiner` is now returned only when no child already
+  // on the roster is violated first — the case where the sender gets the same sentence an
+  // adult stranger gets. Owner, 2026-12-03: "make them 1 sentence". Pinned in
+  // `tripChildParticipation.test.ts` and `tripInvitesChildGates.test.ts`.
   const evaluationOrder = [
-    ...(childFamilyByUserId.has(input.joiningUserId) ? [input.joiningUserId] : []),
     ...orderedIds.filter((id) => id !== input.joiningUserId),
+    ...(childFamilyByUserId.has(input.joiningUserId) ? [input.joiningUserId] : []),
   ];
 
   const familyMemberIdsByFamilyId = new Map<string, Set<string>>();

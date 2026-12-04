@@ -71,7 +71,9 @@ enum CallableServerErrorText {
         // child's family.
         "trip_family_only": "callable.error.trip_family_only_join",
         // 2026-12-03 (owner: "Codes for them make sense."): four refusals when an invite is
-        // sent. A child target or child caller is still refused with no reason (FR-24).
+        // sent. A child target on a trip with no child aboard, and a child caller's other
+        // refusals, still carry no reason (FR-24). On a trip that holds a child the server
+        // refuses every outsider, child or adult, with `trip_invite_family_only` (COPPA).
         // sendFriendInvite: the person invited already has the maximum number of friends.
         "recipient_friend_cap_reached": "callable.error.recipient_friend_cap",
         // sendFriendInvite: the two players are already friends.

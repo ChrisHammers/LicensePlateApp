@@ -6,10 +6,11 @@
  * The rule itself is exhaustively covered in `tripChildParticipation.test.ts`; what this
  * file pins is the part a reviewer has to trust for privacy reasons — WHICH rejection each
  * case produces:
- *   - a child TARGET is refused with the verbatim privacy-opt-out wording, so a sender can
- *     never use trip invites as a child-detector;
+ *   - on a trip with NO child already aboard, a child TARGET is refused with the verbatim
+ *     privacy-opt-out wording, so a sender can never use trip invites as a child-detector;
  *   - a child already ON the roster (including a child sender) gets the explicit
- *     family-only reason, which discloses nothing the actor does not already know.
+ *     family-only reason, which discloses nothing the actor does not already know — and on
+ *     such a trip it is the reply for EVERY outsider, child or adult (COPPA, 2026-12-03).
  * Plus FR-13's new `assertRegisteredAccount`, and that a decline is never blocked.
  */
 
@@ -173,11 +174,12 @@ describe("FR-38: the other direction, and the child as sender", () => {
 });
 
 /**
- * FR-24 after the 2026-12-03 send reasons: a child TARGET is still refused with the
- * privacy-opt-out wording and no details, and a child CALLER's refusals other than the
- * family-only one (which names a rule the child is already part of) carry no details either.
+ * FR-24 after the 2026-12-03 send reasons: on a trip with no child already aboard, a child
+ * TARGET is still refused with the privacy-opt-out wording and no details, and a child
+ * CALLER's refusals other than the family-only one (which names a rule the child is already
+ * part of) carry no details either. A trip that holds a child: see the COPPA block below.
  */
-describe("FR-24: child target and child caller keep today's reason-less refusals", () => {
+describe("FR-24: with no child aboard, a child target and a child caller keep the reason-less refusals", () => {
   beforeEach(() => {
     db().seed("users/otherkid", {
       userName: "OtherKid",
@@ -188,18 +190,13 @@ describe("FR-24: child target and child caller keep today's reason-less refusals
   });
 
   it("a child target gets the verbatim privacy-opt-out refusal with no details", async () => {
-    // A family sender with an outsider aboard, a stranger sender, and a child sender of
-    // another family: all three reach the child-joiner branch.
+    // A family sender with an outsider aboard, and a stranger sender: no child is on the
+    // roster yet, so both reach the child-joiner branch. (A child sender of another family
+    // no longer does — see the COPPA block below.)
     db().seed("trip_sessions/s1/members/stranger", { role: "member" });
     const fromFamily = await send({ ...BASE, toUserId: "kid" }, "parent").catch((e) => e);
     const fromStranger = await send({ ...BASE, toUserId: "kid" }, "stranger").catch((e) => e);
-    db().seed("trip_sessions/s2", { name: "Trip 2", createdBy: "otherkid" });
-    db().seed("trip_sessions/s2/members/otherkid", { role: "owner" });
-    const fromOtherChild = await send(
-      { tripSessionId: "s2", tripName: "Trip 2", toUserId: "kid" },
-      "otherkid"
-    ).catch((e) => e);
-    for (const error of [fromFamily, fromStranger, fromOtherChild]) {
+    for (const error of [fromFamily, fromStranger]) {
       expect(error.code).toBe("permission-denied");
       expect(error.message).toBe(CHILD_TARGET_NOT_SEARCHABLE_MESSAGE);
       expect(error.details).toBeUndefined();
@@ -211,6 +208,82 @@ describe("FR-24: child target and child caller keep today's reason-less refusals
     expect(error.code).toBe("permission-denied");
     expect(error.message).toBe("Not a member of this trip session");
     expect(error.details).toBeUndefined();
+  });
+});
+
+/**
+ * COPPA (FR-24) — DO NOT CHANGE. Found 2026-12-03; owner: "make them 1 sentence".
+ *
+ * On a trip that holds a child, an outsider who is a CHILD and an outsider who is an ADULT
+ * must be refused with the same code, the same message and the same details. Until
+ * 2026-12-03 the outside child got the short "not searchable" refusal and the outside adult
+ * the family-only one, so on such a trip the short reply meant "that account is a child's".
+ * The family-only reply tells the sender nothing new: the sender is on the trip with that
+ * child, so the sender is the child or one of the child's family.
+ */
+describe("COPPA FR-24: on a trip that holds a child, every outsider is refused identically", () => {
+  beforeEach(() => {
+    db().seed("users/otherkid", {
+      userName: "OtherKid",
+      isChildAccount: true,
+      activeFamilyId: "fam2",
+    });
+    db().seed("families/fam2/members/otherkid", { role: "scout", isChild: true });
+    db().seed("users/lonekid", { userName: "Lone", isChildAccount: true }); // no family
+  });
+
+  function refusalOf(error: any) {
+    return { code: error.code, message: error.message, details: error.details };
+  }
+
+  const FAMILY_ONLY_ON_SEND = {
+    code: "failed-precondition",
+    message: CHILD_FAMILY_ONLY_TRIP_MESSAGE,
+    details: { reason: TRIP_INVITE_FAMILY_ONLY_REASON },
+  };
+
+  it("an adult sender: outside adult, outside child, unconsented child and unknown id", async () => {
+    db().seed("trip_sessions/s1/members/kid", { role: "member" });
+    for (const toUserId of ["stranger", "otherkid", "lonekid", "no-such-user"]) {
+      const error = await send({ ...BASE, toUserId }, "parent").catch((e) => e);
+      expect(refusalOf(error)).toEqual(FAMILY_ONLY_ON_SEND);
+    }
+    expect(db().docPathsMatching((path) => path.startsWith("trip_invites/"))).toEqual([]);
+  });
+
+  it("a child sender: outside adult and a child of another family", async () => {
+    db().seed("trip_sessions/s2", { name: "Trip 2", createdBy: "otherkid" });
+    db().seed("trip_sessions/s2/members/otherkid", { role: "owner" });
+    const trip2 = { tripSessionId: "s2", tripName: "Trip 2" };
+    for (const toUserId of ["stranger", "kid", "lonekid"]) {
+      const error = await send({ ...trip2, toUserId }, "otherkid").catch((e) => e);
+      expect(refusalOf(error)).toEqual(FAMILY_ONLY_ON_SEND);
+    }
+    expect(db().docPathsMatching((path) => path.startsWith("trip_invites/"))).toEqual([]);
+  });
+
+  it("a child sender whose trip does not exist yet (the first invite would create it)", async () => {
+    const newTrip = { tripSessionId: "s-new", tripName: "New Trip" };
+    for (const toUserId of ["stranger", "kid", "lonekid"]) {
+      const error = await send({ ...newTrip, toUserId }, "otherkid").catch((e) => e);
+      expect(refusalOf(error)).toEqual(FAMILY_ONLY_ON_SEND);
+    }
+    expect(db().store.has("trip_sessions/s-new")).toBe(false);
+    expect(db().docPathsMatching((path) => path.startsWith("trip_invites/"))).toEqual([]);
+  });
+
+  it("a child of the SAME family can still be invited onto that trip", async () => {
+    db().seed("trip_sessions/s1/members/kid", { role: "member" });
+    db().seed("users/kidsister", {
+      userName: "Sis",
+      isChildAccount: true,
+      activeFamilyId: "fam1",
+    });
+    db().seed("families/fam1/members/kidsister", { role: "scout", isChild: true });
+    const result = (await send({ ...BASE, toUserId: "kidsister" }, "parent")) as {
+      inviteId: string;
+    };
+    expect(result.inviteId).toBeTruthy();
   });
 });
 

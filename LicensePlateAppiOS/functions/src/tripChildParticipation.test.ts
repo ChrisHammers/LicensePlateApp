@@ -120,10 +120,32 @@ describe("FR-38: the other direction — inviting into a child-containing trip",
     });
   });
 
-  it("rejects a child of a DIFFERENT family (each child's rule fails)", async () => {
-    const rejection = await send("otherkid", "parent");
-    // The joiner is evaluated first so the caller can pick the non-disclosing message.
-    expect(rejection).toEqual({ kind: "child_joiner", childUserId: "otherkid" });
+  /**
+   * COPPA (FR-24), do not change. The child already on the roster is judged BEFORE the
+   * joiner, so an outside child and an outside adult get the SAME answer. With the joiner
+   * judged first (until 2026-12-03) an outside child got `child_joiner`, which
+   * `sendTripInvite` words differently — the reply told the sender the account is a child's.
+   */
+  it("rejects a child of a DIFFERENT family exactly like an adult outsider", async () => {
+    const forOutsideChild = await send("otherkid", "parent");
+    expect(forOutsideChild).toEqual({ kind: "child_participant", childUserId: "kid" });
+    expect(forOutsideChild).toEqual(await send("stranger", "parent"));
+  });
+
+  it("rejects an UNCONSENTED outside child exactly like an adult outsider", async () => {
+    const forLoneChild = await send("lonekid", "parent");
+    expect(forLoneChild).toEqual({ kind: "child_participant", childUserId: "kid" });
+    expect(forLoneChild).toEqual(await send("stranger", "parent"));
+  });
+
+  it("still allows a second child of the SAME family", async () => {
+    db.seed("users/kidsister", {
+      userName: "Sis",
+      isChildAccount: true,
+      activeFamilyId: "fam1",
+    });
+    db.seed("families/fam1/members/kidsister", { role: "scout", isChild: true });
+    await expect(send("kidsister", "parent")).resolves.toBeNull();
   });
 });
 
@@ -141,6 +163,13 @@ describe("FR-24: child as the sender", () => {
       kind: "child_participant",
       childUserId: "kid",
     });
+  });
+
+  /** COPPA (FR-24), do not change: the child sender's own rule is judged before the joiner's. */
+  it("rejects a child inviting a child of ANOTHER family exactly like an adult outsider", async () => {
+    const forOutsideChild = await send("otherkid", "kid");
+    expect(forOutsideChild).toEqual({ kind: "child_participant", childUserId: "kid" });
+    expect(forOutsideChild).toEqual(await send("stranger", "kid"));
   });
 
   it("rejects an unconsented child sender outright", async () => {

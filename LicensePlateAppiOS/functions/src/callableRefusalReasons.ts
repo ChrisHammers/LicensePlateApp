@@ -8,7 +8,11 @@
  * not matter.
  *
  * Pure module: no firebase imports. Refusals that are merged on purpose (FR-24 and the other
- * indistinguishability groups) carry NO reason and must not gain one here.
+ * indistinguishability groups) carry NO reason and must not gain one here. One exception by
+ * the owner's decision (COPPA, 2026-12-03): on a trip that already holds a child,
+ * `sendTripInvite` refuses EVERY outsider — a child as well as an adult — with
+ * `trip_invite_family_only`, so that group is merged WITH a reason. See
+ * `tripChildParticipation.ts`; do not change.
  */
 
 /** The invite was answered, canceled or expired before this call (respond / cancel paths). */
@@ -33,8 +37,10 @@ export const INVITE_EXPIRED_REASON = "invite_expired";
 export const TRIP_FAMILY_ONLY_REASON = "trip_family_only";
 
 // Owner 2026-12-03 ("Yes that extra detail is good. Codes for them make sense."): four refusals
-// on SEND gain a reason. A child target and a child caller are still refused exactly as before
-// (those guards run earlier and carry no reason from here).
+// on SEND gain a reason. A child target on a trip with no child aboard, and a child caller's
+// other refusals, are still refused exactly as before (those guards run earlier and carry no
+// reason from here). On a trip that holds a child every outsider, a child target included,
+// gets `trip_invite_family_only` (COPPA, 2026-12-03 — see `tripChildParticipation.ts`).
 
 /** `sendFriendInvite`: the person being invited already has the maximum number of friends. */
 export const RECIPIENT_FRIEND_CAP_REACHED_REASON = "recipient_friend_cap_reached";

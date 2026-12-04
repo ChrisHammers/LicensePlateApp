@@ -127,15 +127,21 @@ export const sendTripInvite = enforcedCallable(async (data, context) => {
   });
   if (childRejection) {
     if (childRejection.kind === "child_joiner") {
-      // The target is the child: reuse the privacy-opt-out wording so the sender cannot
-      // tell "is a child" from "turned contact search off" (FR-24).
+      // The target is the child, and no child already on this roster is violated (those are
+      // judged first — COPPA, see `tripChildParticipation.ts`; do not change that order):
+      // reuse the wording the FR-47 relationship gate below gives an adult stranger (it is
+      // also the privacy-opt-out wording elsewhere), so the sender cannot tell "is a child"
+      // from "no relationship" (FR-24 / FR-47).
       throw new functions.https.HttpsError(
         "permission-denied",
         CHILD_TARGET_NOT_SEARCHABLE_MESSAGE
       );
     }
     // The child is already on this roster, so the sender is either that child or one of
-    // their family members — the explicit reason discloses nothing new. 2026-12-03 (owner):
+    // their family members — the explicit reason discloses nothing new. COPPA (FR-24), do
+    // not change: on such a trip EVERY outsider lands here, an outside child as well as an
+    // outside adult, so the reply never says which of the two the invited account is
+    // (owner 2026-12-03: "make them 1 sentence"). 2026-12-03 (owner):
     // the send-path reason, not the accept path's `trip_family_only`.
     throw new functions.https.HttpsError(
       "failed-precondition",
