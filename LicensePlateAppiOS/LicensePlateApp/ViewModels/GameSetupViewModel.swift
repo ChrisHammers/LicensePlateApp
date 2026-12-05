@@ -37,6 +37,30 @@ final class GameSetupViewModel: ObservableObject {
     private let tripEntitlementGate: TripEntitlementGate
     private let authService: FirebaseAuthService
     private let newTripDefaultsStore: NewTripDefaultsStoring
+    /// Decided once when the screen opens. Existing games are never changed by it.
+    private let competitiveModeAccess: CompetitiveModeAccess
+
+    /// False for a guest and for a child with no family consent.
+    var isCompetitiveModeAvailable: Bool {
+        competitiveModeAccess == .allowed
+    }
+
+    /// Why Competitive is locked, already localized. Nil when it is allowed.
+    var competitiveModeLockMessage: String? {
+        switch competitiveModeAccess {
+        case .allowed:
+            return nil
+        case .needsSignUp:
+            return "Sign up to play Competitive.".localized
+        case .needsFamily:
+            return "Ask a parent to add you to their family to play Competitive.".localized
+        }
+    }
+
+    /// The mode a new game gets. Collaborative when Competitive is locked.
+    private var effectiveGameMode: GameMode {
+        isCompetitiveModeAvailable ? defaultGameMode : .collaborative
+    }
 
     var primaryActionTitle: String {
         if isSubmitting {
@@ -63,7 +87,8 @@ final class GameSetupViewModel: ObservableObject {
         gameInstanceLifecycleService: GameInstanceLifecycleServiceProtocol = GameInstanceLifecycleService.shared,
         tripEntitlementGate: TripEntitlementGate = .shared,
         authService: FirebaseAuthService,
-        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore()
+        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore(),
+        competitiveModeAccess: CompetitiveModeAccess? = nil
     ) {
         self.context = context
         self.tripSessionRepository = tripSessionRepository
@@ -74,12 +99,22 @@ final class GameSetupViewModel: ObservableObject {
         self.tripEntitlementGate = tripEntitlementGate
         self.authService = authService
         self.newTripDefaultsStore = newTripDefaultsStore
+        self.competitiveModeAccess = competitiveModeAccess ?? CompetitiveModeAccessPolicy.access(
+            accountState: FirebaseAccountStateProvider.shared.currentAccountState(for: authService.currentUser),
+            childSessionState: ChildRestrictedModeService.shared.childSessionState
+        )
 
         switch context {
         case .newTrip:
             applyNewTripDefaults(newTripDefaultsStore.load())
         case .addToExistingTrip:
             loadAddGameContext()
+        }
+
+        // Add Game copies the mode of the trip's earlier game. When Competitive is locked,
+        // start from Collaborative instead.
+        if !isCompetitiveModeAvailable {
+            defaultGameMode = .collaborative
         }
     }
 
@@ -192,7 +227,7 @@ final class GameSetupViewModel: ObservableObject {
         let request = TripSessionCreationRequest(
             tripName: draft.tripName,
             gameTypes: types,
-            defaultGameMode: defaultGameMode,
+            defaultGameMode: effectiveGameMode,
             countryList: enabledCountries,
             territoryOptions: LicensePlateTerritoryOptions(
                 includeUSTerritories: includeUSTerritories,
@@ -274,7 +309,7 @@ final class GameSetupViewModel: ObservableObject {
             let existing = games.first { $0.definitionId == type.rawValue }
             choicesByGameType[type] = GameSetupChoice(
                 gameType: type,
-                gameMode: defaultGameMode,
+                gameMode: effectiveGameMode,
                 teams: existing?.teams ?? template?.teams ?? []
             )
         }

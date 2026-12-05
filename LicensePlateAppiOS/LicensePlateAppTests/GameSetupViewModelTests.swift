@@ -66,7 +66,8 @@ struct GameSetupViewModelTests {
         auth: FirebaseAuthService,
         lifecycleService: TripSessionLifecycleServiceProtocol = TripSessionLifecycleService.shared,
         tripEntitlementGate: TripEntitlementGate = .shared,
-        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore()
+        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore(),
+        competitiveModeAccess: CompetitiveModeAccess? = nil
     ) -> GameSetupViewModel {
         GameSetupViewModel(
             context: .newTrip(draft),
@@ -75,7 +76,8 @@ struct GameSetupViewModelTests {
             lifecycleService: lifecycleService,
             tripEntitlementGate: tripEntitlementGate,
             authService: auth,
-            newTripDefaultsStore: newTripDefaultsStore
+            newTripDefaultsStore: newTripDefaultsStore,
+            competitiveModeAccess: competitiveModeAccess
         )
     }
 
@@ -85,12 +87,17 @@ struct GameSetupViewModelTests {
         return auth
     }
 
-    private func licensePlateInstance(sessionId: UUID, lifecycle: GameInstanceState, countries: [PlateRegion.Country]? = nil) -> GameInstance {
+    private func licensePlateInstance(
+        sessionId: UUID,
+        lifecycle: GameInstanceState,
+        countries: [PlateRegion.Country]? = nil,
+        gameMode: GameMode = .collaborative
+    ) -> GameInstance {
         var g = GameInstance(
             definitionId: GameType.licensePlate.rawValue,
             sessionId: sessionId,
             ruleSet: GameType.licensePlate.defaultRuleSet(),
-            commonConfig: CommonGameConfig(lifecycleState: lifecycle, gameMode: .collaborative)
+            commonConfig: CommonGameConfig(lifecycleState: lifecycle, gameMode: gameMode)
         )
         g.id = UUID()
         if let countries {
@@ -314,7 +321,8 @@ struct GameSetupViewModelTests {
             draft: makeDraft(),
             sessionRepo: sessionRepo,
             instanceRepo: instanceRepo,
-            auth: auth
+            auth: auth,
+            competitiveModeAccess: .allowed
         )
         viewModel.selectedGameTypes = [.licensePlate]
         viewModel.includeUS = true
@@ -323,6 +331,70 @@ struct GameSetupViewModelTests {
         let session = try viewModel.createTrip()
         let instances = try instanceRepo.fetchByTripSession(sessionId: session.id)
         #expect(instances[0].commonConfig.gameMode == .competitive)
+    }
+
+    // MARK: - Competitive lock (owner 2026-12-05)
+
+    /// Creates a new trip whose first game has Competitive set before createTrip, and returns that
+    /// game's stored mode. A trip is never Competitive; an individual game is.
+    private func createdGameMode(access: CompetitiveModeAccess, userId: String) throws -> (GameSetupViewModel, GameMode?) {
+        let container = try makeContainer()
+        let ctx = ModelContext(container)
+        let sessionRepo = TripSessionRepository.shared
+        let instanceRepo = GameInstanceRepository.shared
+        sessionRepo.setModelContext(ctx)
+        instanceRepo.setModelContext(ctx)
+
+        let auth = FirebaseAuthService()
+        auth.currentUser = AppUser(id: userId, userName: "U", firebaseUID: userId)
+        ctx.insert(auth.currentUser!)
+        try ctx.save()
+
+        let viewModel = makeNewTripViewModel(
+            draft: makeDraft(),
+            sessionRepo: sessionRepo,
+            instanceRepo: instanceRepo,
+            auth: auth,
+            competitiveModeAccess: access
+        )
+        viewModel.selectedGameTypes = [.licensePlate]
+        viewModel.includeUS = true
+        viewModel.defaultGameMode = .competitive
+
+        let session = try viewModel.createTrip()
+        let instances = try instanceRepo.fetchByTripSession(sessionId: session.id)
+        return (viewModel, instances.first?.commonConfig.gameMode)
+    }
+
+    @Test func guestFirstGameIsCollaborativeEvenWhenCompetitiveWasSet() async throws {
+        let (viewModel, mode) = try createdGameMode(access: .needsSignUp, userId: "u-guest")
+        #expect(viewModel.isCompetitiveModeAvailable == false)
+        #expect(viewModel.competitiveModeLockMessage == "Sign up to play Competitive.".localized)
+        #expect(mode == .collaborative)
+    }
+
+    @Test func unconsentedChildFirstGameIsCollaborativeWithFamilyMessage() async throws {
+        let (viewModel, mode) = try createdGameMode(access: .needsFamily, userId: "u-child")
+        #expect(viewModel.isCompetitiveModeAvailable == false)
+        #expect(viewModel.competitiveModeLockMessage == "Ask a parent to add you to their family to play Competitive.".localized)
+        #expect(mode == .collaborative)
+    }
+
+    @Test func consentedChildKeepsCompetitive() async throws {
+        // A consented child maps to .allowed in CompetitiveModeAccessPolicy.
+        let access = CompetitiveModeAccessPolicy.access(accountState: .firebaseAnonymous, childSessionState: .consentedChild)
+        let (viewModel, mode) = try createdGameMode(access: access, userId: "u-family-child")
+        #expect(viewModel.isCompetitiveModeAvailable)
+        #expect(viewModel.competitiveModeLockMessage == nil)
+        #expect(mode == .competitive)
+    }
+
+    @Test func signedInAccountKeepsCompetitive() async throws {
+        let access = CompetitiveModeAccessPolicy.access(accountState: .signedIn, childSessionState: .notChild)
+        let (viewModel, mode) = try createdGameMode(access: access, userId: "u-signed")
+        #expect(viewModel.isCompetitiveModeAvailable)
+        #expect(viewModel.competitiveModeLockMessage == nil)
+        #expect(mode == .competitive)
     }
 
     @Test func createTripBlockedWhenSignedUpUserAtActiveTripLimit() async throws {
@@ -538,5 +610,86 @@ struct GameSetupViewModelTests {
         #expect(throws: CombinedTripSetupError.self) {
             _ = try viewModel.addGame()
         }
+    }
+
+    @Test func addGame_guestAfterEndedCompetitiveGame_startsAndCreatesCollaborative() async throws {
+        let sessionId = UUID()
+        let session = TripSession(
+            id: sessionId,
+            name: "Active",
+            status: .active,
+            createdAt: Date(),
+            createdBy: "user1",
+            startedAt: Date(),
+            participants: [TripParticipant(userId: "user1", role: .owner, joinedAt: Date())]
+        )
+        let endedLP = licensePlateInstance(
+            sessionId: sessionId,
+            lifecycle: .ended,
+            countries: [.unitedStates],
+            gameMode: .competitive
+        )
+
+        let sessionRepo = MockTripSessionRepository()
+        sessionRepo.seed(session)
+        let gameRepo = MockGameInstanceRepository()
+        gameRepo.seed(endedLP)
+
+        let viewModel = GameSetupViewModel(
+            context: .addToExistingTrip(sessionId: sessionId),
+            tripSessionRepository: sessionRepo,
+            gameInstanceRepository: gameRepo,
+            gameInstanceLifecycleService: MockGameInstanceLifecycleService(),
+            authService: creatorAuth(),
+            competitiveModeAccess: .needsSignUp
+        )
+        #expect(viewModel.defaultGameMode == .collaborative)
+
+        // Backstop: even if the mode is set, the new game is collaborative.
+        viewModel.defaultGameMode = .competitive
+        let added = try viewModel.addGame()
+
+        #expect(added.commonConfig.gameMode == .collaborative)
+        let games = try gameRepo.fetchByTripSession(sessionId: sessionId)
+        #expect(games.count == 2)
+        // The existing game is never changed.
+        #expect(games.first { $0.id == endedLP.id }?.commonConfig.gameMode == .competitive)
+    }
+
+    @Test func addGame_signedInAfterEndedCompetitiveGame_keepsCompetitive() async throws {
+        let sessionId = UUID()
+        let session = TripSession(
+            id: sessionId,
+            name: "Active",
+            status: .active,
+            createdAt: Date(),
+            createdBy: "user1",
+            startedAt: Date(),
+            participants: [TripParticipant(userId: "user1", role: .owner, joinedAt: Date())]
+        )
+        let endedLP = licensePlateInstance(
+            sessionId: sessionId,
+            lifecycle: .ended,
+            countries: [.unitedStates],
+            gameMode: .competitive
+        )
+
+        let sessionRepo = MockTripSessionRepository()
+        sessionRepo.seed(session)
+        let gameRepo = MockGameInstanceRepository()
+        gameRepo.seed(endedLP)
+
+        let viewModel = GameSetupViewModel(
+            context: .addToExistingTrip(sessionId: sessionId),
+            tripSessionRepository: sessionRepo,
+            gameInstanceRepository: gameRepo,
+            gameInstanceLifecycleService: MockGameInstanceLifecycleService(),
+            authService: creatorAuth(),
+            competitiveModeAccess: .allowed
+        )
+        #expect(viewModel.defaultGameMode == .competitive)
+
+        let added = try viewModel.addGame()
+        #expect(added.commonConfig.gameMode == .competitive)
     }
 }

@@ -169,8 +169,26 @@ struct GameSetupView: View {
                     Text("Play style".localized)
                 }
                 .pickerStyle(.segmented)
+                .disabled(!viewModel.isCompetitiveModeAvailable)
                 .accessibilityLabel("Game play style".localized)
-                .accessibilityHint("Collaborative shares credit. Competitive scores individually.".localized)
+                .accessibilityHint(
+                    viewModel.competitiveModeLockMessage
+                        ?? "Collaborative shares credit. Competitive scores individually.".localized
+                )
+
+                // Locked: a lock icon plus words, so the state is not shown by color alone.
+                if let lockMessage = viewModel.competitiveModeLockMessage {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(Color.Theme.softBrown)
+                            .accessibilityHidden(true)
+                        Text(lockMessage)
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(Color.Theme.softBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 16)
@@ -346,7 +364,38 @@ struct GameTypeSetupRow: View {
                 context: .newTrip(draft),
                 tripSessionRepository: TripSessionRepository.shared,
                 gameInstanceRepository: GameInstanceRepository.shared,
-                authService: auth
+                authService: auth,
+                competitiveModeAccess: .allowed
+            )
+        )
+    }
+    .environmentObject(auth)
+    .modelContainer(for: [TripSessionEntity.self, GameInstanceEntity.self, TripActivityEventEntity.self], inMemory: true)
+}
+
+#Preview("Game Setup - Guest (Competitive locked)") {
+    let auth = FirebaseAuthService()
+    auth.currentUser = AppUser(id: "preview-guest", userName: "Guest")
+    let draft = TripSetupDraft(
+        tripName: "",
+        selectedPassengerIds: [],
+        startTripRightAway: false,
+        skipVoiceConfirmation: false,
+        holdToTalk: true,
+        saveLocationWhenMarkingPlates: true,
+        showMyLocationOnLargeMap: true,
+        trackMyLocationDuringTrip: true,
+        showMyActiveTripOnLargeMap: true,
+        showMyActiveTripOnSmallMap: true
+    )
+    return NavigationStack {
+        GameSetupView(
+            viewModel: GameSetupViewModel(
+                context: .newTrip(draft),
+                tripSessionRepository: TripSessionRepository.shared,
+                gameInstanceRepository: GameInstanceRepository.shared,
+                authService: auth,
+                competitiveModeAccess: .needsSignUp
             )
         )
     }
@@ -363,7 +412,8 @@ struct GameTypeSetupRow: View {
                 context: .addToExistingTrip(sessionId: UUID()),
                 tripSessionRepository: TripSessionRepository.shared,
                 gameInstanceRepository: GameInstanceRepository.shared,
-                authService: auth
+                authService: auth,
+                competitiveModeAccess: .allowed
             )
         )
     }
