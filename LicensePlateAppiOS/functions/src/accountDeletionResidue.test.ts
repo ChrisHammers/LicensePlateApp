@@ -6,7 +6,9 @@
  *     it, when it was closed earlier with inactivateFamily, and when onAuthUserDeleted closes
  *     another active family the creator made. A still-active family is NOT cleared by the
  *     deletion itself: the Auth trigger finds it only through creatorId.
- *  3. A child's guardianship record loses `guardianUid` when that guardian is deleted; the
+ *  3. A child's guardianship record that names a deleted guardian keeps `guardianUid`, now set
+ *     to the deleted-user placeholder (owner 2026-12-05: as long as the family exists the child
+ *     stays consented, and the record still names a guardian, known as the deleted user). The
  *     record stays, and the 12-month sweep still finds it.
  *  4. The AUDIT_FAMILY_CREATED row stores a hash of the family name, never the name.
  *
@@ -44,6 +46,7 @@ import { onAuthUserDeleted } from "./auth";
 import { executeAccountDeletionForUser } from "./accountDeletion";
 import { sweepAbandonedRevokedChildAccounts } from "./revokedChildRetention";
 import { auditValueHash } from "./auditRedaction";
+import { deletedUserTombstoneIdFor } from "./accountDeletionDeidentifyCore";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -107,6 +110,27 @@ function seedFamilies(): void {
   });
 }
 
+/**
+ * capt created fam-s; guardian2 is an adult member who is not the creator, and the
+ * guardian on kidS's consent record. guardian2's deletion leaves the family standing.
+ */
+function seedSurvivingFamily(): void {
+  const store = db();
+  store.seed("families/fam-s", { name: "Survivors", creatorId: "capt", status: "active" });
+  store.seed("families/fam-s/members/capt", { role: "creator" });
+  store.seed("families/fam-s/members/guardian2", { role: "captain" });
+  store.seed("families/fam-s/members/kidS", { role: "scout", isChild: true });
+  store.seed("users/capt", { activeFamilyId: "fam-s", userName: "Capt" });
+  store.seed("users/guardian2", { activeFamilyId: "fam-s", userName: "Guardian2" });
+  store.seed("users/kidS", { activeFamilyId: "fam-s", userName: "KidS", isChildAccount: true });
+  store.seed("users/kidS/private/guardianship", {
+    guardianUid: "guardian2",
+    familyId: "fam-s",
+    consentRequestId: "req-kidS",
+    grantedAtMillis: 1,
+  });
+}
+
 beforeEach(() => {
   db().store.clear();
   db().writeCount = 0;
@@ -162,7 +186,9 @@ describe("2. a closed family keeps no name and no creator id", () => {
       status: "inactive",
       updatedAt: "__serverTimestamp__",
     });
-    expect("guardianUid" in db().store.get("users/kid/private/guardianship")!).toBe(false);
+    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
+      deletedUserTombstoneIdFor("parent")
+    );
     expect(
       auditRowsOfType("AUDIT_FAMILY_INACTIVATED").filter((row) => row.subjectId === "fam1")
     ).toHaveLength(1);
@@ -224,8 +250,8 @@ describe("2. a closed family keeps no name and no creator id", () => {
   });
 });
 
-describe("3. a child's guardianship record no longer names a deleted guardian", () => {
-  it("creator-parent deletion: the child's record stays, ended, without guardianUid; another parent's child is untouched", async () => {
+describe("3. a child's guardianship record names the deleted guardian by the placeholder", () => {
+  it("creator-parent deletion: the child's record stays, ended, with the placeholder as guardianUid; another parent's child is untouched", async () => {
     seedFamilies();
     const kid2Before = db().store.get("users/kid2/private/guardianship");
 
@@ -233,7 +259,8 @@ describe("3. a child's guardianship record no longer names a deleted guardian", 
 
     const record = db().store.get("users/kid/private/guardianship");
     expect(record).toBeDefined();
-    expect("guardianUid" in record!).toBe(false);
+    expect(record!.guardianUid).toBe(deletedUserTombstoneIdFor("parent"));
+    expect(record!.guardianUid).not.toBe("parent");
     expect(typeof record!.endedAtMillis).toBe("number");
     expect(record!.endedReason).toBe("creator_account_deleted");
     expect(record!.familyId).toBe("fam1");
@@ -241,10 +268,12 @@ describe("3. a child's guardianship record no longer names a deleted guardian", 
     expect(db().store.get("users/kid2/private/guardianship")).toEqual(kid2Before);
   });
 
-  it("the 12-month sweep still finds the ended record that has no guardianUid", async () => {
+  it("the 12-month sweep still finds the ended record that holds the placeholder", async () => {
     seedFamilies();
     await deleteAccount("parent");
-    expect("guardianUid" in db().store.get("users/kid/private/guardianship")!).toBe(false);
+    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
+      deletedUserTombstoneIdFor("parent")
+    );
 
     const deletedAuthUsers: string[] = [];
     const result = await sweepAbandonedRevokedChildAccounts(
@@ -263,6 +292,75 @@ describe("3. a child's guardianship record no longer names a deleted guardian", 
     expect(db().store.has("users/kid")).toBe(false);
     // kid2's guardianship is live (not ended), so the sweep never sees it.
     expect(db().store.has("users/kid2")).toBe(true);
+  });
+
+  it("only a document named guardianship changes: another private document that holds the uid is untouched", async () => {
+    seedFamilies();
+    const other = { guardianUid: "parent", note: "not a consent record" };
+    db().seed("users/otherParent/private/notGuardianship", other);
+
+    await deleteAccount("parent");
+
+    expect(db().store.get("users/otherParent/private/notGuardianship")).toEqual(other);
+    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
+      deletedUserTombstoneIdFor("parent")
+    );
+  });
+
+  it("the family survives: a non-creator guardian's deletion leaves the child consented, with the placeholder", async () => {
+    seedSurvivingFamily();
+    const kidMemberBefore = db().store.get("families/fam-s/members/kidS");
+    const kidUserBefore = db().store.get("users/kidS");
+
+    await deleteAccount("guardian2");
+
+    expect(db().store.get("families/fam-s")).toEqual({
+      name: "Survivors",
+      creatorId: "capt",
+      status: "active",
+    });
+    expect(db().store.has("families/fam-s/members/guardian2")).toBe(false);
+    expect(db().store.get("families/fam-s/members/kidS")).toEqual(kidMemberBefore);
+    expect(db().store.get("users/kidS")).toEqual(kidUserBefore);
+    expect(db().store.get("users/kidS/private/guardianship")).toEqual({
+      guardianUid: deletedUserTombstoneIdFor("guardian2"),
+      familyId: "fam-s",
+      consentRequestId: "req-kidS",
+      grantedAtMillis: 1,
+    });
+  });
+
+  it("a second run of the same deletion changes nothing", async () => {
+    seedSurvivingFamily();
+    await deleteAccount("guardian2");
+
+    const nonAuditDocs = (): Record<string, unknown> =>
+      Object.fromEntries(
+        db()
+          .docPathsMatching((path) => !path.startsWith("audit_logs/"))
+          .map((path) => [path, db().store.get(path)])
+      );
+    const auditRowsFor = (subjectIds: string[]): Record<string, number> => {
+      const counts: Record<string, number> = {};
+      for (const path of db().docPathsMatching((p) => p.startsWith("audit_logs/"))) {
+        const row = db().store.get(path)!;
+        if (!subjectIds.includes(row.subjectId as string)) continue;
+        const key = `${row.subjectId}:${row.eventType}`;
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+      return counts;
+    };
+    const docsAfterFirst = nonAuditDocs();
+    const auditAfterFirst = auditRowsFor(["fam-s", "kidS"]);
+    expect(auditAfterFirst["fam-s:AUDIT_FAMILY_MEMBER_REMOVED"]).toBe(1);
+
+    await deleteAccount("guardian2");
+
+    expect(nonAuditDocs()).toEqual(docsAfterFirst);
+    expect(auditRowsFor(["fam-s", "kidS"])).toEqual(auditAfterFirst);
+    expect(db().store.get("users/kidS/private/guardianship")!.guardianUid).toBe(
+      deletedUserTombstoneIdFor("guardian2")
+    );
   });
 });
 
