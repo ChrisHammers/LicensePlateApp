@@ -164,6 +164,32 @@ function contributionSummary(discoveries: DiscoveryRow[], credits: GameCredit[])
   }));
 }
 
+/**
+ * PLATES FOUND (`totalDiscoveries`), owner 2026-12-04: in each game, the different plates a
+ * player still has found at the end, added up over the games.
+ *   - An undone find is gone: the replay already removed it.
+ *   - The same plate logged twice in ONE game counts once. Both apps accept that second row as a
+ *     "personal duplicate" (the same account on two devices, each finding it before it saw the
+ *     other's find), so a count of rows counted it twice.
+ *   - The same plate in two different games of a trip counts twice.
+ *   - Late finds count: they are final finds. Only the competitive RESULT ignores them.
+ * Swift parity: `LifetimeStatsRecomputeEngine.platesFound`.
+ */
+export function platesFoundByParticipant(
+  discoveries: Pick<DiscoveryRow, "participantId" | "gameInstanceId" | "targetId">[]
+): Record<string, number> {
+  const seen = new Set<string>();
+  const out: Record<string, number> = {};
+  for (const d of discoveries) {
+    if (!d.participantId) continue;
+    const key = JSON.stringify([d.participantId, d.gameInstanceId, d.targetId]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out[d.participantId] = (out[d.participantId] || 0) + 1;
+  }
+  return out;
+}
+
 function mergeWithRoster(rosterUserIds: string[], contributions: ParticipantContribution[]): ParticipantContribution[] {
   const byId = new Map(contributions.map((c) => [c.participantId, c]));
   for (const uid of rosterUserIds) {
@@ -451,6 +477,7 @@ export function previewTripEndedAggregates(input: {
   const rawContributions = contributionSummary(allDiscoveries, allCredits);
   const merged = mergeWithRoster(memberUserIds, rawContributions);
   const mergedByUser = new Map(merged.map((m) => [m.participantId, m]));
+  const platesFound = platesFoundByParticipant(allDiscoveries);
 
   const gameCount = input.gameDocs.length;
   const perUser: TripEndedApplyPreview["perUser"] = {};
@@ -463,7 +490,7 @@ export function previewTripEndedAggregates(input: {
     perUser[uid] = {
       totalCompletedTrips: 1,
       totalGamesPlayed: gameCount,
-      totalDiscoveries: row?.discoveryCount ?? 0,
+      totalDiscoveries: platesFound[uid] ?? 0,
       totalWeightedScore: row?.weightedScore ?? 0,
       familyOnlyTripsCount: bucket === "familyOnly" ? 1 : 0,
       friendsOnlyTripsCount: bucket === "friendsOnly" ? 1 : 0,
