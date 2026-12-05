@@ -1,8 +1,15 @@
 # TestFlight test journeys
 
-Revision 14, 2026-12-05 (about 16:40 Eastern). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
+Revision 15, 2026-12-05 (about 17:45 Eastern). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 13:
+What changed since revision 14:
+
+- Quick-start now asks the age itself. It is in your working tree, not committed, for your look. Nine checks, QS1 to QS9, are in the new section "Built at about 17:40 (2026-12-05)" at the end.
+- The family-closing order in your order is built and checked on my side, and held: it is not in your tree, not committed and not on dev. One problem needs your word first. It is described in the same section.
+- Dev is unchanged since 16:30.
+- No journey of the TestFlight run was added or removed. The count is unchanged.
+
+What changed in revision 14 (since revision 13):
 
 - Committed: the texts you approved, the log entry for the second consent notice, and the win rule. The two server changes are on dev.
 - In your working tree, not committed, for your look: the Friends & Family gate and the Upgrade button for a guest, next to the guest delete.
@@ -1583,4 +1590,53 @@ The build job for the texts, the Friends & Family gate, the Upgrade button, the 
 - **"Trip victory":** it is decided when the trip ends, with the members at that moment. So a Competitive game played alone can still lead to "Trip victory" +25, if a second person joins the trip later and the trip ends with two members. Keep it, or pay it only when a Competitive game of the trip had two members at its own end? The second rule needs new stored data.
 - **The retention table, row 6:** it lists the kinds of consent log entries, and the follow-up notice is not named. I read it as part of the grant. Leave the text, or add "and follow-up notices" later (three languages, app and website)?
 - **The create form on the Friends & Family gate:** if FF3 shows that the form closes in the middle of a step, do you want the form moved so the gate cannot close it?
+
+## Built at about 17:40 (2026-12-05)
+
+The build job for quick-start and for the family-closing order is back. I read every change and ran the tests myself. Nothing was run on a phone.
+
+### Quick-start asks the age itself: what you check on a phone
+
+It is in your working tree, not committed. Use a debug build on dev.
+
+To see the quick-start screen: in Xcode open Product, Scheme, Edit Scheme, Run, Arguments, and tick `--quickSoloFirstSession`. Untick `--legacyOnboarding` if it is ticked (it wins when both are ticked). Delete the app before each check, so that no age answer is stored.
+
+| Check | Do | Expect |
+|---|---|---|
+| QS1 | Fresh install. Agree to safe driving. Tap the Start button. | The age screen comes first. It is the same screen as in the normal onboarding. |
+| QS2 | On the age screen give an adult answer and continue. | A short loading step, then the trip starts. |
+| QS3 | Fresh install. Agree. Tap "Create Account". | The age screen comes first. After an adult answer the create form opens. |
+| QS4 | Fresh install. Agree. Tap "Sign In". | The age screen comes first. After an adult answer the sign-in form opens. |
+| QS5 | Fresh install. Agree. Tap Start. Give an under-13 answer. | The child screen shows, the same one as in the normal onboarding. There is no "Create Account" and no "Sign In". "Start Playing" starts a trip. |
+| QS6 | Fresh install. Agree. Tap Start. Give an under-13 answer. On the child screen do nothing; close the app and open it again. If the quick-start screen shows, tap "Create Account". | The child screen shows, not the create form. The age question is not asked a second time. |
+| QS7 | Sign in to a registered account. Delete the app. Install again (the account comes back as "Continue as <name>"). Agree. Tap "Continue as <name>". | The age screen comes first. After an adult answer you are in the app as that account. |
+| QS8 | On the age screen tap Continue twice, fast. | One trip starts. No second guest account. No error. |
+| QS9 | Untick `--quickSoloFirstSession`, fresh install. | The normal onboarding runs and asks the age at the same point as before. Nothing changed there. |
+
+When QS1 to QS9 pass, I commit it as one commit. The Remote Config value `quick_solo_first_session_enabled` stays off (duty F16) until you say otherwise.
+
+Two questions from this build:
+
+- The child screen on the quick-start path records the same "account step touched" analytics event as the normal path. It holds no age. Keep it or remove it?
+- A transferred child who reinstalls and answers 13 or over becomes a new adult guest. This is the same on both paths. Accept it, or track it as its own item?
+
+### The family-closing order: built, checked, held
+
+Nothing for you to test yet. It is not in your tree, not committed and not on dev.
+
+What is built, in your order: mark the family, end each child's consent in one write per child, close the family and clear the mark in one write, then the user's own data. A nightly job finishes a close that stopped, and e-mails support@roadtriproyale.com with counts only after the first failed night.
+
+What I ran: the server tests (1491, all passed), 18 checks on the local Firestore emulator with stops injected between the writes, and the rules tests on the emulator (219, all passed).
+
+Why it is held. The app has a server trigger that rewrites the friend-search rows on every change of a user document. The build adds two changes to the user document of an account that is being deleted: the "deletion started" mark, and the stamp that says the alert e-mail was sent. For a registered adult, either one can put the username back into friend search after the deletion removed it. I reproduced this on the emulator for the stamp. Guests and children are not affected.
+
+What I would change, with your word: an account that carries a deletion mark is not put into friend search. That is about 5 lines in one server file, plus tests. It changes one thing a user can see: an adult whose Delete Account failed half-way is not found in friend search until the deletion is finished.
+
+When it lands, these checks get a new line: J10-2, J10-4, J11-1 and J12-2.
+
+### Shared location (duty F19): what the code does
+
+Another person can see a location in one case. When a player marks a plate, the app can attach where the player was, rounded to about 110 m, with the time. Every member of the same trip can see it as a pin on the trip map, with the finder's name or avatar and the date. It is past and coarse, not live. It is sent only while "Save location when marking plates" is on, and that setting is on by default. A child account never sends it. No live position and no route leaves the phone.
+
+This was read from the code, not run on a phone. Not checked: who can become a trip member, and what the privacy texts say about it.
 
