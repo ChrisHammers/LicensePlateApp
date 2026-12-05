@@ -84,6 +84,14 @@ struct LicensePalette {
         headerColors: [Color(red: 0.16, green: 0.72, blue: 0.50),
                        Color(red: 0.06, green: 0.45, blue: 0.40)])
 
+    /// Founder: first light on the open road — sunrise amber into ember orange, the
+    /// founder orange of the Founder Scout avatars' badge (owner 2026-12-03: not Gold Foil).
+    static let founder = LicensePalette(
+        name: "Founder",
+        accent: Color(red: 0.95, green: 0.45, blue: 0.10),
+        headerColors: [Color(red: 1.00, green: 0.66, blue: 0.20),
+                       Color(red: 0.86, green: 0.30, blue: 0.10)])
+
     static let midnight = LicensePalette(
         name: "Midnight Drive",
         accent: Color(red: 0.40, green: 0.46, blue: 0.95),
@@ -148,6 +156,7 @@ extension LicenseStyle {
 
     private static let gold = Color(red: 0.83, green: 0.63, blue: 0.12)
     private static let platinum = Color(red: 0.72, green: 0.74, blue: 0.78)
+    private static let ember = Color(red: 0.95, green: 0.45, blue: 0.10)
 
     /// Default look.
     static let standard = LicenseStyle()
@@ -164,12 +173,14 @@ extension LicenseStyle {
     static let platinumFoil = LicenseStyle(finish: .foil(metal: platinum),
                                            trim: .double, animatedShine: true)
 
-    /// Prestige reward: gold foil, glow trim, crown emblem, FOUNDER stamp.
+    /// Founding members: sunrise-to-ember foil, glow trim, the founder flag as emblem and on
+    /// the FOUNDER stamp. The crown stays Royale's.
     static let founder = LicenseStyle(
-        finish: .foil(metal: gold),
+        palette: .founder,
+        finish: .foil(metal: ember),
         trim: .glow,
-        emblem: LicenseEmblem(symbol: "crown.fill"),
-        stamp: LicenseStamp(text: "license_card.stamp.founder".localized, symbol: "crown.fill", color: gold),
+        emblem: LicenseEmblem(symbol: "flag.fill"),
+        stamp: LicenseStamp(text: "license_card.stamp.founder".localized, symbol: "flag.fill", color: ember),
         animatedShine: true)
 
     /// Season pass: Neon Nights (holographic).
@@ -519,7 +530,13 @@ struct UserDriversLicenseCard<Portrait: View>: View {
 
     private var frontSide: some View {
         ZStack(alignment: .bottomTrailing) {
-            if let stamp = style.stamp { stampView(stamp).allowsHitTesting(false) }   // behind content
+            // Behind content, top right under the class badge — the bottom right sat on the
+            // states & provinces count (owner 2026-12-03).
+            if let stamp = style.stamp {
+                stampView(stamp)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .allowsHitTesting(false)
+            }
             VStack(spacing: 0) {
                 frontHeader
                 HStack(alignment: .top, spacing: 13 * s) {
@@ -876,8 +893,8 @@ struct UserDriversLicenseCard<Portrait: View>: View {
             .strokeBorder(c.opacity(0.5), lineWidth: 1 * s).padding(-3 * s))
         .rotationEffect(.degrees(-14))
         .opacity(0.6)
-        .padding(.trailing, 14 * s)
-        .padding(.bottom, 30 * s)
+        .padding(.trailing, 16 * s)
+        .padding(.top, 58 * s)
     }
 
     private var hairline: Color {

@@ -35,6 +35,25 @@ struct PaywallViewModelTests {
         #expect(message.contains("Royale") || message == "Upgrade to Royale for access to this avatar.".localized)
     }
 
+    /// A locked explorers license style opens the paywall with style wording, not avatar wording.
+    @Test @MainActor func licenseStyleContextUsesStyleWording() async throws {
+        let vm = PaywallViewModel(bridge: MockRevenueCatBridge(tier: .guest), analytics: AnalyticsLoggingSpy())
+
+        vm.setLicenseStyleUnlockContext(.gold)
+        #expect(vm.unlockReasonTitle == "Gold member style".localized)
+        #expect(vm.unlockReasonMessage == "Upgrade to Gold to unlock this style and more.".localized)
+        #expect(vm.canShowUpgrade)
+
+        vm.setLicenseStyleUnlockContext(.royale)
+        #expect(vm.unlockReasonTitle == "Royale member style".localized)
+        #expect(vm.unlockReasonMessage == "Upgrade to Royale for access to this style.".localized)
+
+        vm.setLicenseStyleUnlockContext(.signedUp)
+        #expect(vm.unlockReasonTitle == "Sign up to unlock".localized)
+        #expect(vm.unlockReasonMessage == "Create an account to use this style and save your progress.".localized)
+        #expect(vm.unlockContext == nil)   // avatar-only context stays empty
+    }
+
     @Test @MainActor func canShowUpgradeTrueForPurchasableTiers() async throws {
         let bridge = MockRevenueCatBridge(tier: .guest)
         let spy = AnalyticsLoggingSpy()

@@ -2,7 +2,12 @@
 //  AvatarPickerItemView.swift
 //  LicensePlateApp
 //
-//  Single item in avatar picker: VStack with avatar (topTrailing badge when locked), name, selected capsule.
+//  One card in the avatar grid, built like the explorers license style card
+//  (`CosmeticTile`): locked avatars are grey and dimmed under a lock with how to
+//  unlock them. As on the license cards, the border, glow, check mark and label are
+//  the rarity color; the selected check sits on the avatar's top-right. Every card names
+//  where the avatar comes from in an `UnlockSourceTag` under the rarity, grayed when locked
+//  like the license screen's tag (owner 2026-12-05 chose the gray after comparing both).
 //
 
 import SwiftUI
@@ -10,102 +15,110 @@ import SwiftUI
 struct AvatarPickerItemView: View {
     let item: AvatarDisplayItem
     let isSelected: Bool
-    let itemSize: CGFloat
-    let itemWidth: CGFloat
-    
-    init(item: AvatarDisplayItem, isSelected: Bool, itemSize: CGFloat = 88, itemWidth: CGFloat = 116) {
-        self.item = item
-        self.isSelected = isSelected
-        self.itemSize = itemSize
-        self.itemWidth = itemWidth
-    }
-    
-    private var image: Image? {
-        switch item.assetSource {
-        case .bundled:
-            if let ui = UIImage(named: item.assetName) {
-                return Image(uiImage: ui)
-            }
-        case .downloaded:
-            break
-        }
-        return nil
-    }
-    
-    private var accessibilityLabel: String {
-        var parts: [String] = [item.displayName]
-        if item.isUnlocked {
-            parts.append("avatar".localized)
-        } else {
-            parts.append("locked avatar".localized)
-        }
-        if isSelected {
-            parts.append("selected".localized)
-        }
-        return parts.joined(separator: ", ")
-    }
-    
+    var avatarSize: CGFloat = 112
+    let onTap: () -> Void
+
+    private var rarityColor: Color { item.rarity.color }
+
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                avatarCircle
-                if !item.isUnlocked {
-                    AvatarLockOverlayView(unlockSource: item.unlockSource, style: .compact)
-                        .offset(x: 6, y: -4)
+        Button(action: onTap) {
+            VStack(spacing: 9) {
+                ZStack {
+                    AvatarCircleImage(item: item, size: avatarSize)
+                        .saturation(item.isUnlocked ? 1 : 0)
+                        .opacity(item.isUnlocked ? 1 : 0.5)
+
+                    if !item.isUnlocked { lockOverlay }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isSelected { selectedCheck.padding(2) }
+                }
+
+                VStack(spacing: 4) {
+                    Text(item.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    CardRarityLine(rarity: item.rarity, stateText: isSelected ? "Selected".localized : nil)
+                    // Grayed on a locked card, like the avatar above it and the license screen's tag.
+                    UnlockSourceTag(item.unlockSource)
+                        .saturation(item.isUnlocked ? 1 : 0)
+                        .opacity(item.isUnlocked ? 1 : 0.5)
                 }
             }
-            .frame(height: itemSize + 8)
-            
-            Text(item.displayName)
-                .font(.caption.weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(item.isUnlocked ? .primary : .secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            
-            Capsule()
-                .fill(isSelected ? Color.primary.opacity(0.9) : Color.clear)
-                .frame(width: 28, height: 4)
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(isSelected ? rarityColor : rarityColor.opacity(0.22),
+                              lineWidth: isSelected ? 2.5 : 1))
+            .shadow(color: isSelected ? rarityColor.opacity(0.45) : .clear, radius: 10)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .frame(width: itemWidth, height: 172)
-        .contentShape(Rectangle())
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(item.isUnlocked ? "Double tap to select".localized : "Double tap for unlock options".localized)
-    }
-    
-    private var avatarCircle: some View {
-        Group {
-            if let img = image {
-                img
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(Color.Theme.primaryBlue.opacity(0.6))
-            }
-        }
-        .frame(width: itemSize, height: itemSize)
-        .clipShape(Circle())
-        .opacity(item.isUnlocked ? 1.0 : 0.58)
-        .overlay(
-            Circle()
-                .stroke(isSelected ? Color.Theme.primaryBlue : Color.Theme.primaryBlue.opacity(0.3), lineWidth: isSelected ? 3 : 2)
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.displayName), \(item.rarity.title), \(item.unlockSource.localizedLabel)")
+        .accessibilityValue(
+            item.isUnlocked
+                ? (isSelected ? "Selected".localized : "Unlocked".localized)
+                : "Locked".localized   // the label already names the unlock type
         )
-        .shadow(color: .black.opacity(0.15), radius: 2, x: 0, y: 1)
-        .shadow(color: isSelected ? Color.Theme.primaryBlue.opacity(0.7) : .clear, radius: 10, x: 0, y: 0)
-        .shadow(color: isSelected ? Color.Theme.primaryBlue.opacity(0.5) : .clear, radius: 18, x: 0, y: 0)
+        .accessibilityHint(item.isUnlocked ? "Double tap to select".localized : "Double tap for unlock options".localized)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var lockOverlay: some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.28))
+            VStack(spacing: 4) {
+                Image(systemName: item.unlockSource.lockIconName)
+                    .font(.system(size: 16, weight: .bold))
+                Text(item.unlockSource.localizedLabel)
+                    .font(.caption2.weight(.semibold))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.white)
+            .padding(6)
+        }
+        .frame(width: avatarSize, height: avatarSize)
+    }
+
+    private var selectedCheck: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 11, weight: .black))
+            .foregroundStyle(item.rarity.glyphOnColor)
+            .frame(width: 22, height: 22)
+            .background(rarityColor, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5))
     }
 }
 
 #Preview("Unlocked selected") {
     let item = AvatarDisplayItem(from: AvatarCatalog.guestAvatars[0], isUnlocked: true)
-    return AvatarPickerItemView(item: item, isSelected: true)
+    return AvatarPickerItemView(item: item, isSelected: true, onTap: {})
+        .frame(width: 170)
+        .padding()
+}
+
+#Preview("Unlocked") {
+    let item = AvatarDisplayItem(from: AvatarCatalog.signedUpAvatars[0], isUnlocked: true)
+    return AvatarPickerItemView(item: item, isSelected: false, onTap: {})
+        .frame(width: 170)
+        .padding()
+}
+
+#Preview("Unlocked founder") {
+    let item = AvatarDisplayItem(from: AvatarCatalog.founderAvatars[0], isUnlocked: true)
+    return AvatarPickerItemView(item: item, isSelected: false, onTap: {})
+        .frame(width: 170)
         .padding()
 }
 
 #Preview("Locked") {
-    let item = AvatarDisplayItem(from: AvatarCatalog.goldAvatars[0], isUnlocked: false)
-    return AvatarPickerItemView(item: item, isSelected: false)
+    let item = AvatarDisplayItem(from: AvatarCatalog.founderAvatars[0], isUnlocked: false)
+    return AvatarPickerItemView(item: item, isSelected: false, onTap: {})
+        .frame(width: 170)
         .padding()
 }

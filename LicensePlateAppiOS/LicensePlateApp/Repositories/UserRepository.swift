@@ -71,6 +71,11 @@ class UserRepository: ObservableObject {
         entitlementTagsByUserId[userId] ?? []
     }
 
+    /// True once this session has read `users/{uid}.entitlementTags` (even an empty set).
+    func hasEntitlementTags(for userId: String) -> Bool {
+        entitlementTagsByUserId[userId] != nil
+    }
+
     func ingestEntitlementTags(userId: String, tags: Set<String>) {
         entitlementTagsByUserId[userId] = tags
     }

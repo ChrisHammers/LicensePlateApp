@@ -110,11 +110,22 @@ final class EntitlementService: ObservableObject {
         return try? modelContext.fetch(descriptor).first
     }
     
+    /// Whether this session has read the user's entitlement tags yet. Before that, a missing
+    /// tag (e.g. `founder`) means "not known yet", not "not granted".
+    func hasLoadedEntitlementTags(for user: AppUser) -> Bool {
+        userRepository.hasEntitlementTags(for: user.firebaseUID ?? user.id)
+    }
+
     // MARK: - Avatar Unlock
     
     /// Whether the current user can use this avatar (effective tier + family/tags)
     func isUnlocked(avatar: AvatarItem, entitlement: EntitlementState) -> Bool {
-        switch avatar.unlockSource {
+        isUnlocked(source: avatar.unlockSource, entitlement: entitlement)
+    }
+
+    /// The one unlock rule for avatars and explorers license styles of an account source.
+    func isUnlocked(source: AvatarUnlockSource, entitlement: EntitlementState) -> Bool {
+        switch source {
         case .guest:
             return true
         case .signedUp:

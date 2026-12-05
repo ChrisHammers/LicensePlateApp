@@ -12,6 +12,8 @@ import Combine
 enum PaywallContext {
     case general
     case avatar(AvatarUnlockSource?)
+    /// A locked explorers license style that needs sign up, Gold or Royale.
+    case licenseStyle(AvatarUnlockSource)
     case tripLimit
     case savedTripLimit
     case signUpToSaveTrips
@@ -63,6 +65,13 @@ final class PaywallViewModel: ObservableObject {
         if case .signUpToSaveTrips = context {
             return "Sign up to keep more saved trips".localized
         }
+        if case .licenseStyle(let source) = context {
+            switch source {
+            case .gold: return "Gold member style".localized
+            case .royale: return "Royale member style".localized
+            default: return "Sign up to unlock".localized
+            }
+        }
         guard let source = unlockContext else { return "Upgrade to Premium".localized }
         switch source {
         case .guest: return "Available to everyone".localized
@@ -90,6 +99,13 @@ final class PaywallViewModel: ObservableObject {
         if case .signUpToSaveTrips = context {
             return "Create an account to keep more saved trips visible across devices.".localized
         }
+        if case .licenseStyle(let source) = context {
+            switch source {
+            case .gold: return "Upgrade to Gold to unlock this style and more.".localized
+            case .royale: return "Upgrade to Royale for access to this style.".localized
+            default: return "Create an account to use this style and save your progress.".localized
+            }
+        }
         guard let source = unlockContext else { return "Get more from RoadTrip Royale with premium features.".localized }
         switch source {
         case .signedUp: return "Create an account to use this avatar and keep your progress on every device.".localized
@@ -116,6 +132,11 @@ final class PaywallViewModel: ObservableObject {
 
     func setUnlockContext(_ source: AvatarUnlockSource?) {
         context = source.map { .avatar($0) } ?? .general
+        objectWillChange.send()
+    }
+
+    func setLicenseStyleUnlockContext(_ source: AvatarUnlockSource) {
+        context = .licenseStyle(source)
         objectWillChange.send()
     }
 

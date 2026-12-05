@@ -611,14 +611,12 @@
 "This avatar is for our founding members." = "This avatar is for our founding members.";
 "This avatar is available through a limited-time offer." = "This avatar is available through a limited-time offer.";
 "This avatar is available to everyone." = "This avatar is available to everyone.";
-"Free" = "Free";
 "Sign Up" = "Sign Up";
 "Gold" = "Gold";
 "Royale" = "Royale";
 "Family" = "Family";
 "Family Pass" = "Family Pass";
 "Founder" = "Founder";
-"Seasonal" = "Seasonal";
 "Promo" = "Promo";
 "Double tap for unlock options" = "Double tap for unlock options";
 "locked" = "locked";
@@ -627,6 +625,17 @@
 "Customize explorers license" = "Customize explorers license";
 "Choose an explorers license skin" = "Choose an explorers license skin";
 "Explorers license styles" = "Explorers license styles";
+"Avatars" = "Avatars";
+"Reach rank %d to unlock" = "Reach rank %d to unlock";
+"Earn XP on your trips to rank up." = "Earn XP on your trips to rank up.";
+"This style comes with the %@ season." = "This style comes with the %@ season.";
+"This style is for our founding members." = "This style is for our founding members.";
+"Gold member style" = "Gold member style";
+"Royale member style" = "Royale member style";
+"Create an account to use this style and save your progress." = "Create an account to use this style and save your progress.";
+"Upgrade to Gold to unlock this style and more." = "Upgrade to Gold to unlock this style and more.";
+"Upgrade to Royale for access to this style." = "Upgrade to Royale for access to this style.";
+"Join or create a family to unlock family styles." = "Join or create a family to unlock family styles.";
 "New explorers license skin unlocked." = "New explorers license skin unlocked.";
 "OFFICIAL EXPLORERS LICENSE" = "OFFICIAL EXPLORERS LICENSE";
 "RoadTrip Royale explorers license. Double tap to flip." = "RoadTrip Royale explorers license. Double tap to flip.";
@@ -641,8 +650,8 @@
 "Legendary" = "Legendary";
 "Mythic" = "Mythic";
 "Starter" = "Starter";
-"Prestige" = "Prestige";
 "Rank %d" = "Rank %d";
+"Season" = "Season";
 "Season · %@" = "Season · %@";
 "Save avatar and continue" = "Save avatar and continue";
 "avatar" = "avatar";
@@ -1475,6 +1484,7 @@
 "child_gate.premium.intro_title" = "About Premium";
 "child_gate.premium.intro_body" = "Premium unlocks more active trips, more saved trips, and special avatars.";
 "child_gate.premium.avatar_inline" = "Upgrades are handled by your parent or family captain. If your captain has Gold or Royale, these avatars unlock for you automatically.";
+"child_gate.premium.license_style_inline" = "Upgrades are handled by your parent or family captain. If your captain has Gold or Royale, these styles unlock for you automatically.";
 "child_gate.saved_trips.body" = "Your account shows a set number of saved trips. Older trips are hidden, not deleted.";
 /* F-35: child-session gates on unmanaged exits (Help & About, saved-trip row hint, trip-summary share) */
 "help_about.child_gate.contact_support" = "Ask a parent to contact support.";

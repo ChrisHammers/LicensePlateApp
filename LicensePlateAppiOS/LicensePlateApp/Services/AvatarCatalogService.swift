@@ -16,6 +16,7 @@ struct AvatarDisplayItem: Identifiable, Equatable {
     let assetName: String
     let assetSource: AvatarAssetSource
     let unlockSource: AvatarUnlockSource
+    let rarity: LicenseRarity
     let isUnlocked: Bool
     
     init(from item: AvatarItem, isUnlocked: Bool) {
@@ -24,6 +25,7 @@ struct AvatarDisplayItem: Identifiable, Equatable {
         self.assetName = item.assetName
         self.assetSource = item.assetSource
         self.unlockSource = item.unlockSource
+        self.rarity = item.rarity
         self.isUnlocked = isUnlocked
     }
 }

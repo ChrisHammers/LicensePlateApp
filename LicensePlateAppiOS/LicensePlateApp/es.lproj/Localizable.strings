@@ -600,14 +600,12 @@
 "This avatar is for our founding members." = "Este avatar es para nuestros miembros fundadores.";
 "This avatar is available through a limited-time offer." = "Este avatar está disponible mediante una oferta por tiempo limitado.";
 "This avatar is available to everyone." = "Este avatar está disponible para todos.";
-"Free" = "Gratis";
 "Sign Up" = "Regístrate";
 "Gold" = "Gold";
 "Royale" = "Royale";
 "Family" = "Familia";
 "Family Pass" = "Family Pass";
 "Founder" = "Fundador";
-"Seasonal" = "Temporal";
 "Promo" = "Promo";
 "Double tap for unlock options" = "Toca dos veces para opciones de desbloqueo";
 "locked" = "bloqueado";
@@ -616,6 +614,17 @@
 "Customize explorers license" = "Personalizar licencia de explorador";
 "Choose an explorers license skin" = "Elige un estilo de licencia de explorador";
 "Explorers license styles" = "Estilos de licencia de explorador";
+"Avatars" = "Avatares";
+"Reach rank %d to unlock" = "Alcanza el rango %d para desbloquear";
+"Earn XP on your trips to rank up." = "Gana XP en tus viajes para subir de rango.";
+"This style comes with the %@ season." = "Este estilo viene con la temporada %@.";
+"This style is for our founding members." = "Este estilo es para nuestros miembros fundadores.";
+"Gold member style" = "Estilo miembro Gold";
+"Royale member style" = "Estilo miembro Royale";
+"Create an account to use this style and save your progress." = "Crea una cuenta para usar este estilo y guardar tu progreso.";
+"Upgrade to Gold to unlock this style and more." = "Actualiza a Gold para desbloquear este estilo y más.";
+"Upgrade to Royale for access to this style." = "Actualiza a Royale para acceder a este estilo.";
+"Join or create a family to unlock family styles." = "Únete o crea una familia para desbloquear estilos de familia.";
 "New explorers license skin unlocked." = "Nuevo estilo de licencia de explorador desbloqueado.";
 "OFFICIAL EXPLORERS LICENSE" = "LICENCIA OFICIAL DE EXPLORADOR";
 "RoadTrip Royale explorers license. Double tap to flip." = "Licencia de explorador de RoadTrip Royale. Toca dos veces para voltear.";
@@ -630,8 +639,8 @@
 "Legendary" = "Legendario";
 "Mythic" = "Mítico";
 "Starter" = "Inicial";
-"Prestige" = "Prestigio";
 "Rank %d" = "Rango %d";
+"Season" = "Temporada";
 "Season · %@" = "Temporada · %@";
 "Save avatar and continue" = "Guardar avatar y continuar";
 "avatar" = "avatar";
@@ -1444,6 +1453,7 @@
 "child_gate.premium.intro_title" = "Acerca de Premium";
 "child_gate.premium.intro_body" = "Premium desbloquea más viajes activos, más viajes guardados y avatares especiales.";
 "child_gate.premium.avatar_inline" = "Las mejoras las maneja tu papá, tu mamá o el capitán de tu familia. Si tu capitán tiene Gold o Royale, estos avatares se desbloquean automáticamente para ti.";
+"child_gate.premium.license_style_inline" = "Las mejoras las maneja tu papá, tu mamá o el capitán de tu familia. Si tu capitán tiene Gold o Royale, estos estilos se desbloquean automáticamente para ti.";
 "child_gate.saved_trips.body" = "Tu cuenta muestra una cantidad fija de viajes guardados. Los viajes más antiguos se ocultan, no se eliminan.";
 /* F-35: child-session gates on unmanaged exits (Help & About, saved-trip row hint, trip-summary share) */
 "help_about.child_gate.contact_support" = "Pídele a tu papá o mamá que contacte a soporte.";

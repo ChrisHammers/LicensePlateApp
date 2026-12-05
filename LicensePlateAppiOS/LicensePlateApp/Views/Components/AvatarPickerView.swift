@@ -2,7 +2,13 @@
 //  AvatarPickerView.swift
 //  LicensePlateApp
 //
-//  Center-snapping horizontal carousel; selected item has colored shadow highlight.
+//  Avatar locker, laid out like the explorers license styles screen
+//  (`DriversLicenseWalletView`): the selected avatar large on top, a header with
+//  its name and the unlocked count, an All / Unlocked / Locked filter, then a grid
+//  of cards (two per row on iPhone). Unlocked avatars come first.
+//
+//  Not scrollable by itself — the caller puts it in a ScrollView, so the onboarding
+//  screen can keep its own title above it.
 //
 
 import SwiftUI
@@ -11,88 +17,181 @@ struct AvatarPickerView: View {
     let items: [AvatarDisplayItem]
     @Binding var selectedId: String?
     let onLockedTap: (AvatarDisplayItem, AvatarUnlockSource) -> Void
-    var onSelected: (() -> Void)?
-    
-    private let itemSize: CGFloat = 94
-    private let itemWidth: CGFloat = 116
-    private let spacing: CGFloat = 18
-    @State private var centeredId: String?
-    
-    var body: some View {
-        GeometryReader { proxy in
-            let horizontalInset = max(0, (proxy.size.width - itemWidth) / 2)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: spacing) {
-                    ForEach(items) { item in
-                        AvatarPickerItemView(
-                            item: item,
-                            isSelected: selectedId == item.id,
-                            itemSize: itemSize,
-                            itemWidth: itemWidth
-                        )
-                        .id(item.id)
-                        .onTapGesture {
-                            centerAvatar(id: item.id, animated: true)
-                            if item.isUnlocked {
-                                selectedId = item.id
-                                onSelected?()
-                            } else {
-                                onLockedTap(item, item.unlockSource)
-                            }
+    enum Filter: String, CaseIterable, Identifiable {
+        case all, unlocked, locked
+        var id: String { rawValue }
+
+        var localizedTitle: String {
+            switch self {
+            case .all: return "All".localized
+            case .unlocked: return "Unlocked".localized
+            case .locked: return "Locked".localized
+            }
+        }
+
+        /// The cards to show: this filter's avatars, unlocked first, catalog order
+        /// kept inside each group (the license screen also puts owned styles first).
+        func visibleItems(from items: [AvatarDisplayItem]) -> [AvatarDisplayItem] {
+            let filtered = items.filter { item in
+                switch self {
+                case .all: return true
+                case .unlocked: return item.isUnlocked
+                case .locked: return !item.isUnlocked
+                }
+            }
+            return filtered.filter(\.isUnlocked) + filtered.filter { !$0.isUnlocked }
+        }
+    }
+
+    @State private var filter: Filter = .all
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Two per row on every iPhone (the 375 pt ones included), more on iPad.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// One card per row at accessibility text sizes, so names and tags are not broken mid-word.
+    private var columns: [GridItem] {
+        dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 150), spacing: 14)]
+    }
+
+    private var selectedItem: AvatarDisplayItem? {
+        items.first { $0.id == selectedId }
+    }
+
+    private var unlockedCount: Int {
+        items.filter(\.isUnlocked).count
+    }
+
+    var body: some View {
+        VStack(spacing: 18) {
+            hero
+                .padding(.top, 4)
+
+            header
+
+            Picker("Filter".localized, selection: $filter) {
+                ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(filter.visibleItems(from: items)) { item in
+                    AvatarPickerItemView(
+                        item: item,
+                        isSelected: item.id == selectedId
+                    ) {
+                        guard item.isUnlocked else {
+                            onLockedTap(item, item.unlockSource)
+                            return
+                        }
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) {
+                            selectedId = item.id
                         }
                     }
                 }
-                .scrollTargetLayout()
-            }
-            .contentMargins(.horizontal, horizontalInset, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $centeredId, anchor: .center)
-            .onAppear {
-                centerSelectedAvatar(animated: false)
-            }
-            .onChange(of: selectedId) { _, _ in
-                centerSelectedAvatar(animated: true)
-            }
-            .onChange(of: items) { _, _ in
-                centerSelectedAvatar(animated: false)
             }
         }
     }
 
-    private func centerSelectedAvatar(animated: Bool) {
-        let targetId = items.contains(where: { $0.id == selectedId }) ? selectedId : (centeredId ?? items.first?.id)
-        centerAvatar(id: targetId, animated: animated)
+    // MARK: - Top
+
+    private var hero: some View {
+        let tint = selectedItem?.rarity.color ?? Color.Theme.primaryBlue
+        return AvatarCircleImage(item: selectedItem, size: 150)
+            .overlay(Circle().strokeBorder(tint, lineWidth: 3))
+            .shadow(color: tint.opacity(0.45), radius: 14)
+            .accessibilityHidden(true)   // the header reads the selected name
     }
 
-    private func centerAvatar(id: String?, animated: Bool) {
-        guard let id else { return }
-        if animated {
-            withAnimation(.snappy) {
-                centeredId = id
+    /// Title left, count right; stacked at accessibility text sizes so neither is broken mid-word.
+    private var header: some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        return layout {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Avatars".localized)
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(selectedItem?.displayName ?? "None".localized)
+                    .font(.subheadline)
+                    .foregroundStyle(selectedItem?.rarity.color ?? .secondary)
+                    .accessibilityLabel("\("Selected".localized): \(selectedItem?.displayName ?? "None".localized)")
             }
-        } else {
-            centeredId = id
+            if !stacked { Spacer() }
+            VStack(alignment: stacked ? .leading : .trailing, spacing: 1) {
+                Text("\(unlockedCount)/\(items.count)")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(.primary)
+                Text("Unlocked".localized.uppercased())
+                    .font(.caption2.weight(.bold))
+                    .kerning(0.8)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\("Unlocked".localized): \(unlockedCount)/\(items.count)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Circle image
+
+/// A bundled avatar clipped to a circle; a person glyph when there is no bundled image.
+struct AvatarCircleImage: View {
+    let item: AvatarDisplayItem?
+    let size: CGFloat
+
+    private var image: UIImage? {
+        guard let item, item.assetSource == .bundled else { return nil }
+        return UIImage(named: item.assetName)
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "person.circle.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(Color.Theme.primaryBlue.opacity(0.6))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
+// MARK: - Previews
+
+private struct AvatarPickerPreviewHost: View {
+    @State var selectedId: String? = "raccoon"
+    let items = AvatarCatalog.allAvatars.map {
+        AvatarDisplayItem(from: $0, isUnlocked: $0.unlockSource == .guest || $0.unlockSource == .signedUp)
+    }
+
+    var body: some View {
+        ScrollView {
+            AvatarPickerView(items: items, selectedId: $selectedId, onLockedTap: { _, _ in })
+                .padding(16)
         }
     }
 }
 
-#Preview {
-    @Previewable @State var selectedId: String? = "navigator_raccoon"
-    
-    let catalog = AvatarCatalogService.shared
-    let items = catalog.displayItems(for: nil)
-    
-    return VStack {
-        AvatarPickerView(
-            items: items,
-            selectedId: $selectedId,
-            onLockedTap: { _, _ in },
-            onSelected: nil
-        )
-        .frame(height: 196)
-        Text("Selected: \(selectedId ?? "none")")
-            .font(.caption)
-    }
-    .padding()
+#Preview("Avatar locker — Light") { AvatarPickerPreviewHost() }
+
+#Preview("Avatar locker — Dark") { AvatarPickerPreviewHost().preferredColorScheme(.dark) }
+
+#Preview("Avatar locker — iPhone SE width") {
+    AvatarPickerPreviewHost().frame(width: 375)
+}
+
+#Preview("Avatar locker — Accessibility text") {
+    AvatarPickerPreviewHost().environment(\.dynamicTypeSize, .accessibility2)
 }

@@ -24,12 +24,37 @@ final class LicenseCosmeticStore: ObservableObject {
     private init() {}
 
     /// Bind store to the signed-in user, hydrate equipped id from AppUser, and recompute ownership.
+    /// Account styles (sign up, Gold, Royale, family, founder) follow the same rule as avatars
+    /// of that source (`EntitlementService.isUnlocked(source:entitlement:)`).
     func configure(user: AppUser, rankLevel: Int) {
+        let entitlements = EntitlementService.shared
+        let state = entitlements.entitlementState(for: user)
+        configure(
+            user: user,
+            rankLevel: rankLevel,
+            isUnlocked: { entitlements.isUnlocked(source: $0, entitlement: state) },
+            entitlementsKnown: entitlements.hasLoadedEntitlementTags(for: user)
+        )
+    }
+
+    /// `isUnlocked`: the account rule per source. `entitlementsKnown`: this session has read the
+    /// user's tags. Until it has, an account style already on the user stays theirs, so a slow
+    /// profile read never swaps a founder's (or member's) license back to Standard.
+    func configure(
+        user: AppUser,
+        rankLevel: Int,
+        isUnlocked: (AvatarUnlockSource) -> Bool,
+        entitlementsKnown: Bool
+    ) {
         let normalizedRank = max(1, rankLevel)
         let userChanged = self.userId != user.id
         self.userId = user.id
         self.boundUser = user
-        ownedIDs = Self.computeOwnedIDs(rankLevel: normalizedRank)
+        var owned = Self.computeOwnedIDs(rankLevel: normalizedRank, isUnlocked: isUnlocked)
+        if !entitlementsKnown, let current = user.equippedLicenseCosmeticId, Self.isAccountStyle(current) {
+            owned.insert(current)
+        }
+        ownedIDs = owned
         if userChanged {
             equippedID = resolveEquippedID(for: user)
         } else if let current = user.equippedLicenseCosmeticId, ownedIDs.contains(current) {
@@ -79,17 +104,22 @@ final class LicenseCosmeticStore: ObservableObject {
 
     // MARK: - Ownership
 
-    /// Tryout ownership: unlock everything except prestige so the wallet is
-    /// exercisable. Prestige (`founder`) stays locked until a real grant path exists.
-    /// `rankLevel` is reserved for the eventual progression-gated ownership path.
-    static func computeOwnedIDs(rankLevel: Int) -> Set<String> {
+    /// Starter, rank and season styles: tryout ownership — all owned so the wallet is
+    /// exercisable (`rankLevel` is reserved for the eventual progression-gated path).
+    /// Account styles (`UnlockSource.membership`): owned only when the account rule says so.
+    static func computeOwnedIDs(rankLevel: Int, isUnlocked: (AvatarUnlockSource) -> Bool) -> Set<String> {
         _ = rankLevel
         var owned: Set<String> = []
         for cosmetic in LicenseCosmetic.catalog {
-            if case .prestige = cosmetic.source { continue }
+            if let membership = cosmetic.source.membership, !isUnlocked(membership) { continue }
             owned.insert(cosmetic.id)
         }
         return owned
+    }
+
+    /// Whether `id` names a style that needs an account source (sign up, Gold, Royale, family, founder).
+    static func isAccountStyle(_ id: String) -> Bool {
+        LicenseCosmetic.catalog.first { $0.id == id }?.source.membership != nil
     }
 
     // MARK: - Persistence

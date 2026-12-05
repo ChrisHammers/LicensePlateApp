@@ -59,7 +59,14 @@ struct LocalizationParityTests {
         "Safe Driving", "Safe Driving Guidelines", "Opens Safe Driving Guidelines",
         "Start Game", "End Game", "Game settings", "Trip summary", "Travel Log",
         "Include US Territories", "Games to play", "Choose a username",
-        "license_card.holder", "avatar.dog.name", "user_badge.first_trip.name"
+        "license_card.holder", "avatar.dog.name", "user_badge.first_trip.name",
+        "Avatars", "Reach rank %d to unlock", "Earn XP on your trips to rank up.",
+        "This style comes with the %@ season.", "This style is for our founding members.",
+        "Gold member style", "Royale member style",
+        "Create an account to use this style and save your progress.",
+        "Upgrade to Gold to unlock this style and more.", "Upgrade to Royale for access to this style.",
+        "Join or create a family to unlock family styles.",
+        "child_gate.premium.license_style_inline", "Season", "Starter"
     ])
     func addedKeyIsTranslated(key: String) throws {
         for language in ConsentTextBundles.languages {

@@ -518,6 +518,8 @@ struct UserProfileView: View {
                                 AnalyticsService.shared.log(.avatarPickerOpened(source: "profile"))
                             },
                             onCustomizeLicense: {
+                                // Re-read ownership: the founder tag may have arrived since the profile opened.
+                                licenseCosmeticStore.configure(user: user, rankLevel: gameLicense.rankLevel)
                                 showLicenseWalletSheet = true
                             }
                         )
@@ -1166,37 +1168,19 @@ private struct ProfileAvatarPickerSheet: View {
     private var displayItems: [AvatarDisplayItem] {
         catalogService.displayItems(for: user)
     }
-    
-    private var selectedAvatarDisplayName: String {
-        guard let id = selectedId else { return "None".localized }
-        return displayItems.first(where: { $0.id == id })?.displayName ?? "None".localized
-    }
-    
+
     var body: some View {
         NavigationStack {
             AppBackgroundView {
-                VStack(spacing: 20) {
+                ScrollView {
                     AvatarPickerView(
                         items: displayItems,
                         selectedId: $selectedId,
                         onLockedTap: { item, source in
                             unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName)
-                        },
-                        onSelected: nil
+                        }
                     )
-                    .frame(height: 196)
-                    .padding()
-
-                    VStack(spacing: 8) {
-                        Text("Selected".localized)
-                            .font(.caption)
-                            .foregroundStyle(Color.Theme.softBrown)
-                        Text(selectedAvatarDisplayName)
-                            .font(.headline)
-                            .foregroundStyle(selectedAvatarDisplayName == "None".localized ? Color.Theme.softBrown : Color.Theme.primaryBlue)
-                    }
-
-                    Spacer()
+                    .padding(16)
                 }
             }
             .navigationTitle("Change avatar".localized)
@@ -1256,16 +1240,48 @@ private struct ProfileLicenseWalletSheet: View {
     @ObservedObject var store: LicenseCosmeticStore
     let onSave: () -> Void
 
+    @State private var lockedCosmetic: LicenseCosmetic?
+    @State private var showPaywallSheet = false
+    @State private var paywallUnlockSource: AvatarUnlockSource?
+    @StateObject private var paywallViewModel = PaywallViewModel()
+
     var body: some View {
         NavigationStack {
             AppBackgroundView {
                 DriversLicenseWalletView(
                     license: license,
                     ownedIDs: store.ownedIDs,
-                    equippedID: store.equippedIDBinding
+                    equippedID: store.equippedIDBinding,
+                    onLockedTap: { lockedCosmetic = $0 }
                 ) {
                     ProfileDriversLicensePortraitView(user: user)
                 }
+            }
+            .overlay {
+                if let cosmetic = lockedCosmetic {
+                    LicenseStyleUnlockPopupView(
+                        cosmetic: cosmetic,
+                        onDismiss: { lockedCosmetic = nil },
+                        onShowPaywall: { source in
+                            paywallUnlockSource = source
+                            lockedCosmetic = nil
+                            showPaywallSheet = true
+                        }
+                    )
+                }
+            }
+            .sheet(isPresented: $showPaywallSheet) {
+                PaywallView(viewModel: paywallViewModel, onDismiss: { showPaywallSheet = false },
+                            source: "license_style")
+                    .onAppear {
+                        if let source = paywallUnlockSource {
+                            paywallViewModel.setLicenseStyleUnlockContext(source)
+                        }
+                    }
+            }
+            .onChange(of: showPaywallSheet) { _, showing in
+                // A purchase may have unlocked Gold / Royale styles.
+                if !showing { store.configure(user: user, rankLevel: license.rankLevel) }
             }
             .navigationTitle("Customize explorers license".localized)
             .navigationBarTitleDisplayMode(.inline)

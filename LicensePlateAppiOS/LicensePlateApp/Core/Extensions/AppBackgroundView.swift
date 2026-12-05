@@ -33,7 +33,8 @@ struct AppBackgroundView<Content: View>: View {
                 style: backgroundStyle,
                 colorScheme: effectiveColorScheme ?? systemColorScheme
             ) {
-                Image(imageName)
+                // Decorative: VoiceOver skips the background picture (owner 2026-12-05).
+                Image(decorative: imageName)
                     .resizable()
                     .ignoresSafeArea()
             } else {

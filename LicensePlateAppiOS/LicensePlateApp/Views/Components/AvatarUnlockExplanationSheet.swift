@@ -198,7 +198,7 @@ struct AvatarUnlockPopupView: View {
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
                     .multilineTextAlignment(.center)
-                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 // COPPA F-7 (FR-34-amended/D-14): child sessions keep the CTA area
                 // as parent-directed information above the Done button.
@@ -206,7 +206,7 @@ struct AvatarUnlockPopupView: View {
                     ChildPremiumInlineNotice()
                 }
 
-                HStack(spacing: 12) {
+                UnlockPopupButtonRow {
                     Button {
                         onDismiss()
                     } label: {
@@ -235,11 +235,48 @@ struct AvatarUnlockPopupView: View {
                     }
                 }
             }
+            .unlockPopupCard()
+        }
+    }
+}
+
+// MARK: - Shared popup chrome (avatar and license style unlock popups)
+
+/// The popup card: 280 pt wide at normal text sizes; at accessibility sizes it takes the screen
+/// width and scrolls when its text is taller than the screen, so nothing is clipped.
+private struct UnlockPopupCardFrame: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        let large = dynamicTypeSize.isAccessibilitySize
+        let card = content
             .padding(20)
-            .frame(maxWidth: 280)
+            .frame(maxWidth: large ? .infinity : 280)
             .background(Color.Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16))
             .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 4)
+        ViewThatFits(in: .vertical) {
+            card
+            ScrollView { card.padding(.vertical, 12) }
+                .scrollBounceBehavior(.basedOnSize)
         }
+        .padding(.horizontal, large ? 16 : 0)
+    }
+}
+
+extension View {
+    func unlockPopupCard() -> some View { modifier(UnlockPopupCardFrame()) }
+}
+
+/// Done and Upgrade side by side; stacked at accessibility text sizes.
+struct UnlockPopupButtonRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout { content() }
     }
 }
 

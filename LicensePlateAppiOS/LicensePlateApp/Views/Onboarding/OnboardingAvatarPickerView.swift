@@ -2,7 +2,7 @@
 //  OnboardingAvatarPickerView.swift
 //  LicensePlateApp
 //
-//  Choose your avatar or skip; same AvatarPickerView used in settings.
+//  Choose your avatar or skip; same AvatarPickerView (grid) used in settings.
 //
 
 import SwiftUI
@@ -46,20 +46,8 @@ struct OnboardingAvatarPickerView: View {
                         onLockedTap: { item, source in
                             AnalyticsService.shared.log(.avatarLockedTapped(avatarId: item.id, unlockSource: source.rawValue))
                             unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName)
-                        },
-                        onSelected: nil
+                        }
                     )
-                    .frame(height: 196)
-                    .padding(.vertical, 16)
-                    
-                    VStack(spacing: 8) {
-                        Text("Selected".localized)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(selectedAvatarDisplayName)
-                            .font(.headline)
-                            .foregroundStyle(selectedAvatarDisplayName == "None".localized ? .secondary : .primary)
-                    }
                 }
                 .padding(.vertical, 32)
                 .padding(.horizontal, 24)
@@ -112,11 +100,6 @@ struct OnboardingAvatarPickerView: View {
         }
     }
     
-    private var selectedAvatarDisplayName: String {
-        guard let id = viewModel.selectedId else { return "None".localized }
-        return viewModel.displayItems.first(where: { $0.id == id })?.displayName ?? "None".localized
-    }
-
     private func saveAndContinue() {
         guard let user = authService.currentUser else {
             onNext()

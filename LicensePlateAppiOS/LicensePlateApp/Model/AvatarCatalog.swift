@@ -34,7 +34,7 @@ enum AvatarUnlockSource: String, Codable, CaseIterable {
     
     var lockIconName: String {
         switch self {
-        case .guest: return "person.circle"
+        case .guest: return "checkmark.seal.fill"
         case .signedUp: return "person.badge.plus"
         case .gold: return "star.fill"
         case .royale: return "crown.fill"
@@ -73,19 +73,23 @@ struct AvatarItem: Identifiable, Equatable {
     let assetName: String
     var assetSource: AvatarAssetSource
     let unlockSource: AvatarUnlockSource
+    /// Same scale and colors as explorers license styles. Display only.
+    let rarity: LicenseRarity
     
     init(
         id: String,
         displayName: String,
         assetName: String? = nil,
         assetSource: AvatarAssetSource = .bundled,
-        unlockSource: AvatarUnlockSource
+        unlockSource: AvatarUnlockSource,
+        rarity: LicenseRarity = .common
     ) {
         self.id = id
         self.displayName = displayName
         self.assetName = assetName ?? id
         self.assetSource = assetSource
         self.unlockSource = unlockSource
+        self.rarity = rarity
     }
 
     /// Name in the app's language, from `avatar.<id>.name`; ids never change.
@@ -100,6 +104,8 @@ struct AvatarItem: Identifiable, Equatable {
 // MARK: - Catalog (single source of truth; immutable IDs)
 
 // TODO: this should be downloadable update? Or always force a new version?
+// Rarity values were set by hand on 2026-12-03 (guest common, sign-up rare/epic, family
+// epic/legendary, founder mythic) — change any entry's `rarity` freely; it is display only.
 enum AvatarCatalog {
     
     // MARK: Guest (10)
@@ -115,12 +121,12 @@ enum AvatarCatalog {
     
     // MARK: SignedUp (5)
     static let signedUpAvatars: [AvatarItem] = [
-        AvatarItem(id: "beaver", displayName: "Construction Beaver", unlockSource: .signedUp),
-        AvatarItem(id: "bear", displayName: "Grizzly Bear", unlockSource: .signedUp),
-        AvatarItem(id: "moose", displayName: "Canada Moose", unlockSource: .signedUp),
-        AvatarItem(id: "axolotl", displayName: "Mexican Axolotl", unlockSource: .signedUp),
-        AvatarItem(id: "eagle", displayName: "USA Bald Eagle", unlockSource: .signedUp),
-        AvatarItem(id: "pelican", displayName: "Pilot Pelican", unlockSource: .signedUp)
+        AvatarItem(id: "beaver", displayName: "Construction Beaver", unlockSource: .signedUp, rarity: .rare),
+        AvatarItem(id: "bear", displayName: "Grizzly Bear", unlockSource: .signedUp, rarity: .rare),
+        AvatarItem(id: "moose", displayName: "Canada Moose", unlockSource: .signedUp, rarity: .epic),
+        AvatarItem(id: "axolotl", displayName: "Mexican Axolotl", unlockSource: .signedUp, rarity: .epic),
+        AvatarItem(id: "eagle", displayName: "USA Bald Eagle", unlockSource: .signedUp, rarity: .epic),
+        AvatarItem(id: "pelican", displayName: "Pilot Pelican", unlockSource: .signedUp, rarity: .rare)
         //AvatarItem(id: "dragon", displayName: "Dragon", unlockSource: .signedUp),
         //AvatarItem(id: "crossing_sign_deer", displayName: "Crossing Sign Deer", unlockSource: .signedUp),
         //AvatarItem(id: "chihuahua", displayName: "Chihuahua", unlockSource: .signedUp)
@@ -138,9 +144,9 @@ enum AvatarCatalog {
     // MARK: Family (2)
     static let familyAvatars: [AvatarItem] = [
   //      AvatarItem(id: "wolf", displayName: "Wolf", unlockSource: .family),
-        AvatarItem(id: "bison", displayName: "Bright Bison", unlockSource: .family),
-        AvatarItem(id: "hedgehog", displayName: "Hitchhiking Hedgehog", unlockSource: .family),
-        AvatarItem(id: "penguin", displayName: "Trucker Penguin", unlockSource: .family)
+        AvatarItem(id: "bison", displayName: "Bright Bison", unlockSource: .family, rarity: .epic),
+        AvatarItem(id: "hedgehog", displayName: "Hitchhiking Hedgehog", unlockSource: .family, rarity: .epic),
+        AvatarItem(id: "penguin", displayName: "Trucker Penguin", unlockSource: .family, rarity: .legendary)
     ]
     
     // MARK: Family Pass (2)
@@ -151,8 +157,8 @@ enum AvatarCatalog {
     
     // MARK: Founder (2)
     static let founderAvatars: [AvatarItem] = [
-        AvatarItem(id: "fox", displayName: "Founder Scout Fox", unlockSource: .founder),
-        AvatarItem(id: "owl", displayName: "Founder Scout Owl", unlockSource: .founder)
+        AvatarItem(id: "fox", displayName: "Founder Scout Fox", unlockSource: .founder, rarity: .mythic),
+        AvatarItem(id: "owl", displayName: "Founder Scout Owl", unlockSource: .founder, rarity: .mythic)
     ]
     
     /// Flat list in tier/unlock order for picker

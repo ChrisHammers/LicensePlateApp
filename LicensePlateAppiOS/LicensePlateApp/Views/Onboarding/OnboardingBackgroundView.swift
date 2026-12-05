@@ -21,7 +21,8 @@ struct OnboardingBackgroundView<Content: View>: View {
                 style: .paths,
                 colorScheme: colorScheme
             ) {
-                Image(imageName)
+                // Decorative: VoiceOver skips the background picture (owner 2026-12-05).
+                Image(decorative: imageName)
                     .resizable()
                     .ignoresSafeArea()
             } else {

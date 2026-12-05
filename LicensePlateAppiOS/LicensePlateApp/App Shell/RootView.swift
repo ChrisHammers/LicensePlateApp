@@ -442,7 +442,8 @@ private struct OnboardingContainerBackground<Content: View>: View {
     var body: some View {
         ZStack {
             if let imageName = AppPreferences.backgroundImageName(style: .paths, colorScheme: colorScheme) {
-                Image(imageName)
+                // Decorative: VoiceOver skips the background picture (owner 2026-12-05).
+                Image(decorative: imageName)
                     .resizable()
                     .ignoresSafeArea()
             } else {
