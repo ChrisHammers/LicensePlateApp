@@ -191,6 +191,8 @@ Recommendation: after the TestFlight run, change dev to Way 2, test one device m
 
 His choice between the two is open. Until he chooses, nothing changes on either project.
 
+**Owner's answer, 2026-12-05 (morning): "Narrow role. You know it better, so I am dine."** ("dine" is read as "fine"; that is my reading.) So the recommendation stands: the narrower role (Way 2) comes **after the release**. Until then nothing changes on either project: both stay on Way 1. After the release the order is as written above: the two settings changes and one device move on dev first; then, on his yes for production, the same two changes there and one device move with the released build. Recorded as later-list item L21 in `COPPA_SRS_v3.md`.
+
 ---
 
 ## 10. Do not confuse it with
