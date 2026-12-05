@@ -758,12 +758,12 @@ struct FAQView: View {
                 
                 FAQItem(
                     question: "Can I share my trips with others?".localized,
-                    answer: "Yes! You can invite friends to play with you on a trip, and after the trip is complete you can share the journey. Trips are stored both on your device and online (except for children who have not joined a family), so you can keep playing offline and stay in sync when you reconnect.".localized
+                    answer: "Yes! You can invite friends to play with you on a trip, and after the trip is complete you can share the journey. Trips are stored both on your device and online (except for children who are not in a family), so you can keep playing offline and stay in sync when you reconnect.".localized
                 )
                 
                 FAQItem(
                     question: "Do I need an internet connection?".localized,
-                    answer: "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who have not joined a family). Sign in with an account to use it on other devices.".localized
+                    answer: "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Sign in with an account to use it on other devices.".localized
                 )
                 }
                 .padding()
