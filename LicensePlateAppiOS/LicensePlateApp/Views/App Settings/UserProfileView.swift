@@ -247,7 +247,7 @@ enum AuthenticationStatusPolicy {
         case .localAdultGuest, .detachedAdultSession:
             return AuthenticationStatusPresentation(
                 headerKey: "Local Account",
-                subtitleKey: "Your account is stored locally only. Sign in to sync to the cloud",
+                subtitleKey: "Your account is stored locally only. Create an account to sync it to the cloud",
                 isCloudSynced: false,
                 showsSignIn: true,
                 showsRegisteredAccountControls: false

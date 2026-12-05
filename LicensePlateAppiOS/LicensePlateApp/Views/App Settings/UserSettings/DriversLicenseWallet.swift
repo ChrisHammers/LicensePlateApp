@@ -441,7 +441,7 @@ struct LicenseStyleUnlockPopupView: View {
         case .starter:              return nil
         case .rankUp:               return "Earn XP on your trips to rank up.".localized
         case .seasonPass(let name): return "This style comes with the %@ season.".localized(name.localized)
-        case .signedUp:             return "Create an account to use this style and save your progress.".localized
+        case .signedUp:             return "Create an account to use this style and keep your progress on every device.".localized
         case .gold:                 return "Upgrade to Gold to unlock this style and more.".localized
         case .royale:               return "Upgrade to Royale for access to this style.".localized
         case .family:               return "Join or create a family to unlock family styles.".localized

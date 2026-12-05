@@ -128,7 +128,7 @@
 "Collapses the answer" = "Réduit la réponse";
 "Expands the answer" = "Développe la réponse";
 "Do I need an internet connection?" = "Ai-je besoin d'une connexion Internet ?";
-"RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Sign in with an account to use it on other devices." = "RoadTrip Royale fonctionne hors ligne ! Vous pouvez créer des voyages et suivre les plaques sans connexion Internet. Vos données se synchronisent vers le cloud lorsque vous êtes en ligne (sauf dans le cas des enfants qui ne font pas partie d'une famille). Connectez-vous avec un compte pour les utiliser sur d'autres appareils.";
+"RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Create an account to use it on other devices." = "RoadTrip Royale fonctionne hors ligne ! Vous pouvez créer des voyages et suivre les plaques sans connexion Internet. Vos données se synchronisent vers le cloud lorsque vous êtes en ligne (sauf dans le cas des enfants qui ne font pas partie d'une famille). Créez un compte pour les utiliser sur d'autres appareils.";
 
 // About
 "About the App" = "À Propos de l'App";
@@ -147,7 +147,7 @@
 "Anonymous Account" = "Compte Anonyme";
 "Sign up to use your account on other devices and access more features" = "Inscrivez-vous pour utiliser votre compte sur d'autres appareils et accéder à plus de fonctionnalités";
 "Local Account" = "Compte Local";
-"Your account is stored locally only. Sign in to sync to the cloud" = "Votre compte est stocké localement uniquement. Connectez-vous pour synchroniser avec le cloud";
+"Your account is stored locally only. Create an account to sync it to the cloud" = "Votre compte est stocké localement uniquement. Créez un compte pour le synchroniser avec le cloud";
 
 // Common
 "state" = "état";
@@ -621,7 +621,7 @@
 "This style is for our founding members." = "Ce style est réservé à nos membres fondateurs.";
 "Gold member style" = "Style membre Gold";
 "Royale member style" = "Style membre Royale";
-"Create an account to use this style and save your progress." = "Créez un compte pour utiliser ce style et sauvegarder votre progression.";
+"Create an account to use this style and keep your progress on every device." = "Créez un compte pour utiliser ce style et conserver votre progression sur tous vos appareils.";
 "Upgrade to Gold to unlock this style and more." = "Passez à Gold pour débloquer ce style et plus.";
 "Upgrade to Royale for access to this style." = "Passez à Royale pour accéder à ce style.";
 "Join or create a family to unlock family styles." = "Rejoignez ou créez une famille pour débloquer les styles famille.";
@@ -1310,7 +1310,7 @@
 "1. Who We Are" = "1. Qui nous sommes";
 "This Privacy Policy explains how Hammers Tech LLC (“HammersTech”, “we”, “us”) collects, uses, and shares information when you use the RoadTrip Royale app and related services (the “Service”). It applies wherever the Service is offered. If you have any questions or requests about your data, contact us at support@roadtriproyale.com." = "La présente Politique de confidentialité explique comment Hammers Tech LLC (« HammersTech », « nous ») recueille, utilise et partage des renseignements lorsque vous utilisez l'app RoadTrip Royale et les services connexes (le « Service »). Elle s'applique partout où le Service est offert. Si vous avez des questions ou des demandes concernant vos données, écrivez-nous à support@roadtriproyale.com.";
 "2. Information We Collect" = "2. Renseignements que nous recueillons";
-"Account information: a username and avatar, and — if you register — your email address. If you play as a guest, we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details." = "Renseignements de compte : un nom d'utilisateur et un avatar et, si vous vous inscrivez, votre adresse courriel. Si vous jouez en tant qu'invité, nous vous créons un compte sans adresse courriel, et vos données de jeu sont conservées sur nos serveurs, associées à ce compte. Si vous vous connectez avec Google ou Apple, nous recevons des renseignements de profil de base de ce fournisseur, comme votre adresse courriel, que nous conservons de façon privée. Données de jeu : vos voyages, parties, découvertes de plaques, XP, succès, rangs, objets cosmétiques et réglages. Données sociales : les liens d'amis et de famille que vous créez et les invitations que vous envoyez ou acceptez. Données sur l'appareil et l'utilisation : modèle de l'appareil, système d'exploitation, version de l'app, adresse IP, identifiants de l'app, jetons de notifications poussées, événements d'analytique et rapports de plantage. Données d'achat : l'état de vos abonnements et achats selon la boutique d'applications et notre processeur d'achats — nous ne recevons jamais les données complètes de votre carte de paiement.";
+"Account information: a username and avatar, and — if you register — your email address. If you play as a guest, when you are online we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details." = "Renseignements de compte : un nom d'utilisateur et un avatar et, si vous vous inscrivez, votre adresse courriel. Si vous jouez en tant qu'invité, lorsque vous êtes en ligne, nous vous créons un compte sans adresse courriel, et vos données de jeu sont conservées sur nos serveurs, associées à ce compte. Si vous vous connectez avec Google ou Apple, nous recevons des renseignements de profil de base de ce fournisseur, comme votre adresse courriel, que nous conservons de façon privée. Données de jeu : vos voyages, parties, découvertes de plaques, XP, succès, rangs, objets cosmétiques et réglages. Données sociales : les liens d'amis et de famille que vous créez et les invitations que vous envoyez ou acceptez. Données sur l'appareil et l'utilisation : modèle de l'appareil, système d'exploitation, version de l'app, adresse IP, identifiants de l'app, jetons de notifications poussées, événements d'analytique et rapports de plantage. Données d'achat : l'état de vos abonnements et achats selon la boutique d'applications et notre processeur d'achats — nous ne recevons jamais les données complètes de votre carte de paiement.";
 "3. Location Data" = "3. Données de localisation";
 "With your permission, we collect your device’s location to show your position on the map, attribute discoveries during games, and record routes during active trips — including in the background if you enable background location. Location is optional: you control it in your device settings, and core gameplay works without it. We do not use your precise location for advertising." = "Avec votre permission, nous recueillons la localisation de votre appareil pour afficher votre position sur la carte, attribuer les découvertes pendant les parties et enregistrer les itinéraires pendant les voyages actifs — y compris en arrière-plan si vous activez la localisation en arrière-plan. La localisation est optionnelle : vous la contrôlez dans les réglages de votre appareil, et le jeu principal fonctionne sans elle. Nous n'utilisons pas votre localisation précise à des fins publicitaires.";
 "4. Voice Input" = "4. Saisie vocale";
@@ -1422,7 +1422,7 @@
 "child_gate.account.consented_notice" = "Les comptes sont gérés par le capitaine de ta famille — tu es prêt à continuer à jouer.";
 
 /* Device pass 2026-08-16 (bug 2): UserProfileView's Authentication Status card, one entry per CHILD session state. Adult states keep their existing strings. No child state mentions signing in — a child has no account to create and no credential to sign in with (FR-60(e)). */
-/* (4) Local-first child: under-13, no Firebase identity at all. Replaces the adult "Sign in to sync to the cloud" line. */
+/* (4) Local-first child: under-13, no Firebase identity at all. Replaces the adult "Create an account to sync it to the cloud" line. */
 "auth_status.child.local_subtitle" = "Tes voyages sont enregistrés ici même, sur cet appareil.";
 /* (6) Consented child: anonymous uid inside a family. */
 "auth_status.child.family_header" = "Compte familial";
@@ -1907,7 +1907,7 @@
 "Weak password" = "Mot de passe faible";
 "Good password" = "Bon mot de passe";
 "Strong password" = "Mot de passe fort";
-"Sign in to sync your data across devices" = "Connectez-vous pour synchroniser vos données entre vos appareils";
+"Sign in to use your account on this device" = "Connectez-vous pour utiliser votre compte sur cet appareil";
 "Create an account to keep your progress on every device" = "Créez un compte pour conserver votre progression sur tous vos appareils";
 "Choose a username" = "Choisissez un nom d'utilisateur";
 "Enter your email" = "Entrez votre courriel";

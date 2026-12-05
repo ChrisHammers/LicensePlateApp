@@ -105,7 +105,7 @@ struct AuthenticationStatusPolicyTests {
 
         let p = presentation(s)
         #expect(p.headerKey == "Local Account")
-        #expect(p.subtitleKey == "Your account is stored locally only. Sign in to sync to the cloud")
+        #expect(p.subtitleKey == "Your account is stored locally only. Create an account to sync it to the cloud")
         #expect(p.showsSignIn == true)
     }
 

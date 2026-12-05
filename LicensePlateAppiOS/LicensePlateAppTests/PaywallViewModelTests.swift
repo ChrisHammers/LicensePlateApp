@@ -50,7 +50,7 @@ struct PaywallViewModelTests {
 
         vm.setLicenseStyleUnlockContext(.signedUp)
         #expect(vm.unlockReasonTitle == "Sign up to unlock".localized)
-        #expect(vm.unlockReasonMessage == "Create an account to use this style and save your progress.".localized)
+        #expect(vm.unlockReasonMessage == "Create an account to use this style and keep your progress on every device.".localized)
         #expect(vm.unlockContext == nil)   // avatar-only context stays empty
     }
 

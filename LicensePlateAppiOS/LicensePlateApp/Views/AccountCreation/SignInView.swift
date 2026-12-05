@@ -178,7 +178,7 @@ struct SignInView: View {
                                 .fontWeight(.bold)
                                 .foregroundStyle(Color.Theme.primaryBlue)
                             
-                            Text(isSignInMode ? "Sign in to sync your data across devices".localized : "Create an account to keep your progress on every device".localized)
+                            Text(isSignInMode ? "Sign in to use your account on this device".localized : "Create an account to keep your progress on every device".localized)
                                 .font(.system(.body, design: .rounded))
                                 .foregroundStyle(Color.Theme.softBrown)
                                 .multilineTextAlignment(.center)

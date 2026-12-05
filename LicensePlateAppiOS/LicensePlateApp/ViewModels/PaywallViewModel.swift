@@ -103,7 +103,7 @@ final class PaywallViewModel: ObservableObject {
             switch source {
             case .gold: return "Upgrade to Gold to unlock this style and more.".localized
             case .royale: return "Upgrade to Royale for access to this style.".localized
-            default: return "Create an account to use this style and save your progress.".localized
+            default: return "Create an account to use this style and keep your progress on every device.".localized
             }
         }
         guard let source = unlockContext else { return "Get more from RoadTrip Royale with premium features.".localized }

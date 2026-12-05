@@ -763,7 +763,7 @@ struct FAQView: View {
                 
                 FAQItem(
                     question: "Do I need an internet connection?".localized,
-                    answer: "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Sign in with an account to use it on other devices.".localized
+                    answer: "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Create an account to use it on other devices.".localized
                 )
                 }
                 .padding()
@@ -1088,7 +1088,7 @@ struct PrivacyView: View {
             ),
             PolicySection(
                 title: "2. Information We Collect".localized,
-                body: "Account information: a username and avatar, and — if you register — your email address. If you play as a guest, we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details.".localized
+                body: "Account information: a username and avatar, and — if you register — your email address. If you play as a guest, when you are online we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details.".localized
             ),
             PolicySection(
                 title: "3. Location Data".localized,

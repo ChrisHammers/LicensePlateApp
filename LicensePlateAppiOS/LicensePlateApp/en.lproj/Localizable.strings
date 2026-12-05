@@ -128,7 +128,7 @@
 "Collapses the answer" = "Collapses the answer";
 "Expands the answer" = "Expands the answer";
 "Do I need an internet connection?" = "Do I need an internet connection?";
-"RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Sign in with an account to use it on other devices." = "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Sign in with an account to use it on other devices.";
+"RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Create an account to use it on other devices." = "RoadTrip Royale works offline! You can create trips and track license plates without an internet connection. Your data syncs to the cloud when you're online (except for children who are not in a family). Create an account to use it on other devices.";
 
 // About
 "About the App" = "About the App";
@@ -147,7 +147,7 @@
 "Anonymous Account" = "Anonymous Account";
 "Sign up to use your account on other devices and access more features" = "Sign up to use your account on other devices and access more features";
 "Local Account" = "Local Account";
-"Your account is stored locally only. Sign in to sync to the cloud" = "Your account is stored locally only. Sign in to sync to the cloud";
+"Your account is stored locally only. Create an account to sync it to the cloud" = "Your account is stored locally only. Create an account to sync it to the cloud";
 
 // Common
 "state" = "state";
@@ -632,7 +632,7 @@
 "This style is for our founding members." = "This style is for our founding members.";
 "Gold member style" = "Gold member style";
 "Royale member style" = "Royale member style";
-"Create an account to use this style and save your progress." = "Create an account to use this style and save your progress.";
+"Create an account to use this style and keep your progress on every device." = "Create an account to use this style and keep your progress on every device.";
 "Upgrade to Gold to unlock this style and more." = "Upgrade to Gold to unlock this style and more.";
 "Upgrade to Royale for access to this style." = "Upgrade to Royale for access to this style.";
 "Join or create a family to unlock family styles." = "Join or create a family to unlock family styles.";
@@ -1341,7 +1341,7 @@
 "1. Who We Are" = "1. Who We Are";
 "This Privacy Policy explains how Hammers Tech LLC (“HammersTech”, “we”, “us”) collects, uses, and shares information when you use the RoadTrip Royale app and related services (the “Service”). It applies wherever the Service is offered. If you have any questions or requests about your data, contact us at support@roadtriproyale.com." = "This Privacy Policy explains how Hammers Tech LLC (“HammersTech”, “we”, “us”) collects, uses, and shares information when you use the RoadTrip Royale app and related services (the “Service”). It applies wherever the Service is offered. If you have any questions or requests about your data, contact us at support@roadtriproyale.com.";
 "2. Information We Collect" = "2. Information We Collect";
-"Account information: a username and avatar, and — if you register — your email address. If you play as a guest, we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details." = "Account information: a username and avatar, and — if you register — your email address. If you play as a guest, we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details.";
+"Account information: a username and avatar, and — if you register — your email address. If you play as a guest, when you are online we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details." = "Account information: a username and avatar, and — if you register — your email address. If you play as a guest, when you are online we create an account for you without an email address, and your gameplay data is stored on our servers under it. If you sign in with Google or Apple, we receive basic profile details from that provider, such as your email address, which we store privately. Gameplay data: your trips, games, license plate discoveries, XP, achievements, ranks, cosmetics, and settings. Social data: the friends and family connections you create and the invitations you send or accept. Device and usage data: device model, operating system, app version, IP address, app identifiers, push notification tokens, analytics events, and crash reports. Purchase data: your subscription and purchase status from the app store and our purchase processor — we never receive your full payment card details.";
 "3. Location Data" = "3. Location Data";
 "With your permission, we collect your device’s location to show your position on the map, attribute discoveries during games, and record routes during active trips — including in the background if you enable background location. Location is optional: you control it in your device settings, and core gameplay works without it. We do not use your precise location for advertising." = "With your permission, we collect your device’s location to show your position on the map, attribute discoveries during games, and record routes during active trips — including in the background if you enable background location. Location is optional: you control it in your device settings, and core gameplay works without it. We do not use your precise location for advertising.";
 "4. Voice Input" = "4. Voice Input";
@@ -1453,7 +1453,7 @@
 "child_gate.account.consented_notice" = "Accounts are managed by your family captain — you're all set to keep playing.";
 
 /* Device pass 2026-08-16 (bug 2): UserProfileView's Authentication Status card, one entry per CHILD session state. Adult states keep their existing strings. No child state mentions signing in — a child has no account to create and no credential to sign in with (FR-60(e)). */
-/* (4) Local-first child: under-13, no Firebase identity at all. Replaces the adult "Sign in to sync to the cloud" line. */
+/* (4) Local-first child: under-13, no Firebase identity at all. Replaces the adult "Create an account to sync it to the cloud" line. */
 "auth_status.child.local_subtitle" = "Your trips are saved right here on this device.";
 /* (6) Consented child: anonymous uid inside a family. */
 "auth_status.child.family_header" = "Family Account";
@@ -1922,7 +1922,7 @@
 "Weak password" = "Weak password";
 "Good password" = "Good password";
 "Strong password" = "Strong password";
-"Sign in to sync your data across devices" = "Sign in to sync your data across devices";
+"Sign in to use your account on this device" = "Sign in to use your account on this device";
 "Create an account to keep your progress on every device" = "Create an account to keep your progress on every device";
 "Choose a username" = "Choose a username";
 "Enter your email" = "Enter your email";
