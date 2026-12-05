@@ -1,8 +1,16 @@
 # TestFlight test journeys
 
-Revision 12, 2026-12-05 (afternoon). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
+Revision 13, 2026-12-05 (about 15:40 Eastern). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 11:
+What changed since revision 12:
+
+- The guest delete is built. It is in your working tree, not committed, and the new server function is on dev. Ten checks for your phone are in the new section "Your answers of 2026-12-05 (14:55 and 15:25)" at the end.
+- Your answers of 14:55 and 15:25 are recorded there.
+- Being built now: the texts, the Upgrade button for a guest, the log entry for the second consent notice, and the win rule.
+- Being read now, nothing changed: the age line at 14, policy sections 10 and 14 with Mexico, visitors from other countries, and the Texas age signal.
+- No journey of the TestFlight run was added or removed. The count is unchanged.
+
+What changed in revision 12 (since revision 11):
 
 - Your answers of 2026-12-05 (afternoon). They are recorded in the new section "Your answers of 2026-12-05 (afternoon)" at the end.
 - The Competitive lock is committed (`f6852d9c`) on your pass of the six checks. C1 to C7 are done; C6 has a wording correction.
@@ -1425,3 +1433,69 @@ Not settled by any run:
 - A guest coming back after a reinstall.
 
 Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). Points for the lawyer from today: the end date for consent log entries (C4); whether a guest needs a delete in the app; the word "anonymous" (C5); Quebec's under-14 rule; policy section 10; T16.
+
+## Your answers of 2026-12-05 (14:55 and 15:25)
+
+Your two messages of about 14:55 and about 15:25 Eastern. Three jobs ran or are running. Their reports are in `.claude/studies/2026-12-05-round27/` and `.claude/studies/2026-12-05-round28/`.
+
+### What is in your working tree now (not committed)
+
+- **The guest delete.** A guest and a Local Account get a "Delete Account" button on the Profile screen. The Delete Account screen is the same screen as before; it picks its path from the kind of account. A registered account is not changed.
+- The new server function `deleteGuestAccount` is on dev. It is not on production.
+- Run by me: the server tests (1437, all passed) and the full unit target (2263 tests; the same 11 suites fail as before, nothing new). Not run: anything on a phone.
+- Privacy Policy section 11 has the new text in three languages. The website has the same text on the branch `coppa/guest-texts`, not pushed.
+
+### The guest delete: what you check on a phone (debug build, dev)
+
+- **GD1.** Fresh install. Answer "13 or older". Play one trip online as a guest. Open Settings, then Profile. The card says "Anonymous Account". Under the Sign In button there is a red "Delete Account" button in its own block.
+- **GD2.** Tap it. The screen says "This permanently deletes your account from our servers and this device, right away." There are three rows. There is no row about purchases and no row about friends and family. The red "Delete My Account" button is off until the switch "I understand my account will be permanently deleted" is on. There is no password step.
+- **GD3.** Tap "Delete My Account", then "Delete" in the alert. An alert says "Your account has been deleted." Tell me if this alert does not appear or closes by itself. After "OK", the Profile card says "Local Account", the trip list is empty and XP is 0.
+- **GD4.** Tell me when GD3 is done. I then read dev and check that the account and its data are gone and that the log entry is there.
+- **GD5.** Close the app and start it again. The age question appears.
+- **GD6.** A new guest, online, then turn on airplane mode. Delete Account shows "You are currently offline. Please check your connection and try again." Nothing is removed. With the network back it works.
+- **GD7.** Delete the app. Turn on airplane mode. Install, answer "13 or older", play. The Profile card says "Local Account" and has "Delete Account". The screen says "This deletes your account, trips, and discoveries from this device, right away. A Local Account is not stored on our servers, so nothing is deleted there." Confirm. The phone is wiped.
+- **GD8.** A registered adult. The card still has "Sign Out" and the old "Delete Account" with its password step. Nothing new appears.
+- **GD9.** A child in a family, and a child before consent. No "Delete Account" button.
+- **GD10.** GD2 once in Spanish and once in French, and once with the largest text size.
+
+### Your question: is a Local Account not a guest account?
+
+Your words: "Isn't a local account a guest account? As long as it has internet it will be uploaded? So it should attemt to delete atleast right?"
+
+- Yes, it is a guest who has no account on our servers yet. "Local Account" means the phone holds no account number and no session. Nothing has been uploaded under it.
+- As soon as the phone is online, a guest who answered "13 or older" gets the server account. From then on the card says "Anonymous Account", and Delete Account deletes on the server.
+- You found a real gap. The screen chose its path when it opened. If the phone came online while the screen was open, the delete would have wiped the phone only, and the new account would have stayed on the server.
+- Changed: when you confirm, the app looks again. If the phone holds a guest session, it deletes on the server first. Only a phone with no session wipes the phone alone.
+- The wipe removes everything the app stored on the phone, so nothing is left to upload later.
+
+### Being built now
+
+1. **The texts** you approved, and the Friends & Family gate that opens the create form.
+2. **The Upgrade button for a guest.**
+3. **The log entry for the second consent notice.**
+4. **The win rule**, before release, as you said.
+
+Then quick-start A, and the family-closing order (b) in your order.
+
+### Being read now, nothing changed
+
+Your word: "Let's wait until I get more info to make any of these changes." I read it as covering the whole block: the line at 14, sections 10 and 14, and the country list.
+
+- **The age line at 14:** every place that holds 13, in the app, the server, the texts and the website, and what changes for a 13-year-old.
+- **Policy sections 10 and 14:** why California is named, whether the whole US can be named, whether Mexico should be, where Quebec's law is mentioned, and a true sentence for section 14.
+- **Visitors and other countries:** whether a visitor from Europe can download the app in New York, and what other countries' child laws would ask.
+- **Texas:** the law, its date and status, and what Apple gives for it. Your decision "after release" stands.
+
+### Still open (as of 2026-12-05, 15:40)
+
+Waiting for your word:
+
+- **The guest delete, three points:**
+  - A guest whose session is gone sees "This account can't be deleted right now. Please try again later." each time. (a) Offer to wipe this phone, with a new sentence that says the server copy stays until the 36-month rule. Or (b) reword the sentence so it sends the player to support.
+  - The new sentence "Your account couldn't be deleted from this device. Please try again." It shows when the wipe of a Local Account fails.
+  - A child whose deletion by the parent stopped half-way can finish that deletion with the new function. The log then names the child, not the parent. It is written down in the code and held by a test. Accept, or add a check.
+- **Quick-start:** "Continue as <name>" stays visible before the age question; tapping it asks the age first. Or hide it until the age is answered.
+- **(b):** one bug found by the checker next to it (a child who joins a second family within 72 hours can be taken out of it). Fix it with (b), or later.
+- **Your checklist** `TESTFLIGHT_PRODUCTION_CHECKLIST.md` says "exclude EU/EEA" in Availability. Your word today is "those countries only". The file is yours; I did not change it.
+
+Unchanged from the afternoon list: your merge and push of the website branch `coppa/guest-texts` together with the app build, the release names, and the console steps on production.
