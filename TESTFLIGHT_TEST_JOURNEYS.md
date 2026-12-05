@@ -1486,6 +1486,18 @@ Your word: "Let's wait until I get more info to make any of these changes." I re
 - **Visitors and other countries:** whether a visitor from Europe can download the app in New York, and what other countries' child laws would ask.
 - **Texas:** the law, its date and status, and what Apple gives for it. Your decision "after release" stands.
 
+### What the reading found (about 15:50). Nothing changed.
+
+- **Texas:** the law is in force today. A court blocked it in December 2025. An appeals court lifted the block on 2026-06-04, and the Supreme Court refused to restore it on 2026-07-06. Apple applies it to new Apple accounts in Texas. It asks an app to use the store's age signal, and it covers everyone under 18. Apple's tools for it need iOS 26. Your decision "after release" stands; you should know the law is already in force on release day.
+- **Visitors:** the App Store goes by the country of the person's Apple account, not by where the phone is. A visitor from Germany in New York cannot download the app. A US player who travels keeps it.
+- **Section 10:** California is named only because it is template wording. No law requires it. No US law gives every resident these rights. For Mexico the law does not say whether it reaches a US company; that is a lawyer point. The simplest true text names no place: "Depending on where you live, you may also have the right to …".
+- **Section 14:** a draft without the European example is ready.
+- **Quebec:** beyond the age 14, the law asks to publish the title and contact of a person in charge of personal information.
+- **The line at 14:** the behaviour is one number in the code. The large part is text: about 120 text values in three languages, the consent e-mail, the website, and two consent hashes. A 13-year-old becomes a child who needs a parent's consent.
+- **New duties for you** (`MANUAL_DUTIES.md` F18, F19, E10): Apple's EU trader status question at the first submission; Apple's two new age-rating questions; a check before any new country.
+
+The details are in `COPPA_SRS_v3.md` rows L45, L46 and L47.
+
 ### Still open (as of 2026-12-05, 15:40)
 
 Waiting for your word:
