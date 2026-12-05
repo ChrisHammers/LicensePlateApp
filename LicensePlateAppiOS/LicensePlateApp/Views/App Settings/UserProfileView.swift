@@ -238,7 +238,7 @@ enum AuthenticationStatusPolicy {
             // away.
             return AuthenticationStatusPresentation(
                 headerKey: "Anonymous Account",
-                subtitleKey: "Sign up to sync your account and access more features",
+                subtitleKey: "Sign up to use your account on other devices and access more features",
                 isCloudSynced: false,
                 showsSignIn: true,
                 showsRegisteredAccountControls: false

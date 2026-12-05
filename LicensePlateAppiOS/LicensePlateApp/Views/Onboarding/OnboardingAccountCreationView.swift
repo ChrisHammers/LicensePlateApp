@@ -196,12 +196,12 @@ struct OnboardingAccountCreationView: View {
                 Button {
                     showGuestConfirmation = true
                 } label: {
-                    Text("Continue as Guest (no sync)".localized)
+                    Text("Continue as Guest (no account)".localized)
                         .font(.system(.body, design: .rounded))
                         .padding(.vertical, 16)
                         .foregroundStyle(Color.Theme.softBrown)
                 }
-                .accessibleButton(label: "Continue as Guest (no sync)".localized, hint: "Continues as guest without syncing".localized)
+                .accessibleButton(label: "Continue as Guest (no account)".localized, hint: "Continues as guest without an account".localized)
             }
             .padding(.horizontal, 24)
             .padding(.top, 16)
@@ -226,7 +226,7 @@ struct OnboardingAccountCreationView: View {
                                 Text("• Competing with Friends & Family".localized)
                                     .font(.system(.subheadline, design: .rounded))
                                     .foregroundStyle(Color.Theme.softBrown)
-                                Text("• Trip backup & sync".localized)
+                                Text("• Your trips on all your devices".localized)
                                     .font(.system(.subheadline, design: .rounded))
                                     .foregroundStyle(Color.Theme.softBrown)
                                 Text("• Early access to future limited releases".localized)

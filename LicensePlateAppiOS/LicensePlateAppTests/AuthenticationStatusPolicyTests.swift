@@ -77,7 +77,7 @@ struct AuthenticationStatusPolicyTests {
 
         let p = presentation(s)
         #expect(p.headerKey == "Anonymous Account")
-        #expect(p.subtitleKey == "Sign up to sync your account and access more features")
+        #expect(p.subtitleKey == "Sign up to use your account on other devices and access more features")
         #expect(p.isCloudSynced == false)
         #expect(p.showsSignIn == true)
         #expect(p.showsDeleteAccount == false)

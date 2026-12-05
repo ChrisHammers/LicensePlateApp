@@ -92,7 +92,7 @@ final class PaywallViewModel: ObservableObject {
         }
         guard let source = unlockContext else { return "Get more from RoadTrip Royale with premium features.".localized }
         switch source {
-        case .signedUp: return "Create an account to use this avatar and save your progress.".localized
+        case .signedUp: return "Create an account to use this avatar and keep your progress on every device.".localized
         case .gold: return "Upgrade to Gold to unlock this avatar and more.".localized
         case .royale: return "Upgrade to Royale for access to this avatar.".localized
         case .family: return "Join or create a family to unlock family avatars.".localized
