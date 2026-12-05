@@ -1,8 +1,17 @@
 # TestFlight test journeys
 
-Revision 11, 2026-12-05 (midday). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
+Revision 12, 2026-12-05 (afternoon). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 10:
+What changed since revision 11:
+
+- Your answers of 2026-12-05 (afternoon). They are recorded in the new section "Your answers of 2026-12-05 (afternoon)" at the end.
+- The Competitive lock is committed (`f6852d9c`) on your pass of the six checks. C1 to C7 are done; C6 has a wording correction.
+- Nothing else was built. Your word: no more code changes until the avatar work is in.
+- Decided and waiting to be built: the guest delete as a new server function, the "create an account" wording, the Upgrade button for a guest, the quick-start age question, and the deletion order with a mark and a nightly job.
+- New in that section: the rule for a Competitive win at game end, your order for (b), your points 9 and 10, and my reading of the two lawyer questions.
+- No journey of the TestFlight run was added or removed. The count is unchanged.
+
+What changed in revision 11 (since revision 10):
 
 - Your answers of 2026-12-05 (midday). They are recorded in the new section "Your answers of 2026-12-05 (midday)" at the end.
 - New checks for your phone: C1 to C7, for the Competitive lock. The lock is in your tree and not committed. They are in that section.
@@ -1075,7 +1084,7 @@ Your word: "We should disable the competitive button if you are a guest. That's 
 - **C3.** As a signed-in adult: the switch works as before. Pick Competitive and create the trip. Expect: the game is Competitive.
 - **C4.** As a child in a family: the switch works as before.
 - **C5.** As a child with no family: the switch is greyed and the line reads "Ask a parent to add you to their family to play Competitive."
-- **C6 (only if you have one).** A guest with an older Competitive trip: it still plays as Competitive. End its game, tap "Add Game": Collaborative, greyed.
+- **C6 (only if you have one).** A guest with an older Competitive trip: it still plays as Competitive. End its game, tap "Add Game": Collaborative, greyed. *(Corrected 2026-12-05, afternoon: read "a guest with an older Competitive game in a trip". A trip is never Competitive; a game is.)*
 - **C7.** Spanish and French: read the line. Largest text size: the line wraps and is not cut off.
 
 You do not need to re-test: gameplay, XP, the recap, invites, Quick Solo, sync.
@@ -1215,3 +1224,204 @@ Not settled by any run:
 - A guest coming back after a reinstall.
 
 Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). Points for the lawyer from this round: the parent's id kept on the consent record after the parent's deletion; whether a guest needs an in-app delete; T16.
+
+## Your answers of 2026-12-05 (afternoon)
+
+Your message of about 13:25 Eastern. One read-only job ran: five readers, each with a checker. Their reports are in `.claude/studies/2026-12-05-round26/`.
+
+Your word for now: "After do not make any more changes to the code, let the other chat talk to you and make it's changes." So only the lock was committed. Everything else here is decided or designed, and not built.
+
+### What is committed
+
+- **The Competitive lock**, commit `f6852d9c`, on your pass of the six checks.
+- Before the commit I reworded one test comment and two test names so they speak of the game, not the trip. The two test suites ran again on a simulator: 26 tests, all passed. I did not run the full unit target again for these three lines.
+- Your wording rule is recorded: a trip is never Competitive. An individual game is.
+
+### Decided, waiting to be built
+
+In the order I would build them, after the avatar work is in:
+
+1. **The guest delete.** A new server function for a guest only. The app calls it when the account is a guest. The untrue deletion sentences are fixed in the same work (Privacy Policy section 11 in the app and on the website, and the website sentence "Any player can delete their own account").
+2. **The texts.** "Create an account" in place of "sign in" for a guest (T4, T14, the website sentences). T12 gets the words "when online". The Friends & Family gate opens the create form, not the sign-in form.
+3. **The Upgrade button for a guest** (your "fixed now"). See below.
+4. **The quick-start age question** (your "fixed now"). It needs one choice from you. See below.
+5. **The deletion order (b)**, with the mark, the nightly job and the e-mail, in all the places that end a membership. See below.
+
+After MVP, on your word: the purchase block for a guest (with the RevenueCat work), the RevenueCat note, and the items you marked "later".
+
+### A Competitive win needs two players at game end: what I would build
+
+What the server does today, read from code:
+
+- When a game ends, every member of the trip gets +50, in every mode.
+- In a Competitive game, first place gets +25, second +10, third +5. First place also counts as a win. Wins unlock "first win" (+100) and "100 wins" (+2,500).
+- A player who is alone gets first place and a win.
+- With two members where only one found plates, the other still gets second place (+10).
+- At trip end, "Trip victory" (+25) goes to first place when any game of the trip was Competitive.
+- The phone never shows a placement or a win before the server pays it. So a server rule makes no shown number go down.
+
+The rule I would build:
+
+- A placement, and so a win, is paid only when at least two people who are still in the trip at game end each found at least one plate in that game, in time.
+- The same test for "Trip victory".
+- A player alone keeps the +50 and the XP for each find.
+- Starting a Competitive game alone stays allowed, as you said. The check is only at the end.
+
+Why this rule:
+
+- "Two people in the trip" alone is not enough: a second account that joins and finds nothing would turn the win back on.
+- It is also the server check for a guest. A guest's trip has one member, so a guest is never paid a placement, also from an old or changed build. (That a guest cannot join another trip is taken from the SRS text; I did not trace it again today.)
+
+Size: server only, about 15 lines in one file, three tests changed, six added. No app change and no new text. One function to deploy.
+
+What you would check on a phone when it is built:
+
+- **W1.** Play a Competitive game alone and end it: you see "+50 Game ended", no placement, and GAMES WON does not change.
+- **W2.** End a trip you played alone: no "Trip victory".
+- **W3.** Two accounts, both find plates: the winner gets +25 and one more win. The other gets +10.
+- **W4.** Two accounts, only one finds plates: no placement for either.
+- **W5.** No total goes down at any point.
+- **W6.** Three accounts, two find plates, the third finds nothing: the third gets +50 and third place (+5). See the question below.
+
+Two questions for you:
+
+- **When:** after release, as you said at midday, or together with the server work of (b) before MVP.
+- **"No plate, no place":** in W6 the player with no plates still gets third place (+5). Removing that is one more line.
+
+A correction of my earlier text: the achievement for 100 wins is `wins_100`. I had written `explorer_10`; that one is for 10 regions.
+
+### (b) Your order, as it will be built
+
+Your order is the right one. I withdraw mine.
+
+- **Why mine was wrong.** I wanted to end the consent first and close the family last. The checker found the flaw: in the half-way state the child is still in the family, so the app still sends the child's play to the servers after consent ended. Your order keeps today's safe half-way state: the child is out of the family and nothing is sent.
+
+The order:
+
+1. **Mark first.** Before any work, the server writes a "closing started" mark on the family: the time, the reason, who, and the list of the children. It is a new field, not a new status. A new status would break the app's family reader and the retry.
+2. **Close the family.** One write, as today. The "family closed" log entry is part of that same write.
+3. **End each child's consent**, from the list in the mark.
+4. **Clear the mark last.**
+
+The nightly job:
+
+- It reads every mark that is older than some hours.
+- It finishes steps 3 and 4. Ending the consent of a child who is already out of the family is safe with nobody present.
+- It counts its own attempts. After the third failed night it sends an e-mail to support@roadtriproyale.com, as you said.
+- This job is part of the change. After step 2 a second tap by the person cannot finish the work, so the job is the finisher.
+
+The e-mail:
+
+- No new secret. The address is already in the code in nine files. The mail goes through the sender the app already uses.
+- Production must hold the two mail secrets. That is your console step, already on your list.
+- "Why can't it report the crash?" A function that is stopped by its time limit runs no further line. The mark stays, and the nightly job reports it. That is why the mark comes first.
+
+The rest of an account deletion:
+
+- The server also writes "deletion started" on the account before the work. That field exists already.
+- The nightly job reports a stuck account deletion by e-mail. It does not delete an account with nobody present. That is my recommendation before release; say so if you want the retry there too.
+
+The three other places (your point 4) get the same order in the same change: removing a member, the consent expiry, and the parent's child-data deletion.
+
+Found by the reader and the checker, fixed in the same change:
+
+- One path (the cleanup after an account is removed from sign-in) writes the "family closed" log entry before its write is saved. A false entry is possible there today.
+- A changed app could put a fake mark on a family it creates. One rules line stops that.
+
+Size: server only, no screen and no text. Roughly 150 to 250 lines of server code and 300 to 450 lines of tests. This is larger than the "about 60 lines" I gave at midday. You would run J11-1, J10-2 and J10-4 again. The case with a child in the family is checked on the local emulator only.
+
+### Your point 9: the parent's id on consent
+
+The id of the parent who consented is not lost.
+
+- It stays in the log entry of the consent. That entry is never deleted.
+- It stays on the child's consent record, for as long as the child's account exists.
+- What loses the id is the request: the working document behind the e-mail link. It is cleared 24 to about 30 hours after the parent says yes, and then deleted.
+- Your policy promises exactly this. App and website say that the request loses every name, e-mail address and account identifier.
+
+So I would change nothing here. Keeping the id on the request would make that policy sentence untrue.
+
+One real gap, for your word:
+
+- The proof that the second notice to the parent went out is stored only on the child's consent record. That record goes when the child's account goes. The log entry does not hold it.
+- I would add one log entry with ids only when that notice is sent. About 17 lines of server code and a few tests. No screen.
+
+### Your point 10: the placeholder. Is it a COPPA violation?
+
+My reading, not a lawyer's: no, not by itself.
+
+- What stays under the placeholder is other players' shared trips: the deleted player's finds, with no name.
+- The placeholder is computed from the account id. We keep the account id in the log entries, as the policy says. So we could link the two again. Other people cannot, unless they already hold the id.
+- The code comment that says "not linkable" is wrong. I would correct the comment (3 lines) with the next server change.
+- The open point is one word in the policy: "anonymous placeholder". It is already on the lawyer's list (question C5). If the lawyer objects, the fix is the wording, not the code.
+
+### The two lawyer questions: my reading
+
+A reading from the sources, not legal advice. A reader fetched the texts today and a checker fetched them again.
+
+**Question A: keeping the parent's account id after the parent deletes the account.**
+
+- **Allowed, not required.** The COPPA rule has no section that requires a record of consent. It also has no section that gives an adult a right to deletion.
+- **What the rule does make you delete** about a parent: the contact details when consent never came, and identity documents used for the check. A random account id is neither.
+- **Why keep it:** you must be able to show that consent was given before data was collected. A penalty claim can start up to five years later.
+- **The weak point is the end date, not the id.** Your policy keeps consent log entries "for as long as we operate". The rule, as changed in 2025, says a child's information "may not be retained indefinitely" and asks for a time frame. Canada's law asks for a maximum period. This is the lawyer's question C4, now with sources.
+- **My opinion:** keep the id. Ask the lawyer for a fixed period tied to the child, for example some years after the child's account is deleted. Change nothing before that answer.
+- **A detail:** the id is in two places. The copy on the child's consent record goes with the child's account. Only the log entries are kept for good.
+
+**Question B: must a guest be able to delete inside the app?**
+
+- **By law:** I found no US law that requires it for a user who says 13 or older. The state privacy laws have size limits the company is very likely under; the lawyer should confirm.
+- **By Apple: yes.** Apple's guideline says an app with account creation must offer deletion in the app. Apple's help page names automatically created guest accounts, and it does not accept an e-mail-only route for a game.
+- **The legal risk is your own policy sentence.** Section 11 says you can delete in the app or by e-mail from the account's address. A guest has neither. A policy sentence that is not true is the kind of thing the FTC acts on.
+- **My opinion:** your decision (the new function) removes both problems. Until it is built, section 11 is not true for a guest.
+
+**Two new points for the lawyer, found on the way:**
+
+- **Quebec.** Quebec's law asks for a parent's consent under 14. The age screen draws the line at 13. The app ships in Canadian French.
+- **Policy section 10** names rights for the EEA, the United Kingdom and Canada. A promise in a policy can bind even where the law does not reach.
+
+### The Upgrade button for a guest: what I would build
+
+- Today only a guest sees "Upgrade" on a locked sign-up avatar, and it opens the paywall. The paywall has no "create account" button.
+- The avatar work adds a second door of the same kind, in the licence wallet. So I build this after that work is in, for both doors.
+- One rule decides what a locked item offers: a child gets the parent notice, as today. A guest gets "Create Account", which opens the create form directly. A signed-in adult gets the paywall.
+- Creating a new account keeps the guest's trips.
+- One new text, for a guest on a paid item. Draft, from your words: "Create an account to access paid items." / "Crea una cuenta para acceder a los artículos de pago." / "Créez un compte pour accéder aux articles payants."
+- About 150 lines with tests.
+
+### The quick-start age question: your choice
+
+The normal onboarding asks the age whenever no answer is stored. The quick-start screen skips it for an account that comes back. The quick-start screen is off today.
+
+- **B (my recommendation, about 50 lines).** The quick-start screen shows only when an age answer is already stored and it is not under 13. Otherwise the normal onboarding runs. Both flows then ask the same. The cost: the quick-start screen will almost never show.
+- **A (about 170 lines).** The quick-start screen asks the age itself, with the child screen after an under-13 answer. Only worth it if you want quick-start for new players.
+- **C.** Remove the quick-start screen. Not sized yet.
+
+### Still open (as of 2026-12-05, afternoon)
+
+Waiting for your word:
+
+- **The win rule:** build it after release, or with (b) before MVP. And "no plate, no place": yes or no.
+- **(b):** confirm the order above (mark, close, end consents, clear the mark; the nightly job finishes and e-mails after the third failed night).
+- **Point 9:** no change for the id. And the extra log entry for the second notice: yes or no.
+- **Quick-start:** B, A or C.
+- **The new text** for a guest on a paid item.
+- **Your merge and push of the website branch `coppa/guest-texts`**, together with the app build.
+- **The release names:** `release/1.0` for the branch and `v1.0-b<build>` for the tag.
+
+Waiting for the avatar work, then I build in the order listed above.
+
+Yours to do, unchanged:
+
+- Firebase console → App Check → Apps: is App Attest registered on production (P2 (a))?
+- The DeviceCheck key for production (P2 (b)).
+- The secret keys `RESEND_API_KEY` and `WELCOME_EMAIL_FROM` on production (P2 (e)), before P4. The nightly e-mail of (b) needs them too.
+- The production deploy (indexes first) and the founder seed: each needs your yes on the day.
+
+Not settled by any run:
+
+- Whether your phone still holds the moved child's session after the deletion in J10-4, and which layout of the "Account" screen a reused phone shows in J9-6 and J10-7.
+- The account deletion on a real account after the changes of 2026-12-04 and 2026-12-05.
+- A guest coming back after a reinstall.
+
+Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). Points for the lawyer from today: the end date for consent log entries (C4); whether a guest needs a delete in the app; the word "anonymous" (C5); Quebec's under-14 rule; policy section 10; T16.
