@@ -111,6 +111,7 @@ import {
   resolvePlusNoticeDelayMillis,
 } from "./consentRequestsCore";
 import {
+  finishConsentRequest,
   purgeFinishedConsentRequests,
   retireConsentRequestsForDeletedUser,
 } from "./admissionRequestRetention";
@@ -2930,5 +2931,139 @@ describe("R5: consent requests are stripped, then deleted, once their last duty 
     });
     expect(consentRequestDocs()).toHaveLength(1);
     expect(consentRequestDocs().filter(([, data]) => namesUid(data, "captain"))).toEqual([]);
+  });
+});
+
+describe("L41: the plus notice's outcome is also one consent audit row, ids only", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const PATH = `${CONSENT_REQUESTS_COLLECTION}/reqL41`;
+
+  function seedConfirmed(): number {
+    const confirmedAtMillis = Date.now() - DAY;
+    db().seed(PATH, {
+      kind: "join_admission",
+      familyId: "famL",
+      childUserId: "kidL",
+      joinRequestId: "rowL",
+      guardianUid: "parentL",
+      guardianRole: "creator",
+      guardianEmail: "parent@example.com",
+      childUserName: "Speedy",
+      noticeFamilyName: "Rivera",
+      nonceHash: hashConsentNonce("cd".repeat(16)),
+      attempts: 0,
+      requestedAtMillis: confirmedAtMillis - 1_000,
+      expiresAtMillis: Date.now() + DAY,
+      method: "email_plus",
+      assuranceLevel: 1,
+      noticeLanguage: "en",
+      status: "confirmed",
+      confirmedAtMillis,
+      ...launchEvidence(),
+    });
+    db().seed("users/kidL/private/guardianship", { consentRequestId: "reqL41" });
+    return confirmedAtMillis;
+  }
+
+  function plusNoticeRows(): Record<string, unknown>[] {
+    return [...db().store.entries()]
+      .filter(
+        ([path, data]) =>
+          path.startsWith("audit_logs/") && data.eventType === "AUDIT_PARENTAL_CONSENT_PLUS_NOTICE"
+      )
+      .map(([, data]) => data);
+  }
+
+  function expectIdsOnly(row: Record<string, unknown>, reason: string): void {
+    expect(row).toMatchObject({
+      actorId: "parentL",
+      subjectType: "user",
+      subjectId: "kidL",
+      metadata: { consentRequestId: "reqL41", method: "email_plus", reason },
+    });
+    expect(Object.keys(row).sort()).toEqual(
+      ["actorId", "createdAt", "eventType", "metadata", "subjectId", "subjectType"]
+    );
+    expect(Object.keys(row.metadata as object).sort()).toEqual(["consentRequestId", "method", "reason"]);
+    const text = JSON.stringify(row);
+    for (const personal of ["example.com", "Speedy", "Rivera"]) expect(text).not.toContain(personal);
+  }
+
+  function pass(nowMillis: number, sendEmail: () => Promise<unknown>) {
+    return { nowMillis, delayMillis: CONSENT_PLUS_NOTICE_DELAY_MS, envLabel: "", sendEmail: sendEmail as never };
+  }
+
+  it("sent: one row naming the parent, the child and the request", async () => {
+    const due = seedConfirmed() + CONSENT_PLUS_NOTICE_DELAY_MS;
+    const result = await sendDueConsentPlusNotices(db() as never, pass(due, async () => ({ providerMessageId: "m" })));
+    expect(result.sent).toBe(1);
+    const rows = plusNoticeRows();
+    expect(rows).toHaveLength(1);
+    expectIdsOnly(rows[0], "plus_notice_sent");
+  });
+
+  it("given up after the last failed attempt: one row", async () => {
+    const due = seedConfirmed() + CONSENT_PLUS_NOTICE_DELAY_MS;
+    db().store.set(PATH, { ...db().store.get(PATH)!, plusNoticeAttempts: CONSENT_PLUS_NOTICE_MAX_SEND_ATTEMPTS - 1 });
+    const result = await sendDueConsentPlusNotices(db() as never, pass(due, async () => {
+      throw new Error("hard bounce");
+    }));
+    expect(result.abandoned).toBe(1);
+    const rows = plusNoticeRows();
+    expect(rows).toHaveLength(1);
+    expectIdsOnly(rows[0], "plus_notice_abandoned");
+  });
+
+  it("a failed attempt that is retried later writes no row", async () => {
+    const due = seedConfirmed() + CONSENT_PLUS_NOTICE_DELAY_MS;
+    const result = await sendDueConsentPlusNotices(db() as never, pass(due, async () => {
+      throw new Error("resend 503");
+    }));
+    expect(result.failed).toBe(1);
+    expect(plusNoticeRows()).toHaveLength(0);
+  });
+
+  it("given up because the parent's account is deleted: one row", async () => {
+    seedConfirmed();
+    await retireConsentRequestsForDeletedUser(db() as never, "parentL", Date.now());
+    const rows = plusNoticeRows();
+    expect(rows).toHaveLength(1);
+    expectIdsOnly(rows[0], "plus_notice_abandoned");
+    // A second deletion pass finds no request naming the parent and writes nothing.
+    await retireConsentRequestsForDeletedUser(db() as never, "parentL", Date.now());
+    expect(plusNoticeRows()).toHaveLength(1);
+  });
+
+  it("run twice: one row for one notice", async () => {
+    const due = seedConfirmed() + CONSENT_PLUS_NOTICE_DELAY_MS;
+    const send = async () => ({ providerMessageId: "m" });
+    await sendDueConsentPlusNotices(db() as never, pass(due, send));
+    await sendDueConsentPlusNotices(db() as never, pass(due + 900_000, send));
+    // A late second finish with the same stamp. By now the request is a tombstone: it
+    // keeps the sent stamp but no child id, so either check stops a second row here. The
+    // stamp check alone (request still names the child) is covered by the next test.
+    await finishConsentRequest(db() as never, db().collection(CONSENT_REQUESTS_COLLECTION).doc("reqL41") as never, {
+      nowMillis: due,
+      patch: { plusNoticeSentAtMillis: due },
+    });
+    await purgeFinishedConsentRequests(db() as never, due + 2 * DAY);
+    expect(plusNoticeRows()).toHaveLength(1);
+  });
+
+  it("a request that already holds an outcome stamp gets no second row, even while it still names the child", async () => {
+    seedConfirmed();
+    const stampedAt = Date.now() - 1_000;
+    db().store.set(PATH, { ...db().store.get(PATH)!, plusNoticeSentAtMillis: stampedAt });
+    await finishConsentRequest(db() as never, db().collection(CONSENT_REQUESTS_COLLECTION).doc("reqL41") as never, {
+      nowMillis: Date.now(),
+      patch: { plusNoticeSentAtMillis: stampedAt },
+    });
+    expect(plusNoticeRows()).toHaveLength(0);
+  });
+
+  it("the nightly purge alone writes no row", async () => {
+    seedConfirmed();
+    await purgeFinishedConsentRequests(db() as never, Date.now());
+    expect(plusNoticeRows()).toHaveLength(0);
   });
 });

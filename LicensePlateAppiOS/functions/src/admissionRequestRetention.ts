@@ -32,6 +32,8 @@ import {
   type ConsentRequestRetentionAction,
 } from "./consentRequestsCore";
 import { stageJoinRequestRetirement } from "./pendingJoinRequestExpiry";
+import { AUDIT_PARENTAL_CONSENT_PLUS_NOTICE } from "./childAccountCore";
+import { AUDIT_LOG_COLLECTION } from "./retentionCore";
 
 type Firestore = admin.firestore.Firestore;
 type DocumentReference = admin.firestore.DocumentReference;
@@ -65,6 +67,32 @@ async function guardianshipFromRequest(
   return snapshot.exists && snapshot.data()?.consentRequestId === requestRef.id ? ref : null;
 }
 
+/**
+ * L41 (owner 2026-12-05): the guardianship stamp dies with the child's account and is
+ * overwritten by a new grant, so the plus notice's outcome is also written as one consent
+ * audit row, kept for the life of the service (`retentionCore.ts` exemption list). Ids
+ * only: no address, no name, no free text. Staged in the caller's transaction, and only
+ * when the request read in that transaction had no outcome stamp yet, so a repeated pass
+ * never writes a second row for one notice.
+ */
+function stagePlusNoticeAuditRow(
+  tx: Transaction,
+  db: Firestore,
+  requestId: string,
+  data: Record<string, unknown>,
+  reason: "plus_notice_sent" | "plus_notice_abandoned"
+): void {
+  if (typeof data.childUserId !== "string" || data.childUserId.length === 0) return;
+  tx.set(db.collection(AUDIT_LOG_COLLECTION).doc(), {
+    eventType: AUDIT_PARENTAL_CONSENT_PLUS_NOTICE,
+    actorId: typeof data.guardianUid === "string" ? data.guardianUid : "system_consent_plus_notice",
+    subjectType: "user",
+    subjectId: data.childUserId,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    metadata: { consentRequestId: requestId, method: "email_plus", reason },
+  });
+}
+
 function plusNoticeOutcome(source: Record<string, unknown>): Record<string, unknown> {
   const outcome: Record<string, unknown> = {};
   for (const field of PLUS_NOTICE_OUTCOME_FIELDS) {
@@ -88,11 +116,16 @@ export async function finishConsentRequest(
   return db.runTransaction(async (tx) => {
     const fresh = await tx.get(ref);
     if (!fresh.exists) return "missing";
-    const data = { ...(fresh.data() ?? {}), ...(input.patch ?? {}) };
+    const stored = fresh.data() ?? {};
+    const data = { ...stored, ...(input.patch ?? {}) };
     const outcome = plusNoticeOutcome(input.patch ?? {});
     const guardianshipRef =
       Object.keys(outcome).length > 0 ? await guardianshipFromRequest(tx, db, ref, data) : null;
     if (guardianshipRef) tx.update(guardianshipRef, outcome);
+    if (Object.keys(outcome).length > 0 && Object.keys(plusNoticeOutcome(stored)).length === 0) {
+      const sent = typeof outcome.plusNoticeSentAtMillis === "number";
+      stagePlusNoticeAuditRow(tx, db, ref.id, data, sent ? "plus_notice_sent" : "plus_notice_abandoned");
+    }
     const action = consentRequestRetentionAction(data, input.nowMillis);
     if (action === "delete") {
       tx.delete(ref);
@@ -238,6 +271,7 @@ export async function retireConsentRequestsForDeletedUser(
         if (guardianshipRef) {
           tx.update(guardianshipRef, { plusNoticeAbandonedAtMillis: nowMillis });
         }
+        stagePlusNoticeAuditRow(tx, db, doc.ref.id, data, "plus_notice_abandoned");
       }
       // Never `keep`: the document still names the guardian, so it is not a tombstone,
       // and a confirmed one now carries a final plus-notice stamp.

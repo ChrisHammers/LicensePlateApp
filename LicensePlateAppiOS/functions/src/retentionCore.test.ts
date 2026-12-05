@@ -394,6 +394,7 @@ describe("audit_logs retention with consent carve-out (FR-49c / G-7)", () => {
       "AUDIT_PARENTAL_CONSENT_REVOKED",
       "AUDIT_CHILD_REGISTRATION_DECLARED",
       "AUDIT_ACCOUNT_DELETED",
+      "AUDIT_PARENTAL_CONSENT_PLUS_NOTICE",
     ]);
   });
 
