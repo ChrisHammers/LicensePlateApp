@@ -80,7 +80,7 @@ struct TripSummaryShareCardView: View {
 
     @ViewBuilder
     private var appIconView: some View {
-        if let uiImage = UIImage(named: "AppIconShare") ?? UIImage(named: "AppIcon") {
+        if let uiImage = UIImage(named: "AppIcon") {
             Image(uiImage: uiImage)
                 .resizable()
                 .scaledToFill()

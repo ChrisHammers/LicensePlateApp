@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "icon_1024x1024.png",
+      "filename" : "Roadtrip Royale Highway Sign Light1024.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -13,7 +13,7 @@
           "value" : "dark"
         }
       ],
-      "filename" : "AppStore_1024x1024.png",
+      "filename" : "Roadtrip Royale Highway Sign Dark31024.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -25,7 +25,7 @@
           "value" : "tinted"
         }
       ],
-      "filename" : "icon_1024x1024 1.png",
+      "filename" : "Roadtrip Royale Highway Sign Light1024 1.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
