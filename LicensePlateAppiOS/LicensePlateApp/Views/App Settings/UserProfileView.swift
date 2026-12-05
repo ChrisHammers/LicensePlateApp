@@ -476,7 +476,7 @@ struct UserProfileView: View {
             user: user,
             lifetimeStats: lifetimeStatsViewModel.stats,
             totalXp: xpProgressViewModel.displayedTotalXp,
-            acceptedRegionFindCount: effective?.acceptedRegionFindCount ?? progression?.acceptedRegionFindCount,
+            uniqueRegionCount: xpProgressViewModel.foundRegionCount,
             competitiveFirstPlaceFinishes: effective?.competitiveFirstPlaceFinishes
                 ?? progression?.competitiveFirstPlaceFinishes ?? 0,
             isRoyale: entitlementService.entitlementState(for: user).effectiveTier >= .royale

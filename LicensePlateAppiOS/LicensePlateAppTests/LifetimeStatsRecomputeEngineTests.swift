@@ -291,3 +291,168 @@ struct LifetimeStatsRecomputeEnginePureTests {
         #expect(a.entireFamilyTripsCount == b.entireFamilyTripsCount)
     }
 }
+
+/// PLATES FOUND (`totalDiscoveries`), owner 2026-12-04: "Unfinds should not be included, logged twice
+/// should not be included (but the second one should if it wasn't also unfound. Late finds SHOULD count
+/// ... finding the same plate twice in a trip is FINE, as long as it's different games. Finding in the
+/// same game is what should not count twice." Server parity: `publicLifetimeStatsCore.test.ts`.
+@MainActor
+struct LifetimeStatsPlatesFoundTests {
+
+    private let sid = UUID()
+    private let game1 = UUID()
+    private let game2 = UUID()
+
+    private func found(_ id: String, at seconds: TimeInterval, game: UUID, region: String, by uid: String = "me") -> TripActivityEvent {
+        TripActivityEvent(id: id, sessionId: sid, kind: .regionFound, timestamp: Date(timeIntervalSince1970: seconds), actorId: uid, payload: [
+            TripActivityEventPayloadKey.gameInstanceId: game.uuidString,
+            TripActivityEventPayloadKey.regionId: region,
+            TripActivityEventPayloadKey.participantId: uid,
+            TripActivityEventPayloadKey.inputMethod: FoundRegion.InputMethod.list.rawValue,
+        ])
+    }
+
+    private func undo(_ id: String, at seconds: TimeInterval, game: UUID, region: String, removing removedId: String) -> TripActivityEvent {
+        TripActivityEvent(id: id, sessionId: sid, kind: .regionRemoved, timestamp: Date(timeIntervalSince1970: seconds), actorId: "me", payload: [
+            TripActivityEventPayloadKey.gameInstanceId: game.uuidString,
+            TripActivityEventPayloadKey.regionId: region,
+            TripActivityEventPayloadKey.participantId: "me",
+            TripActivityEventPayloadKey.removedDiscoveryEventId: removedId,
+        ])
+    }
+
+    /// The real path: events → replay → engine, as `LifetimeStatsCoordinator` feeds it.
+    private func plates(_ events: [TripActivityEvent]) throws -> Int {
+        try plates(discoveries: TripActivityEventDiscoveryReplay.replay(events: events, gameInstanceFilter: nil).discoveries)
+    }
+
+    private func plates(discoveries: [GameDiscovery], trips: Int = 1) throws -> Int {
+        let participants = [
+            TripParticipant(userId: "me", role: .owner, joinedAt: .now),
+            TripParticipant(userId: "pal", role: .member, joinedAt: .now),
+        ]
+        let trip = { LifetimeStatsTripInput(
+            session: LifetimeStatsSessionSnapshot(
+                id: UUID(), name: "Trip", statusRaw: TripSessionState.ended.rawValue,
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000), createdBy: "me",
+                startedAt: Date(timeIntervalSince1970: 1_700_000_000), endedAt: Date(timeIntervalSince1970: 1_700_000_100),
+                endedBy: "me", participants: participants, riskFlags: nil
+            ),
+            games: [],
+            discoveries: discoveries
+        ) }
+        let input = LifetimeStatsRecomputeInput(
+            subjectUserId: "me", familyMemberUserIds: [], friendUserIds: [], trips: (0..<trips).map { _ in trip() }
+        )
+        return try LifetimeStatsRecomputeEngine.compute(input).totalDiscoveries
+    }
+
+    @Test func samePlateLoggedTwiceInOneGame_countsOnce() throws {
+        #expect(try plates([found("a", at: 10, game: game1, region: "us-tx"), found("b", at: 15, game: game1, region: "us-tx")]) == 1)
+    }
+
+    @Test func samePlateInTwoGamesOfOneTrip_countsTwice() throws {
+        #expect(try plates([found("a", at: 10, game: game1, region: "us-tx"), found("b", at: 20, game: game2, region: "us-tx")]) == 2)
+    }
+
+    @Test func undoneFind_isNotCounted_andFoundAgainCountsOnce() throws {
+        #expect(try plates([found("a", at: 10, game: game1, region: "us-tx"), undo("r", at: 11, game: game1, region: "us-tx", removing: "a")]) == 0)
+        #expect(try plates([
+            found("a", at: 10, game: game1, region: "us-tx"),
+            undo("r", at: 11, game: game1, region: "us-tx", removing: "a"),
+            found("b", at: 12, game: game1, region: "us-tx"),
+        ]) == 1)
+    }
+
+    @Test func loggedTwiceAndOneCopyUndone_stillCountsOnce() throws {
+        #expect(try plates([
+            found("a", at: 10, game: game1, region: "us-tx"),
+            found("b", at: 11, game: game1, region: "us-tx"),
+            undo("r", at: 12, game: game1, region: "us-tx", removing: "b"),
+        ]) == 1)
+    }
+
+    /// Before 2026-12-04 the device read the ranked rows, which leave late finds out (they only may
+    /// not move a competitive result), while the server counted them.
+    @Test func lateFinds_count() throws {
+        let finds = [
+            GameDiscovery(gameInstanceId: game1, participantId: "me", targetId: "us-tx", inputMethod: .list),
+            GameDiscovery(gameInstanceId: game1, participantId: "me", targetId: "us-ca", inputMethod: .list, isLateReplay: true),
+        ]
+        #expect(try plates(discoveries: finds) == 2)
+    }
+
+    @Test func onlyTheSubjectsOwnFindsCount() throws {
+        #expect(try plates([
+            found("a", at: 10, game: game1, region: "us-tx"),
+            found("b", at: 11, game: game1, region: "us-tx", by: "pal"),
+            found("c", at: 12, game: game1, region: "us-ca", by: "pal"),
+        ]) == 1)
+    }
+
+    @Test func tripsAddUp() throws {
+        let finds = [GameDiscovery(gameInstanceId: game1, participantId: "me", targetId: "us-tx", inputMethod: .list)]
+        #expect(try plates(discoveries: finds, trips: 3) == 3)
+    }
+}
+
+/// SCORE (`totalWeightedScore`), owner 2026-12-05: "Late finds should count like the server does."
+/// Same cases and numbers as the server's `publicLifetimeStatsCore.test.ts` ("SCORE counts late finds").
+@MainActor
+struct LifetimeStatsScoreLateFindsTests {
+
+    private let game = UUID()
+
+    private func find(_ region: String, by uid: String = "me", at seconds: TimeInterval, late: Bool = false) -> GameDiscovery {
+        GameDiscovery(
+            id: "\(uid)-\(region)-\(Int(seconds))", gameInstanceId: game, participantId: uid, targetId: region,
+            discoveredAt: Date(timeIntervalSince1970: seconds), inputMethod: .list, isLateReplay: late
+        )
+    }
+
+    private func score(_ discoveries: [GameDiscovery], mode: GameMode, subject: String = "me") throws -> Double {
+        let sessionId = UUID()
+        let gameSnapshot = LifetimeStatsGameSnapshot(
+            id: game, definitionId: "license_plate", sessionId: sessionId, startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            endedAt: Date(timeIntervalSince1970: 1_700_000_100), ruleSet: GameRuleSet(gameDefinitionId: "license_plate"),
+            commonConfig: CommonGameConfig(lifecycleState: .ended, gameMode: mode), gameSpecificPayloadType: nil,
+            gameSpecificPayloadVersion: nil, gameSpecificPayloadData: nil, teams: [], fairnessUiLastAckAt: nil
+        )
+        let session = LifetimeStatsSessionSnapshot(
+            id: sessionId, name: "Trip", statusRaw: TripSessionState.ended.rawValue,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000), createdBy: "me",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000), endedAt: Date(timeIntervalSince1970: 1_700_000_100), endedBy: "me",
+            participants: [
+                TripParticipant(userId: "me", role: .owner, joinedAt: .now),
+                TripParticipant(userId: "pal", role: .member, joinedAt: .now),
+            ],
+            riskFlags: nil
+        )
+        let input = LifetimeStatsRecomputeInput(
+            subjectUserId: subject, familyMemberUserIds: [], friendUserIds: [],
+            trips: [LifetimeStatsTripInput(session: session, games: [gameSnapshot], discoveries: discoveries)]
+        )
+        return try LifetimeStatsRecomputeEngine.compute(input).totalWeightedScore
+    }
+
+    @Test func lateFindOnANewPlate_addsAPoint_inBothModes() throws {
+        for mode in [GameMode.collaborative, .competitive] {
+            #expect(try score([find("us-tx", at: 10), find("us-ca", at: 20, late: true)], mode: mode) == 2)
+        }
+    }
+
+    @Test func lateCopyOfAPlateAlreadyFoundInThatGame_addsNothing() throws {
+        #expect(try score([find("us-ut", at: 10), find("us-ut", at: 5, late: true)], mode: .collaborative) == 1)
+    }
+
+    /// Collaborative: a partner's late find of a plate already found splits that plate's point, as on the server.
+    @Test func collaborativeLateFindOfAPartnersPlate_splitsThePoint() throws {
+        let finds = [find("us-tx", by: "pal", at: 10), find("us-tx", by: "me", at: 20, late: true)]
+        #expect(try score(finds, mode: .collaborative, subject: "me") == 0.5)
+        #expect(try score(finds, mode: .collaborative, subject: "pal") == 0.5)
+    }
+
+    @Test func aPlateLoggedTwiceInOneGame_isOnePoint() throws {
+        #expect(try score([find("us-tx", at: 10), find("us-tx", at: 15)], mode: .competitive) == 1)
+    }
+}

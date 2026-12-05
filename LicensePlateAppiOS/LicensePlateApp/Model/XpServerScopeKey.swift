@@ -207,6 +207,15 @@ enum XpServerScopeKey {
         return regionId.isEmpty ? nil : String(regionId)
     }
 
+    /// The region of a `lifetime_unique_region|v1|<uid>|<regionId>` key that belongs to `userId`
+    /// (the inverse of `mirrored(for:)` for a `.lifetimeUniqueRegion` row); nil for any other key.
+    static func regionId(fromLifetimeUniqueScope scope: String, userId: String) -> String? {
+        let prefix = "lifetime_unique_region|v1|\(userId)|"
+        guard !userId.isEmpty, scope.hasPrefix(prefix) else { return nil }
+        let regionId = scope.dropFirst(prefix.count)
+        return regionId.isEmpty || regionId.contains("|") ? nil : String(regionId)
+    }
+
     /// `<prefix>|v1|<uid>|<gameInstanceId>` for a completion row scoped to one game instance.
     private static func gameScopedCompletionScopeKey(prefix: String, row: XpLedgerEvent) -> String? {
         guard row.grantKind == .tripCompletion else { return nil }

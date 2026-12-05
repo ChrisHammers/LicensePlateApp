@@ -12,7 +12,9 @@ struct ProfileLicenseInputs {
     let user: AppUser
     var lifetimeStats: UserLifetimeStats?
     var totalXp: Int = 0
-    var acceptedRegionFindCount: Int?
+    /// Different states and provinces found (`LifetimeFoundRegions`) — never a count of finds.
+    /// Nil for another user's card: no per-region data for them reaches this device.
+    var uniqueRegionCount: Int?
     var competitiveFirstPlaceFinishes: Int = 0
     var isRoyale: Bool = false
 }
@@ -28,7 +30,9 @@ enum UserDriversLicenseBuilder {
         let ladder = ProgressionCatalogProjection.rankLadder(from: catalogProvider.current)
         let rank = ladder.currentRank(xp: xp)
         let discoveries = stats?.totalDiscoveries ?? 0
-        let regions = inputs.acceptedRegionFindCount ?? min(discoveries, 63)
+        let regionTotal = LifetimeFoundRegions.catalogRegionIds.count
+        // Another user's card keeps its earlier estimate until a per-region field reaches it.
+        let regions = min(inputs.uniqueRegionCount ?? min(discoveries, 63), regionTotal)
         let isFamily = inputs.user.activeFamilyId != nil || inputs.user.wasEverInFamily
 
         return UserDriversLicense(
@@ -38,6 +42,7 @@ enum UserDriversLicenseBuilder {
             rankLevel: rank.level,
             rankTitle: rank.title,
             statesProvincesFound: max(0, regions),
+            totalStatesProvinces: regionTotal,
             platesFound: max(0, discoveries),
             tripsTaken: max(0, stats?.totalCompletedTrips ?? 0),
             gamesPlayed: max(0, stats?.totalGamesPlayed ?? 0),

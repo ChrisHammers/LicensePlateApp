@@ -21,6 +21,10 @@ final class XpProgressViewModel: ObservableObject {
     /// it without a ledger fetch and the headline always agrees with its sub-lines (§3.1.1 item 29c).
     @Published private(set) var displayedTotalXp: Int = 0
 
+    /// The license card's STATES & PROVINCES: different regions ever found (`LifetimeFoundRegions`),
+    /// from the same ledger rows and server snapshot as `displayedTotalXp`, so it moves with the XP.
+    @Published private(set) var foundRegionCount: Int = 0
+
     var isUsingLocalFallback: Bool {
         UserProgressionRepository.shared.snapshot == nil
     }
@@ -29,6 +33,7 @@ final class XpProgressViewModel: ObservableObject {
     private let xpLedger: XpLedgerRepositoryProtocol
     private let snapshotProvider: () -> Int?
     private let verifiedProvider: () -> (verified: Int?, matchesServerTotal: Bool)
+    private let appliedScopeKeysProvider: () -> Set<String>
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -36,11 +41,15 @@ final class XpProgressViewModel: ObservableObject {
         xpLedger: XpLedgerRepositoryProtocol = XpLedgerRepository.shared,
         snapshotProvider: (() -> Int?)? = nil,
         verifiedProvider: (() -> (verified: Int?, matchesServerTotal: Bool))? = nil,
+        appliedScopeKeysProvider: (() -> Set<String>)? = nil,
         wiresLiveUpdates: Bool = true
     ) {
         self.userId = userId
         self.xpLedger = xpLedger
         self.snapshotProvider = snapshotProvider ?? { UserProgressionRepository.shared.snapshot?.totalXp }
+        self.appliedScopeKeysProvider = appliedScopeKeysProvider ?? {
+            UserProgressionRepository.shared.snapshot?.appliedProgressionScopeKeys ?? []
+        }
         self.verifiedProvider = verifiedProvider ?? {
             let repo = XpGrantRemoteRepository.shared
             guard repo.hasReceivedInitialSnapshot else {
@@ -100,6 +109,11 @@ final class XpProgressViewModel: ObservableObject {
         )
         ledgerProvisionalPending = totals.openProvisionalXp
         displayedTotalXp = totals.displayedTotalXp
+        foundRegionCount = LifetimeFoundRegions.regionIds(
+            userId: userId,
+            ledgerEvents: events,
+            appliedProgressionScopeKeys: appliedScopeKeysProvider()
+        ).count
         lastUpdated = Date()
     }
 }

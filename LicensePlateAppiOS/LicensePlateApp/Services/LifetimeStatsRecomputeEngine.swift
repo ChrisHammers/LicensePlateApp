@@ -37,10 +37,11 @@ enum LifetimeStatsRecomputeEngine {
             totalCompletedTrips += 1
             totalGamesPlayed += summary.gameCount
 
-            if let row = summary.rankedParticipants.first(where: { $0.contribution.participantId == input.subjectUserId }) {
-                totalDiscoveries += row.contribution.discoveryCount
-                totalWeightedScore += row.contribution.weightedScore
-            }
+            // PLATES FOUND and SCORE count every standing find, late ones included, as the server does.
+            // Not `summary.rankedParticipants`: those rows leave late finds out because they set the
+            // competitive RESULT, which stays frozen at trip end (FR-28h).
+            totalDiscoveries += platesFound(subjectUserId: input.subjectUserId, discoveries: trip.discoveries)
+            totalWeightedScore += score(subjectUserId: input.subjectUserId, games: games, discoveries: trip.discoveries)
 
             let activeRoster = session.participants.filter { $0.leftAt == nil }
             let bucket = LifetimeStatsSocialClassification.classifySocialTrip(
@@ -79,6 +80,31 @@ enum LifetimeStatsRecomputeEngine {
             entireFamilyTripsCount: entireFamilyTripsCount,
             lastComputedAt: now
         )
+    }
+
+    /// PLATES FOUND (`totalDiscoveries`), owner 2026-12-04: in each game, the different plates the
+    /// player still has found at the end, added up over the games. `discoveries` is the trip's
+    /// replay (`TripActivityEventDiscoveryReplay`), so an undone find is already gone. The same plate
+    /// logged twice in one game (a "personal duplicate": the same account on two devices) counts
+    /// once; the same plate in two games counts twice; late finds count.
+    /// Server parity: `platesFoundByParticipant` in `functions/src/publicLifetimeStatsCore.ts`.
+    static func platesFound(subjectUserId: String, discoveries: [GameDiscovery]) -> Int {
+        var platesInGames = Set<String>()
+        for discovery in discoveries where discovery.participantId == subjectUserId {
+            platesInGames.insert("\(discovery.gameInstanceId.uuidString)|\(discovery.targetId)")
+        }
+        return platesInGames.count
+    }
+
+    /// SCORE (`totalWeightedScore`), owner 2026-12-05: "Late finds should count like the server does."
+    /// Per game, one point per plate: competitive to the first finder, collaborative split equally among
+    /// everyone who found it. Credits come from every standing find, late ones included; an undone find
+    /// is already gone, and a plate logged twice in one game still makes one point.
+    /// Server parity: `previewTripEndedAggregates` in `functions/src/publicLifetimeStatsCore.ts`.
+    static func score(subjectUserId: String, games: [GameInstance], discoveries: [GameDiscovery]) -> Double {
+        let credits = TripSummaryBuilder.creditsForTripSummary(games: games, discoveries: discoveries)
+        return ParticipantContributionBuilder.contributionSummary(discoveries: discoveries, credits: credits)
+            .first { $0.participantId == subjectUserId }?.weightedScore ?? 0
     }
 }
 

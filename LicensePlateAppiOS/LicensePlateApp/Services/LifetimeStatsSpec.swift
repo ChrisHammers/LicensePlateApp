@@ -15,8 +15,8 @@ enum LifetimeStatsSpec {
     /// Lifetime row is a **per-user projection** over archived trip data on device:
     /// - **Completed trips**: `TripSessionState.ended` only. Cancelled trips are excluded from aggregates.
     /// - **Games played**: sum of `GameInstance` count per included trip.
-    /// - **Discoveries**: sum of the subject user’s discovery count from `TripSummaryBuilder` output (roster-merged contributions).
-    /// - **Weighted score**: sum of the subject user’s `ParticipantContribution.weightedScore` per included trip (parity with Travel Log / `TripSummaryBuilder` credits).
+    /// - **Discoveries** (PLATES FOUND, owner 2026-12-04): per game, the different plates the subject still has found after the replay (undos removed, late finds included, a plate logged twice in one game once), summed over games and trips — `LifetimeStatsRecomputeEngine.platesFound`, server parity `platesFoundByParticipant`.
+    /// - **Weighted score** (SCORE, owner 2026-12-05): sum of the subject user’s `ParticipantContribution.weightedScore` per included trip, from credits over every standing find, late finds included, as the server counts it — `LifetimeStatsRecomputeEngine.score`. The recap's frozen standings still leave late finds out of the competitive result (FR-28h).
     /// - **Family-only trips**: ended trips with **at least two** active participants (`TripParticipant.leftAt == nil`) and every active participant’s `userId` in the subject’s **active family member id set**. Solo trips never count. Dual family+friend peers still count as family for this bucket (Family-wins).
     /// - **Friends-only trips**: not family-only; ≥2 active; every peer (non-subject) is an accepted friend who is **not** also family (`Friends \ F`).
     /// - **Mixed friends & family trips**: ≥2 active; ≥1 family peer and ≥1 friend-not-family peer (Family-wins on duals).

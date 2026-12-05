@@ -84,9 +84,8 @@ final class StandardProfileViewModel: ObservableObject {
         let progression = UserProgressionRepository.shared.snapshot
         let effective = UserProgressionService.shared.effectiveTotals
         let xp = isSelfProfile ? (xpProgressViewModel?.displayedTotalXp ?? 0) : 0
-        let regions = isSelfProfile
-            ? (effective?.acceptedRegionFindCount ?? progression?.acceptedRegionFindCount)
-            : nil
+        // Different states and provinces, from the same model as the XP (never the per-find counter).
+        let regions = isSelfProfile ? (xpProgressViewModel?.foundRegionCount ?? 0) : nil
         let wins = isSelfProfile
             ? (effective?.competitiveFirstPlaceFinishes ?? progression?.competitiveFirstPlaceFinishes ?? 0)
             : 0
@@ -95,7 +94,7 @@ final class StandardProfileViewModel: ObservableObject {
             user: user,
             lifetimeStats: lifetimeStats,
             totalXp: xp,
-            acceptedRegionFindCount: regions,
+            uniqueRegionCount: regions,
             competitiveFirstPlaceFinishes: wins,
             isRoyale: isRoyale
         ))
