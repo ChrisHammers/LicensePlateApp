@@ -10,6 +10,7 @@ import {
 import {
   baseRegionDiscoveryScopeKey,
   competitiveFirstPlaceParticipantIds,
+  previewProgressionComponentsForActivityEvent,
   previewProgressionDeltasForActivityEvent,
   rankContributionsSwiftParity,
   XP_AMOUNTS,
@@ -20,6 +21,7 @@ import {
   KIND_GAME_COMPLETED,
   KIND_TRIP_ENDED,
 } from "./progressionCore";
+import { XP_GRANT_REASON } from "./xpGrantLedgerCore";
 
 function mockTs(seconds: number): admin.firestore.Timestamp {
   return { seconds, nanoseconds: 0 } as admin.firestore.Timestamp;
@@ -479,5 +481,162 @@ describe("progressionCore — FR-28h late replay outcome freeze", () => {
     // u2 genuinely outscores u1 two to one and takes the podium.
     expect(d.u2.competitiveFirstPlaceFinishes).toBe(1);
     expect(d.u1.competitiveFirstPlaceFinishes).toBe(0);
+  });
+});
+
+/**
+ * SRS L32 (owner, 2026-12-05): in a Competitive game a placement, a win and "Trip victory" are
+ * paid only when at least two people are trip members when the server handles the end event.
+ * There is no plate condition. A player alone keeps "game ended" and their find XP.
+ */
+describe("progressionCore — L32 a Competitive game needs two trip members at game end", () => {
+  const gid = "550e8400-e29b-41d4-a716-446655440032";
+
+  function findDoc(id: string, seconds: number, participantId: string, regionId: string) {
+    return mockEventDoc(
+      id,
+      KIND_REGION_FOUND,
+      seconds,
+      {
+        [PK.gameInstanceId]: gid,
+        [PK.regionId]: regionId,
+        [PK.participantId]: participantId,
+        [PK.inputMethod]: "list",
+      },
+      participantId
+    );
+  }
+
+  function gameEnded(memberUserIds: string[], events: admin.firestore.QueryDocumentSnapshot[]) {
+    return previewProgressionDeltasForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: memberUserIds[0] ?? "u1",
+      payload: { [PK.gameInstanceId]: gid },
+      memberUserIds,
+      gameDocs: [mockGameDoc(gid, "competitive")],
+      activityEventDocs: events,
+    });
+  }
+
+  it("one member: no placement, no win, keeps game-ended XP", () => {
+    const d = gameEnded(["u1"], [findDoc("e1", 1, "u1", "US-CA"), findDoc("e2", 2, "u1", "US-NV")]);
+    expect(d.u1).toEqual({
+      totalXp: XP_AMOUNTS.gameEndedBonusXp,
+      acceptedRegionFindCount: 0,
+      competitiveFirstPlaceFinishes: 0,
+      awardEverCompetitiveFirstPlace: false,
+    });
+  });
+
+  it("one member: the find XP of a Competitive game is unchanged", () => {
+    const d = previewProgressionDeltasForActivityEvent({
+      kind: KIND_REGION_FOUND,
+      actorId: "u1",
+      payload: { [PK.gameInstanceId]: gid, [PK.regionId]: "US-TX", [PK.participantId]: "u1", [PK.inputMethod]: "list" },
+      memberUserIds: ["u1"],
+      gameDocs: [mockGameDoc(gid, "competitive")],
+      activityEventDocs: [],
+    });
+    expect(d.u1.totalXp).toBe(
+      XP_PER_ACCEPTED_REGION_FOUND +
+        XP_PER_COMPETITIVE_FIRST_FINDER_BONUS +
+        XP_AMOUNTS.lifetimeUniqueRegionFindBonusXp
+    );
+  });
+
+  it("one member: trip end pays no Trip victory, keeps trip ended and participation", () => {
+    const d = previewProgressionDeltasForActivityEvent({
+      kind: KIND_TRIP_ENDED,
+      actorId: "u1",
+      payload: {},
+      memberUserIds: ["u1"],
+      gameDocs: [mockGameDoc(gid, "competitive")],
+      activityEventDocs: [findDoc("e1", 1, "u1", "US-CA")],
+      sessionId: "trip-1",
+    });
+    expect(d.u1.totalXp).toBe(XP_AMOUNTS.tripEndedBonusXp + XP_AMOUNTS.tripParticipationBonusXp);
+  });
+
+  it("two members where one found nothing: both get their place", () => {
+    const d = gameEnded(["u1", "u2"], [findDoc("e1", 1, "u1", "US-CA")]);
+    expect(d.u1.competitiveFirstPlaceFinishes).toBe(1);
+    expect(d.u1.awardEverCompetitiveFirstPlace).toBe(true);
+    expect(d.u1.totalXp).toBe(XP_AMOUNTS.gameEndedBonusXp + XP_PER_COMPETITIVE_FIRST_PLACE_FINISH);
+    expect(d.u2.competitiveFirstPlaceFinishes).toBe(0);
+    expect(d.u2.totalXp).toBe(
+      XP_AMOUNTS.gameEndedBonusXp + XP_AMOUNTS.competitiveSecondPlaceFinishBonusXp
+    );
+  });
+
+  it("two members where one found nothing: Trip victory goes to the finder", () => {
+    const d = previewProgressionDeltasForActivityEvent({
+      kind: KIND_TRIP_ENDED,
+      actorId: "u1",
+      payload: {},
+      memberUserIds: ["u1", "u2"],
+      gameDocs: [mockGameDoc(gid, "competitive")],
+      activityEventDocs: [findDoc("e1", 1, "u1", "US-CA")],
+      sessionId: "trip-1",
+    });
+    expect(d.u1.totalXp).toBe(
+      XP_AMOUNTS.tripEndedBonusXp +
+        XP_AMOUNTS.tripParticipationBonusXp +
+        XP_AMOUNTS.tripCompetitiveFirstPlaceBonusXp
+    );
+    expect(d.u2.totalXp).toBe(XP_AMOUNTS.tripEndedBonusXp);
+  });
+
+  it("three members, one found nothing: first, second and third are paid", () => {
+    const d = gameEnded(
+      ["u1", "u2", "u3"],
+      [findDoc("e1", 1, "u1", "US-CA"), findDoc("e2", 2, "u1", "US-NV"), findDoc("e3", 3, "u2", "US-OR")]
+    );
+    expect(d.u1.totalXp).toBe(XP_AMOUNTS.gameEndedBonusXp + XP_PER_COMPETITIVE_FIRST_PLACE_FINISH);
+    expect(d.u1.competitiveFirstPlaceFinishes).toBe(1);
+    expect(d.u2.totalXp).toBe(
+      XP_AMOUNTS.gameEndedBonusXp + XP_AMOUNTS.competitiveSecondPlaceFinishBonusXp
+    );
+    expect(d.u3.totalXp).toBe(
+      XP_AMOUNTS.gameEndedBonusXp + XP_AMOUNTS.competitiveThirdPlaceFinishBonusXp
+    );
+    expect(d.u2.competitiveFirstPlaceFinishes + d.u3.competitiveFirstPlaceFinishes).toBe(0);
+  });
+
+  it("a member who left before game end does not count", () => {
+    // u2 found plates, then left: u2 is no longer in `members`, so u1 is alone at game end.
+    const d = gameEnded(
+      ["u1"],
+      [findDoc("e1", 1, "u2", "US-CA"), findDoc("e2", 2, "u2", "US-NV"), findDoc("e3", 3, "u1", "US-OR")]
+    );
+    expect(d.u1.totalXp).toBe(XP_AMOUNTS.gameEndedBonusXp);
+    expect(d.u1.competitiveFirstPlaceFinishes).toBe(0);
+    expect(d.u1.awardEverCompetitiveFirstPlace).toBe(false);
+    expect(d.u2).toBeUndefined();
+  });
+
+  it("handled twice: the same answer and the same scope keys (no double pay)", () => {
+    const input = {
+      kind: KIND_GAME_ENDED,
+      actorId: "u1",
+      payload: { [PK.gameInstanceId]: gid },
+      memberUserIds: ["u1", "u2"],
+      sessionId: "trip-1",
+      gameDocs: [mockGameDoc(gid, "competitive")],
+      activityEventDocs: [findDoc("e1", 1, "u1", "US-CA")],
+    };
+    const first = previewProgressionComponentsForActivityEvent(input);
+    const second = previewProgressionComponentsForActivityEvent(input);
+    expect(second).toEqual(first);
+    // The trigger skips a scope key it already applied, so a second run pays nothing new.
+    const firstKeys = Object.values(first).flat().map((c) => c.scopeKey);
+    expect(new Set(firstKeys).size).toBe(firstKeys.length);
+
+    // A later run with one member left plans no place, so it neither pays nor changes
+    // the place already paid; it plans only the same game-ended scope key again.
+    const alone = previewProgressionComponentsForActivityEvent({ ...input, memberUserIds: ["u1"] });
+    expect(alone.u1.map((c) => c.scopeKey)).toEqual(
+      first.u1.filter((c) => c.reason === XP_GRANT_REASON.GAME_ENDED).map((c) => c.scopeKey)
+    );
+    expect(Object.values(alone).flat().every((c) => c.amount >= 0)).toBe(true);
   });
 });

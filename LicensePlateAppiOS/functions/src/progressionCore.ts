@@ -449,6 +449,17 @@ export function outcomeEligibleDiscoveries(rows: DiscoveryRow[]): DiscoveryRow[]
   return rows.filter((d) => d.isLateReplay !== true);
 }
 
+/**
+ * SRS L32 (owner, 2026-12-05): a Competitive game pays a placement, a win and "Trip victory"
+ * only when at least two people are trip members when the server handles the end event.
+ * No plate condition: a member who found nothing still counts and still gets a place.
+ * KNOWN POTENTIAL CHEAT, accepted for now, to investigate later: a second account that joins
+ * the trip and finds nothing turns the win bonus back on.
+ */
+export function hasCompetitiveOpponentAtEnd(memberUserIds: string[]): boolean {
+  return new Set(memberUserIds.filter((id) => id.length > 0)).size >= 2;
+}
+
 function tripLevelContributions(input: {
   memberUserIds: string[];
   gameDocs: admin.firestore.QueryDocumentSnapshot[];
@@ -589,6 +600,10 @@ export function previewProgressionComponentsForActivityEvent(input: {
     if (mode !== "competitive") {
       return out;
     }
+    // L32: a player alone keeps "game ended" (above) and their find XP; no placement, no win.
+    if (!hasCompetitiveOpponentAtEnd(input.memberUserIds)) {
+      return out;
+    }
 
     const teams = parseTeamsDataBase64(data.teamsDataBase64 as string | undefined);
     const allDiscoveries = replayAllDiscoveries(input.activityEventDocs);
@@ -671,6 +686,8 @@ export function previewProgressionComponentsForActivityEvent(input: {
 
     if (
       tripHasCompetitiveGame(input.gameDocs) &&
+      // L32: "Trip victory" needs at least two trip members when the trip end is handled.
+      hasCompetitiveOpponentAtEnd(input.memberUserIds) &&
       // FR-28h: a trip whose competitive finds were ALL late replays has no frozen result
       // to award. Without this every participant ties at zero and everyone takes first.
       outcomeEligibleDiscoveries(replayAllDiscoveries(input.activityEventDocs)).length > 0
