@@ -1,8 +1,18 @@
 # TestFlight test journeys
 
-Revision 10, 2026-12-05 (morning). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
+Revision 11, 2026-12-05 (midday). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 9:
+What changed since revision 10:
+
+- Your answers of 2026-12-05 (midday). They are recorded in the new section "Your answers of 2026-12-05 (midday)" at the end.
+- New checks for your phone: C1 to C7, for the Competitive lock. The lock is in your tree and not committed. They are in that section.
+- The consent record keeps the parent's real id (server, commit `4f5276dc`, on dev). Revision 10 said it names a placeholder (change K). The sections "Change J" and "Change K" have dated corrections.
+- T4 and T9 now say "children who are not in a family" (commit `18c3aac7`, text only).
+- The example in "A guest after a reinstall" was wrong: that account was a registered one. Corrected in place.
+- Not built, waiting for your word: the repair for a deletion that fails half-way, a guest delete (function or text only), and the purchase block for a guest.
+- No journey of the TestFlight run was added or removed. The count is unchanged.
+
+What revision 10 changed (kept for the record):
 
 - Your answers of 2026-12-05 (morning). They are recorded in the new section "Your answers of 2026-12-05 (morning)" at the end.
 - The texts about a guest's data are changed, in three languages (commit `c6a8f659`, text only). The guest button now reads "Continue as Guest (no account)". Four places of this document that quote the button are changed to the new text: the two layouts in "Before you start", J1-2 and J14-1. No other step changed.
@@ -718,6 +728,7 @@ Your word: "Decision 5. Go with you recommendation. 4 for now, 2 more after rele
 2. **A closed family.** The family record stays, because other records point to it. It no longer holds the family name or the creator's id. This covers three cases: the family is closed by this deletion; the person closed it earlier; the person made another family that is still active (the server closes that one right after the sign-in record is removed, and clears it in the same step).
 3. **The parent's id on a child's consent record.** The id is removed. The record stays, so the rule "a child without a family is deleted after 12 months" still finds it.
    **Corrected 2026-12-05:** on your word the id is no longer removed. It is replaced by the placeholder of a deleted user (change K, commit `e4e39c30`; see "Your answers of 2026-12-05 (morning)").
+   **Corrected again 2026-12-05 (midday):** on your word the id is not touched at all. The record keeps the parent's real id (commit `4f5276dc`; see "Your answers of 2026-12-05 (midday)").
 4. **The "family created" log entry.** It holds a fingerprint of the family name, not the name. This is for families made from now on. An entry written before the change keeps the name until it expires after 12 months.
 
 **Files:** `functions/src/accountDeletion.ts` (+41 −2), `auth.ts` (+4 −1), `family.ts` (+1 −1), `testSupport/fakeFirestore.ts` (+15 −1, test helper), and the new test file `accountDeletionResidue.test.ts` (8 tests).
@@ -738,7 +749,7 @@ Your word: "Decision 5. Go with you recommendation. 4 for now, 2 more after rele
 
 **What the reviewers found beside the task. None is changed. Each is on the later list as L27:**
 
-- (a) **Answered by you on 2026-12-05 and built as change K: the record stays live and names the placeholder.** As written on 2026-12-04: A parent who gave consent but is not the creator of the family deletes the account: the family stays, the child's consent record stays live, and it now names no parent. Before J it named a deleted one. In this build nobody can be such a parent. Open for you or the lawyer: should the deletion of the consenting adult end the child's consent?
+- (a) **2026-12-05 (midday): reworked on your word. The record keeps the parent's real id (commit `4f5276dc`).** Before that: **Answered by you on 2026-12-05 and built as change K: the record stays live and names the placeholder.** As written on 2026-12-04: A parent who gave consent but is not the creator of the family deletes the account: the family stays, the child's consent record stays live, and it now names no parent. Before J it named a deleted one. In this build nobody can be such a parent. Open for you or the lawyer: should the deletion of the consenting adult end the child's consent?
 - (b) **2026-12-05: reproduced by a test; the proposal is in "Your answers of 2026-12-05 (morning)"; not built.** As written on 2026-12-04: Older than J: if a creator's deletion fails at one exact point (after the family is closed, before the children's records are ended), the retry does not end them. Read from the code; that failure was not run.
 - (c) **Closed by you on 2026-12-05: "It should live there."** As written on 2026-12-04: The family name also lives in copies: in a consent request that names another adult as parent, and in family invitations sent by other members until they expire. In this build both usually go with the creator's own records (an inference).
 - (d) The test that keeps family names out of the log looks for one spelling of the field only. That is how the name got into the "family created" entry.
@@ -834,6 +845,7 @@ T14, the five website sentences (English):
 **What the reviewers noted on the texts. None is changed:**
 
 - T4 and T9 say "(except for children who have not joined a family)". A child whose consent has ended is also not synced, and that child has joined a family once. A wording that covers both: "children who are not in a family". Your word is needed, because you approved the first wording.
+  **Done 2026-12-05 (midday), on your word "T4/T9 change makes sense. yes": commit `18c3aac7`.** Spanish: "(salvo en el caso de los menores que no están en una familia)". French: "(sauf dans le cas des enfants qui ne font pas partie d'une famille)".
 - Three kinds of guest have no account on the server at all: a guest who is offline at the first start, a guest with no age answer, and the "Local Account" after a deletion. T12 says "we create an account for you". For them that is true only later, or not at all.
 - Terms, section 4, first sentence still says a registered account lets you "sync it across devices". It is true. It uses the word "sync" that the other texts no longer use.
 - Other places still say "sync": the website's FAQ answer 3, the sign-in screen's line "Sign in to sync your data across devices", and two lines of the Profile page. Each is true for a registered account.
@@ -845,6 +857,8 @@ T14, the five website sentences (English):
 **The steps of the run that show the guest button** now expect "Continue as Guest (no account)": the two layouts in "Before you start", J1-2 and J14-1. They are changed in this revision.
 
 ### Change K: the consent record keeps a guardian, named as the deleted user
+
+**Taken back on 2026-12-05 (midday).** You answered: "Why would you remove the real ID? That needs to be there for COPPA, right? I mean when we display it, since it won't resolve to a known id." The record now keeps the parent's real id (commit `4f5276dc`, on dev). The text below is kept for the record. One line of it is wrong for this purpose: "The way back is `git revert e4e39c30`". A revert would bring back change J, which removes the id.
 
 Your word: "the userID should still be on the consent (should be known as the deleted-user)".
 
@@ -960,7 +974,9 @@ Nothing changed. It needs your word.
 
 - **On the same iPhone, a guest gets everything back.** iOS keeps the app's sign-in entry when the app is deleted. The app has no code that clears it. At the first start after the reinstall, the same guest account is signed in again. Profile, XP and achievements come back at once. The trips come back after onboarding. Onboarding and the age question run again, because their answers are deleted with the app.
 - You saw this yourself on 2026-09-07: a reinstall brought back the account "ChrisHamm" (`COPPA_SRS_v3.md`, line 195).
+  **Corrected 2026-12-05 (midday), on your word "your example is not a guest":** that account was a registered account. You signed out of it and signed back in to it, and a guest cannot do that. No recorded run shows a guest coming back after a reinstall. That a guest comes back on the same phone is read from code only.
 - It was asked for. Your ruling OD-9 of 2026-08-14 says a guest who reinstalls is recognised by the server account, so that ads, purchases and location work again without a new age answer.
+  **Corrected 2026-12-05 (midday):** the age question IS asked again after every reinstall, in onboarding. OD-9 is about which record decides "child or not" for an account that comes back: the server account.
 - **On another phone, there is no way back.** That part matches your statement.
 
 **If you want a reinstall to start empty, the smallest change is:** at the first start after an install, if the account that came back is a guest account, sign it out before anything else reads it. About 15 lines in the app's start-up code.
@@ -988,7 +1004,9 @@ Repaired at 10:02 Eastern: I deployed only those two functions again, from that 
 
 What you should know: dev now runs your branch in 57 functions and the license-card work in those two. Any full deploy from `feature/MVPPush` replaces those two again, until the license-card work is committed. I sent that session a message; your app held it and did not deliver it.
 
-### Still open (as of 2026-12-05)
+### Still open (as of 2026-12-05, morning)
+
+**Replaced on 2026-12-05 (midday)** by the list at the end of "Your answers of 2026-12-05 (midday)". Kept for the record.
 
 Waiting for your word:
 
@@ -1013,3 +1031,187 @@ Not settled by any run:
 - Changes J and K on a real account.
 
 Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). New points for the lawyer from this round: the placeholder on the consent record, T16, and the guest after a reinstall if it changes.
+
+## Your answers of 2026-12-05 (midday)
+
+Your message of about 11:30 Eastern. Two read-only jobs and one build job ran: five readers with five checkers, then two builders with four reviewers and two fixers. Their reports are in `.claude/studies/2026-12-05-round25/`.
+
+### What is built
+
+| What | State | Where |
+|---|---|---|
+| T4 and T9 say "children who are not in a family", three languages | committed `18c3aac7` (text only) | your branch |
+| The consent record keeps the parent's real id | committed `4f5276dc`, on dev since 12:13 Eastern | your branch, dev |
+| The Competitive lock for a guest | **not committed**: in your tree for your look on a phone | 6 changed files, 2 new files |
+
+**What I ran, on the final files:**
+
+- The server's type check: clean.
+- The whole server test suite: 88 files, 1374 tests, all passing. (One of the 88 is the reproduction test for (b), which is not committed. The committed set is 87 files, 1372 tests.)
+- The deletion against a local Firestore emulator (a made-up project, no real data): 14 checks, all passing.
+- The full iOS unit target on the iPhone Air simulator: 2191 tests, 18 failed. 17 are the known ones, in the same 11 suites as before. The 18th is the known sync timing case; in a repeat it failed in round 1 and passed in rounds 2 and 3.
+
+**What I did not run:** nothing on a phone. I did not look at the Competitive lock on a screen. No account was deleted on dev or on production after `4f5276dc`.
+
+### The Competitive lock: what you check on a phone
+
+Your word: "We should disable the competitive button if you are a guest. That's cheating to gain XP and achievements that require a log in/consent. We can add a backend check after release."
+
+**What it does:**
+
+- On the game setup screen, the Collaborative / Competitive switch is greyed for a guest. Collaborative is selected. One line under it shows a lock and "Sign up to play Competitive."
+- A child who is not in a family sees the same, with "Ask a parent to add you to their family to play Competitive." I read "log in/consent" in your sentence so: no consent, no Competitive.
+- A signed-in adult and a child in a family see no change.
+- "Add Game" on a running trip copies the play style of the trip's earlier game. For a guest it now starts as Collaborative, also when the earlier game was Competitive.
+- A game that already exists is never changed. A guest's older Competitive game plays on as it is.
+- The server still pays the first-place bonus to a guest's old Competitive game. The server check comes after release, as you said (`COPPA_SRS_v3.md`, L32).
+
+**Files in your tree, not committed:** new `Services/CompetitiveModeAccessPolicy.swift` and `LicensePlateAppTests/CompetitiveModeAccessPolicyTests.swift`; changed `ViewModels/GameSetupViewModel.swift`, `Views/Trips/GameSetupView.swift`, `LicensePlateAppTests/GameSetupViewModelTests.swift`, and the three `Localizable.strings` (two new lines each). The same change is saved as `.claude/patches/prerelease-1205-competitive-lock-for-guest.patch`. To take it out of your tree: tell me, or run `git apply -R` with that patch.
+
+**The checks:**
+
+- **C1.** As a guest: New Trip, go to the game setup screen. Expect: Collaborative is selected, the switch is greyed, and the line "Sign up to play Competitive." shows with a lock.
+- **C2.** Still as a guest: create the trip. Expect: it works, and the game is Collaborative.
+- **C3.** As a signed-in adult: the switch works as before. Pick Competitive and create the trip. Expect: the game is Competitive.
+- **C4.** As a child in a family: the switch works as before.
+- **C5.** As a child with no family: the switch is greyed and the line reads "Ask a parent to add you to their family to play Competitive."
+- **C6 (only if you have one).** A guest with an older Competitive trip: it still plays as Competitive. End its game, tap "Add Game": Collaborative, greyed.
+- **C7.** Spanish and French: read the line. Largest text size: the line wraps and is not cut off.
+
+You do not need to re-test: gameplay, XP, the recap, invites, Quick Solo, sync.
+
+**Known small points, not changed:**
+
+- After a reinstall, a child in a family may see the lock with the adult line for a moment, until the server has said that this is a child. Opening the setup screen again shows the right state. The error only goes toward locking.
+- The text is read once when the screen opens. If the account changes while the screen is open, the screen shows it the next time it opens.
+
+### The consent record keeps the parent's real id
+
+Your word: "Why would you remove the real ID? That needs to be there for COPPA, right? I mean when we display it, since it won't resolve to a known id."
+
+**Why I removed it.** On 2026-12-04 I listed "the parent's id on a child's consent record" as one of four kinds of records that still name a deleted account, and you approved the four. That recommendation was wrong for this record. On 2026-12-05 (morning) I read your sentence "should be known as the deleted-user" as "store a placeholder". You meant: what a screen would show.
+
+**What is true now:**
+
+- When a parent's account is deleted, the server does not touch the parent's id on the child's consent record. It is the real id.
+- If the deletion closes the family, the record is ended, as before. If the family stays, the record stays live.
+- Nothing shows that id: no screen, no e-mail, no export. So there was nothing to build for "deleted user".
+- The log entry that records the consent already keeps the same id, and account deletion never changed it. The placeholder hid nothing.
+- No public sentence becomes untrue. The Privacy Policy already says consent records keep account ID numbers.
+- The requirement itself (FR-50) says: consent records with the id "survive by design".
+
+**"For COPPA, right?"** I found no rule that says a consent record must keep the parent's id, or for how long. I read the COPPA rule (sections 312.5 and 312.10) and the FTC's questions and answers (not all of that page). It is a question for the lawyer. Keeping the id matches what your policy already says.
+
+**Files:** `functions/src/accountDeletion.ts` (the step is gone; one comment says why) and `accountDeletionResidue.test.ts` (11 tests; the test you asked for is rewritten: the deletion changes no private record that names the parent).
+
+**State:** committed `4f5276dc`; on dev since 12:13 Eastern. I deployed 57 functions by name and left the license-card session's two alone. Not on production. Records on dev that the two earlier versions already changed stay as they are.
+
+**One small risk, not changed.** A deleted parent's sign-in stays valid for up to about an hour. In that hour it still matches the record, so it could still open the child-data review for that child. It was the same before 2026-12-04, and the same person had that right a minute earlier. A fix (check that the caller's account still exists) is on the later list.
+
+**The test for you:** none new. J10 and J11-1 in the release environment, as before.
+
+### (b), the deletion that fails half-way: your order, as designed. Not built.
+
+Your word: "this seems like an order of operation problem. The thing that everything is tied to, should be the final deleted item. Family closed log first, then removal of consent from that family."
+
+**The design, checked by a second agent:**
+
+1. End each child's consent first.
+2. Close the family last. The closing write holds three things together: the family's "inactive" status, the delete of every member row, and the clearing of every member's family field. A second try decides what to do from exactly these.
+3. The same order in the three places that close a family: the account deletion, "close the family" without a deletion, and the server's clean-up after a sign-in record is removed.
+
+**One difference from your sentence.** You said the "family closed" log entry first. I would put it inside the closing write. If it is written first and the person gives up after an error, the log says "family closed" for a family that is still open. Inside the closing write, the entry and the close happen together or not at all.
+
+**What a failure half-way leaves, under the new order:** the consent is ended, the family is still open, the child is still a member. The nightly check reports that state. A second tap on Delete finishes the work. Today's half-way state is the other way round, and nothing reports it.
+
+**Size:** about 60 lines moved or added in five server files, and 120 to 200 lines of tests. No screen and no text changes.
+
+**What you would re-test:** J11-1, and J10-2 and J10-4 as regression checks. No journey has a child in the family when the creator deletes the account; I would cover that case on the emulator.
+
+**Your questions:**
+
+- **"Why does it need a new secret?"** It does not need a new key. The key for sending e-mail already exists. Only the address to send to is missing, and it must not go into the settings file for dev, because that file is in git.
+- **"Why can't it report the crash?"** Code can report an error it catches. It cannot report that it was stopped (time limit, memory, the server instance ended), because no further line of that code runs. Google's platform still writes a status line for that case.
+- **"Email me that it's failing."** The way with no code: one alert in Google Cloud that sends you an e-mail when a log line with a fixed text appears. It is a console step of yours, already on the duties list as F5. It covers a thrown error, a time-out, and the finding of the nightly check.
+- **"The daily jobs should retry, and an e-mail on attempt 3."** Possible: about 80 to 150 lines plus tests, a new stored marker, and a job that deletes accounts with nobody present. With the new order the person's own second try finishes the work, so I would not build the job before release.
+
+### A guest delete: is there a legal reason?
+
+Your word: "does a guest matter for COPPA? We are taking the position a guest is 13+ so just making the text correct seems like a quicker fix right? Or is there legal reason?"
+
+- **COPPA: no.** A guest who answered 13 or older is not a child by your requirements, and the deletion rights in COPPA belong to a child's parent. This is my reading; the lawyer should confirm.
+- **Apple: yes, this is the reason.** Apple's developer page on account deletion has a question about apps that create an account automatically. Its answer says people should be able to delete such guest accounts. The same page says deletion should not need an e-mail to support, and that an app that makes deletion needlessly hard does not pass review.
+- **Two sentences are not true for a guest today:** Privacy Policy section 11 ("You can delete your account … in Settings, or by emailing … from the email address on your account"), and the website's Retention sentence "Any player can delete their own account". The second is also not true for a child.
+
+**The two ways:**
+
+| | Text only | New function and screen for a guest |
+|---|---|---|
+| What changes | Two or three sentences, three languages, app and website | About 480 lines of new code that only a guest reaches, plus tests and 11 or 12 new texts |
+| What the text would say | A guest creates a NEW account in the app, then uses Delete Account. Or the account is deleted after 36 months without use. | A guest deletes in the app. |
+| App Review | A risk. Apple's page does not say whether "create an account first" is enough. | Low. It is what Apple's page describes. |
+| Your testing | Read the texts; one guest run of "create a new account, then Delete Account" | Six checks (G1 to G5 and A1, above) |
+| Production | No server change | The function must be on production before a build that calls it |
+
+One trap in the text-only way: a guest who signs in to an account that already exists leaves the guest data behind. Only a new account keeps it. The text must say "create a new account".
+
+**Your three decisions, recorded:** (1) after a delete the person stays as "Local Account"; "first screen" meant the start of onboarding. (2) The row I asked about was the planned "delete my guest data" row on the Profile page. The state I asked about cannot reach the Profile page, so the question is void. (3) A child stays refused.
+
+### A guest and purchases
+
+Your word: "Why would guest need RevenueCat? We should not be allowing any guest to buy stuff."
+
+- **The guest delete plan needed no new secret.** It passed the same value every deletion passes, and that value is empty today for all of them.
+- **Today nobody can buy.** The build has no RevenueCat app key.
+- **But no code stops a guest who answered 13 or older.** Once a key is added, a guest reaches the paywall from the trip limits, from the saved-trip limit, and from the Upgrade button on a locked avatar, and could buy. The app would also send every adult guest's account id to RevenueCat at start-up.
+- **What I would change, on your word (it is monetization):** start RevenueCat only for a signed-in account; refuse purchase and restore for a guest; show a guest a short "create an account" message instead of the packages, with new texts in three languages. It must be done before the key is added. On the later list as L35; the duty F2 now says so.
+
+### Reinstall and the age question
+
+- **Your example correction is right.** The account of your 2026-09-07 test was a registered account, not a guest. No recorded run shows a guest coming back after a reinstall. That a guest comes back on the same phone is read from code only.
+- **"I am fine with that feature":** recorded as: the restore stays. If you meant the opposite, say so.
+- **"All reinstalls should ask age":** they do, for every kind of account. Deleting the app deletes the age answer and the "onboarding done" flag, so onboarding runs again: Welcome, the safe-driving notice, the age question. The main screens cannot be reached before the answer.
+- **"Not for us to forget to check":** for an account that comes back, the server record decides whether it is a child (your ruling OD-9). A child who now answers "13 or older" stays a child.
+- **One exception:** the quick-start screen. It is off by default. If it were turned on, an account that comes back would skip the age question. New duty F16: keep it off.
+
+### (f) in plain words, again
+
+Your word: "Seems odd it would do it twice though."
+
+It is not the same family twice. The first place clears the family that this deletion closes. The second place looks for every family this person closed earlier, and clears those. For the family closed just now it finds nothing left to do. Removing the first would save two lines; removing the second would leave names on families closed earlier. I kept both.
+
+### Texts: what is still not exact
+
+You said: "If statements are true then we are fine." Three points are not fully true. None is changed.
+
+- The two deletion sentences named above. They wait for your decision on the guest delete.
+- T4 and the five website sentences of T14 say "sign in". For a guest that is true only with a NEW account. Signing in to an account that already exists leaves the guest's trips behind. T8, T10 and T11 say "sign up" or "create an account" and are true.
+- T12 says "we create an account for you". For a guest who is offline at the first start that is true only later.
+
+### Still open (as of 2026-12-05, midday)
+
+Waiting for your word:
+
+- **Your look at the Competitive lock** (C1 to C7). A pass is the word to commit it.
+- **A guest delete:** function or text only.
+- **(b):** go or no go on the order above, with the log entry inside the closing write.
+- **A guest and purchases (L35):** go or no go.
+- **The "sign in" wording** in T4 and T14: keep, or change to "create an account".
+- **Your merge and push of the website branch `coppa/guest-texts`**, together with the app build.
+- **The release names:** I proposed `release/1.0` for the branch and `v1.0-b<build>` for the tag.
+
+Yours to do, unchanged:
+
+- Firebase console → App Check → Apps: is App Attest registered on production (P2 (a))?
+- The DeviceCheck key for production (P2 (b)).
+- The secret keys `RESEND_API_KEY` and `WELCOME_EMAIL_FROM` on production (P2 (e)), before P4.
+- The alert e-mail in Google Cloud (duty F5), if you want to be told about failures.
+- The production deploy (indexes first) and the founder seed: each needs your yes on the day.
+
+Not settled by any run:
+
+- Whether your phone still holds the moved child's session after the deletion in J10-4, and which layout of the "Account" screen a reused phone shows in J9-6 and J10-7.
+- The account deletion on a real account after the changes of 2026-12-04 and 2026-12-05.
+- A guest coming back after a reinstall.
+
+Before submission or the production deploy: the lawyer's deeper review (your reminder of 2026-11-17). Points for the lawyer from this round: the parent's id kept on the consent record after the parent's deletion; whether a guest needs an in-app delete; T16.
