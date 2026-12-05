@@ -3,7 +3,6 @@ import * as admin from "firebase-admin";
 import { writeAuditLogTo } from "./audit";
 import { auditValueHash } from "./auditRedaction";
 import { deidentifyUserResidue } from "./accountDeletionDeidentify";
-import { deletedUserTombstoneIdFor } from "./accountDeletionDeidentifyCore";
 import {
   INVITE_RATE_LIMIT_COLLECTION,
   inviteRateLimitDocIdsForUser,
@@ -132,7 +131,7 @@ export interface AccountDeletionResult {
 export const DELETION_SWEEP_LOCATION_KEYS = [
   "friend_edges", // removeAllFriendEdgesForUser
   "family_membership", // remove_member / inactivate_family branches
-  "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows + guardianUid on children's guardianship records (set to the deleted-user placeholder)
+  "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows
   "device_transfer_codes", // every transfer code naming the uid (owner 2026-12-03)
   "search_indexes", // clearSearchIndexes
   "private_subcollection", // users/{uid}/private/*
@@ -336,26 +335,9 @@ export async function executeAccountDeletionForUser(
   await retireConsentRequestsForDeletedUser(db, userId, Date.now());
   await retireJoinRequestRowsForDeletedUser(db, userId);
 
-  // ---- A child's guardianship record that names this uid as guardian now names the
-  // deleted-user placeholder instead (`deletedUserTombstoneIdFor`). Owner 2026-12-05: as long
-  // as the family exists the child stays consented, and the consent record still shows a
-  // guardian, known as the deleted user. Only guardianUid changes: the record is not ended
-  // here, and familyId and consentRequestId stay. The family phase above has already ended
-  // the records it revokes. The record is the 12-month sweep's clock (revokedChildRetention)
-  // and the nightly consent check's input; neither reads guardianUid. Every other reader
-  // only compares guardianUid with the caller's own uid, and a placeholder never equals a
-  // real uid. Runs after the consent-request phase, so no request names this uid any more
-  // and no later grant can write it back. Counted under "family_admission_requests".
-  // A second run finds nothing: it asks for the real uid, and the records now hold the
-  // placeholder.
-  const guardedChildRecords = await db
-    .collectionGroup("private")
-    .where("guardianUid", "==", userId)
-    .get();
-  for (const record of guardedChildRecords.docs) {
-    if (record.id !== "guardianship") continue;
-    await record.ref.update({ guardianUid: deletedUserTombstoneIdFor(userId) });
-  }
+  // A child's guardianship record keeps the guardian's account id when the guardian's
+  // account is deleted (owner 2026-12-05). The record is the proof of who consented. Do not
+  // clear or replace guardianUid here.
 
   // ---- Device transfer codes (owner 2026-12-03). Every code that names this uid — as the
   // child, the parent who made it, or the account that used it — is deleted now, not left to

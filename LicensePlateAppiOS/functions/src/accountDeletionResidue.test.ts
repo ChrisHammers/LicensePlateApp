@@ -6,10 +6,10 @@
  *     it, when it was closed earlier with inactivateFamily, and when onAuthUserDeleted closes
  *     another active family the creator made. A still-active family is NOT cleared by the
  *     deletion itself: the Auth trigger finds it only through creatorId.
- *  3. A child's guardianship record that names a deleted guardian keeps `guardianUid`, now set
- *     to the deleted-user placeholder (owner 2026-12-05: as long as the family exists the child
- *     stays consented, and the record still names a guardian, known as the deleted user). The
- *     record stays, and the 12-month sweep still finds it.
+ *  3. A child's guardianship record that names a deleted guardian keeps `guardianUid` as the
+ *     guardian's real account id (owner 2026-12-05: the record is the proof of who consented;
+ *     as long as the family exists the child stays consented). The record stays, and the
+ *     12-month sweep still finds it.
  *  4. The AUDIT_FAMILY_CREATED row stores a hash of the family name, never the name.
  *
  * `FieldValue.delete()` is mocked to the fake's FAKE_FIELD_DELETE, which `update()` turns
@@ -46,7 +46,6 @@ import { onAuthUserDeleted } from "./auth";
 import { executeAccountDeletionForUser } from "./accountDeletion";
 import { sweepAbandonedRevokedChildAccounts } from "./revokedChildRetention";
 import { auditValueHash } from "./auditRedaction";
-import { deletedUserTombstoneIdFor } from "./accountDeletionDeidentifyCore";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -186,9 +185,7 @@ describe("2. a closed family keeps no name and no creator id", () => {
       status: "inactive",
       updatedAt: "__serverTimestamp__",
     });
-    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
-      deletedUserTombstoneIdFor("parent")
-    );
+    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe("parent");
     expect(
       auditRowsOfType("AUDIT_FAMILY_INACTIVATED").filter((row) => row.subjectId === "fam1")
     ).toHaveLength(1);
@@ -250,8 +247,8 @@ describe("2. a closed family keeps no name and no creator id", () => {
   });
 });
 
-describe("3. a child's guardianship record names the deleted guardian by the placeholder", () => {
-  it("creator-parent deletion: the child's record stays, ended, with the placeholder as guardianUid; another parent's child is untouched", async () => {
+describe("3. a child's guardianship record keeps the deleted guardian's real id", () => {
+  it("creator-parent deletion: the child's record stays, ended, with the guardian's real id as guardianUid; another parent's child is untouched", async () => {
     seedFamilies();
     const kid2Before = db().store.get("users/kid2/private/guardianship");
 
@@ -259,8 +256,7 @@ describe("3. a child's guardianship record names the deleted guardian by the pla
 
     const record = db().store.get("users/kid/private/guardianship");
     expect(record).toBeDefined();
-    expect(record!.guardianUid).toBe(deletedUserTombstoneIdFor("parent"));
-    expect(record!.guardianUid).not.toBe("parent");
+    expect(record!.guardianUid).toBe("parent");
     expect(typeof record!.endedAtMillis).toBe("number");
     expect(record!.endedReason).toBe("creator_account_deleted");
     expect(record!.familyId).toBe("fam1");
@@ -268,12 +264,10 @@ describe("3. a child's guardianship record names the deleted guardian by the pla
     expect(db().store.get("users/kid2/private/guardianship")).toEqual(kid2Before);
   });
 
-  it("the 12-month sweep still finds the ended record that holds the placeholder", async () => {
+  it("the 12-month sweep still finds the ended record that holds the guardian's real id", async () => {
     seedFamilies();
     await deleteAccount("parent");
-    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
-      deletedUserTombstoneIdFor("parent")
-    );
+    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe("parent");
 
     const deletedAuthUsers: string[] = [];
     const result = await sweepAbandonedRevokedChildAccounts(
@@ -294,20 +288,22 @@ describe("3. a child's guardianship record names the deleted guardian by the pla
     expect(db().store.has("users/kid2")).toBe(true);
   });
 
-  it("only a document named guardianship changes: another private document that holds the uid is untouched", async () => {
-    seedFamilies();
-    const other = { guardianUid: "parent", note: "not a consent record" };
-    db().seed("users/otherParent/private/notGuardianship", other);
+  it("the guardian's deletion changes no private document that names the guardian; the child's guardianship record is unchanged", async () => {
+    // The surviving family: the deletion does not end kidS's record, so the whole record
+    // must come out exactly as it went in.
+    seedSurvivingFamily();
+    const other = { guardianUid: "guardian2", note: "not a consent record" };
+    db().seed("users/capt/private/notGuardianship", other);
+    const recordBefore = db().store.get("users/kidS/private/guardianship");
 
-    await deleteAccount("parent");
+    await deleteAccount("guardian2");
 
-    expect(db().store.get("users/otherParent/private/notGuardianship")).toEqual(other);
-    expect(db().store.get("users/kid/private/guardianship")!.guardianUid).toBe(
-      deletedUserTombstoneIdFor("parent")
-    );
+    expect(db().store.get("users/capt/private/notGuardianship")).toEqual(other);
+    expect(db().store.get("users/kidS/private/guardianship")).toEqual(recordBefore);
+    expect(db().store.get("users/kidS/private/guardianship")!.guardianUid).toBe("guardian2");
   });
 
-  it("the family survives: a non-creator guardian's deletion leaves the child consented, with the placeholder", async () => {
+  it("the family survives: a non-creator guardian's deletion leaves the child consented, with the guardian's real id", async () => {
     seedSurvivingFamily();
     const kidMemberBefore = db().store.get("families/fam-s/members/kidS");
     const kidUserBefore = db().store.get("users/kidS");
@@ -323,7 +319,7 @@ describe("3. a child's guardianship record names the deleted guardian by the pla
     expect(db().store.get("families/fam-s/members/kidS")).toEqual(kidMemberBefore);
     expect(db().store.get("users/kidS")).toEqual(kidUserBefore);
     expect(db().store.get("users/kidS/private/guardianship")).toEqual({
-      guardianUid: deletedUserTombstoneIdFor("guardian2"),
+      guardianUid: "guardian2",
       familyId: "fam-s",
       consentRequestId: "req-kidS",
       grantedAtMillis: 1,
@@ -358,9 +354,7 @@ describe("3. a child's guardianship record names the deleted guardian by the pla
 
     expect(nonAuditDocs()).toEqual(docsAfterFirst);
     expect(auditRowsFor(["fam-s", "kidS"])).toEqual(auditAfterFirst);
-    expect(db().store.get("users/kidS/private/guardianship")!.guardianUid).toBe(
-      deletedUserTombstoneIdFor("guardian2")
-    );
+    expect(db().store.get("users/kidS/private/guardianship")!.guardianUid).toBe("guardian2");
   });
 });
 
