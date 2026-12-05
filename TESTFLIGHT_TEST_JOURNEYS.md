@@ -1,8 +1,16 @@
 # TestFlight test journeys
 
-Revision 13, 2026-12-05 (about 15:40 Eastern). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
+Revision 14, 2026-12-05 (about 16:40 Eastern). Written from the records and the code. You ran the three checks U1, U2 and U3 on 2026-12-04 and all passed (debug build, dev). No step of the TestFlight run itself has been run.
 
-What changed since revision 12:
+What changed since revision 13:
+
+- Committed: the texts you approved, the log entry for the second consent notice, and the win rule. The two server changes are on dev.
+- In your working tree, not committed, for your look: the Friends & Family gate and the Upgrade button for a guest, next to the guest delete.
+- New checks are in the section "Built at about 16:35 (2026-12-05)" at the end: TX1 to TX5, FF1 to FF4, UB1 to UB7, WR1 to WR5 and LE1.
+- Being built now: quick-start asks the age itself, and the family-closing order in your order.
+- No journey of the TestFlight run was added or removed. The count is unchanged.
+
+What changed in revision 13 (since revision 12):
 
 - The guest delete is built. It is in your working tree, not committed, and the new server function is on dev. Ten checks for your phone are in the new section "Your answers of 2026-12-05 (14:55 and 15:25)" at the end.
 - Your answers of 14:55 and 15:25 are recorded there.
@@ -1511,3 +1519,68 @@ Waiting for your word:
 - **Your checklist** `TESTFLIGHT_PRODUCTION_CHECKLIST.md` says "exclude EU/EEA" in Availability. Your word today is "those countries only". The file is yours; I did not change it.
 
 Unchanged from the afternoon list: your merge and push of the website branch `coppa/guest-texts` together with the app build, the release names, and the console steps on production.
+
+## Built at about 16:35 (2026-12-05)
+
+The build job for the texts, the Friends & Family gate, the Upgrade button, the log entry and the win rule is back. I read every change and ran the tests myself: the full unit target (2275 tests; the same 11 suites fail as before, nothing new) and the server tests (1450, all passed). Nothing was run on a phone.
+
+### What is committed
+
+- **The texts** (`54bdd884`, text only, three languages).
+- **The log entry for the second consent notice** (`6bbc740c`, server, on dev).
+- **The win rule** (`0f3e2fcd`, server, on dev).
+
+### What is in your working tree now (not committed)
+
+- **The guest delete**, as before. Checks GD1 to GD10 above still apply.
+- **The Friends & Family gate.** The button says "Create Account" and opens the create form.
+- **The Upgrade button for a guest.** A guest sees "Create Account" on a locked item, a child sees the parent notice, and only a registered adult sees "Upgrade". This change is larger than I told you: +516 and -121 lines with tests and previews, against my estimate of +274 and -63.
+
+### The texts: where you see them (no pass needed, they are committed)
+
+- **TX1.** Settings, Help & About, Help, "Do I need an internet connection?". The last sentence is "Create an account to use it on other devices."
+- **TX2.** Privacy Policy, section 2: "If you play as a guest, when you are online we create an account for you without an email address, …".
+- **TX3.** A Local Account, Settings, Profile: "Your account is stored locally only. Create an account to sync it to the cloud".
+- **TX4.** Profile, "Sign In or Create Account", the sign-in form: "Sign in to use your account on this device".
+- **TX5.** As a guest, the licence styles, a style marked for sign-up: "Create an account to use this style and keep your progress on every device."
+
+### The Friends & Family gate: what you check on a phone
+
+- **FF1.** As a guest, open Settings, then Friends. The button says "Create Account". Tap it. The create form opens on top of the Friends screen, with the Username field. Do the same from Settings, then Family.
+- **FF2.** Close the form without making an account. Open Settings, then Profile. No sign-in form may pop up by itself.
+- **FF3.** Tap "Create Account" again and create an account. Tell me what you see at the end: does the form close cleanly, and does the Friends or Family screen appear? Tell me if the form closes in the middle of a step, or if an error message disappears.
+- **FF4.** As a guest, open a family-invite link. The gate shows. "Create Account" opens the create form.
+
+### The Upgrade button for a guest: what you check on a phone
+
+- **UB1.** A guest (fresh install, online, 13 or older, Continue as Guest). On "Choose your avatar", tap a locked sign-up avatar. You see "Done" and "Create Account", and no "Upgrade". Tap "Create Account": the create form opens, not the sign-in form. After the account is made, onboarding goes on to the family step.
+- **UB2.** A guest, Profile, "Customize explorers license", tap Gold Foil. The line reads "Create an account to access paid items." and the button is "Create Account". Platinum Foil is the same. A family style and the Founder style show only "Done".
+- **UB3.** A Local Account (airplane mode before Continue as Guest). Tap a locked avatar: "Create Account", no parent notice. Turn airplane mode off and create the account. Then tap Gold Foil. Tell me if it shows the parent notice for a moment before "Upgrade".
+- **UB4.** A registered adult, online. Gold Foil shows "Upgrade", and the paywall opens as before.
+- **UB5.** A child in a family. A locked sign-up item and Gold Foil show the parent notice and "Done" only. No "Create Account", no "Upgrade".
+- **UB6.** A child moved to this phone with a transfer code. Every locked item shows the parent notice and "Done" only.
+- **UB7.** The largest text size, a locked-item popup. Nothing is cut off.
+
+### The win rule: what you check (two phones, debug build, dev)
+
+- **WR1.** Phone A, a signed-in adult, a trip alone. Play a Competitive game, find one or two plates, end the game. You get the find XP and "+50 Game ended". You get no "Competitive placement". GAMES WON on your licence card stays the same.
+- **WR2.** End that trip. You get "Trip ended" and "Trip participation". You get no "Trip victory".
+- **WR3.** A new trip with phone B as a member. A Competitive game. Only phone A finds a plate. Phone A ends the game. Phone A gets "Competitive placement +25" and GAMES WON goes up by 1. Phone B gets "+50 Game ended" and a placement of +10, with no plate.
+- **WR4.** End that trip. Phone A gets "Trip victory" +25.
+- **WR5.** In all steps, no XP total and no GAMES WON number ever goes down.
+
+### The log entry: what I check in dev data
+
+- **LE1.** After a parent confirms a child's consent on dev and the follow-up e-mail has gone out, tell me. I then read dev and check that there is exactly one row of the new kind, with the parent's id, the child's id and the request id, and no address and no name.
+
+### Being built now
+
+- **Quick-start asks the age itself** (your choice A). "Continue as <name>" stays visible, and tapping it asks the age first, until you say otherwise.
+- **The family-closing order (b)**, in your order: mark, end each child's consent, close the family, clear the mark, then the user's own data. Then the nightly finisher with one e-mail to support@roadtriproyale.com after the first failed night. The bug next to it (a child who joins a second family within 72 hours) is not in this build; it waits for your word.
+
+### New questions from this build
+
+- **"Trip victory":** it is decided when the trip ends, with the members at that moment. So a Competitive game played alone can still lead to "Trip victory" +25, if a second person joins the trip later and the trip ends with two members. Keep it, or pay it only when a Competitive game of the trip had two members at its own end? The second rule needs new stored data.
+- **The retention table, row 6:** it lists the kinds of consent log entries, and the follow-up notice is not named. I read it as part of the grant. Leave the text, or add "and follow-up notices" later (three languages, app and website)?
+- **The create form on the Friends & Family gate:** if FF3 shows that the form closes in the middle of a step, do you want the form moved so the gate cannot close it?
+
