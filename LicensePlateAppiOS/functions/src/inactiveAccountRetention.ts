@@ -62,8 +62,10 @@ export const LAST_AUTHENTICATED_ACTIVITY_FIELD = "lastDateLoggedIn";
 
 /**
  * FR-63(b)'s deletion-intent marker, written by `requestChildDataDeletionFlow` before it
- * ends membership and mirrored in `firestore.rules`' server-controlled key guard. Its
- * presence means a PARENT-DIRECTED deletion is already mid-cascade for this account.
+ * ends membership, and (since 2026-12-05) by `runGuestAccountDeletion` before a guest's own
+ * deletion starts; mirrored in `firestore.rules`' server-controlled key guard. Its presence
+ * means a deletion is already mid-cascade for this account: a PARENT-DIRECTED one
+ * (`pendingDeletionRequestedBy` = the parent) or a guest's OWN one (= the account's own uid).
  */
 export const PENDING_DELETION_MARKER_FIELDS: readonly string[] = [
   "pendingDeletionRequestedBy",
@@ -166,7 +168,7 @@ export async function stampMissingLastSignInDate(
   });
 }
 
-/** True when a parent-directed deletion is already in flight for this account. */
+/** True when a deletion (parent-directed, or a guest's own) is already in flight for this account. */
 export function hasPendingDeletionMarker(
   data: Record<string, unknown> | undefined | null
 ): boolean {
@@ -198,9 +200,10 @@ export interface InactiveAccountSweepResult {
  *    real-Firestore case where an explicit `null` sorts BELOW a Timestamp and so is returned
  *    by a `<` query it has no business matching.)
  *  - stamp not actually older      → the account signed in between the page read and here.
- *  - pending-deletion marker       → FR-63(b): a parent already lawfully asked, and that
- *    cascade owns this account. Racing it would re-attribute a parent-directed deletion to
- *    the schedule and split one deletion's audit lineage across two actors.
+ *  - pending-deletion marker       → FR-63(b): a parent already lawfully asked (or a guest
+ *    asked for its own deletion), and that cascade owns this account. Racing it would
+ *    re-attribute that deletion to the schedule and split one deletion's audit lineage across
+ *    two actors.
  *  - live join request             → a consent decision is in flight (`hasLiveJoinRequest`
  *    honors BOTH live statuses incl. awaiting_guardian — the child whose guardian's
  *    confirmation email sits unread is the last account any sweep may touch).

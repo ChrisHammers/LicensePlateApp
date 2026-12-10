@@ -58,6 +58,7 @@ export {
 } from "./retention";
 export { onAuthUserDeleted } from "./auth";
 export { deleteAccount } from "./accountDeletion";
+export { deleteGuestAccount } from "./guestAccountDeletion";
 export { onTripEndedUpdatePublicLifetimeStats } from "./publicLifetimeStatsOnTripEnded";
 // FR-28h: finds accepted after the trip-end stats one-shot already ran.
 export { onLateReplayUpdatePublicLifetimeStats } from "./publicLifetimeStatsOnLateReplay";
