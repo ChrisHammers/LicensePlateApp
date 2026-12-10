@@ -51,6 +51,18 @@ struct FriendsFamilySignUpPrompt: View {
     @EnvironmentObject var authService: FirebaseAuthService
     var showsIcon: Bool = true
 
+    /// L38 (2026-12-05): the gate says "Create a free account", so its button opens the
+    /// CREATE form. A person who already has an account switches with the form's own
+    /// "Already have an account? Sign in". The gate presents the form itself: the shared
+    /// `authService.showSignInSheet` flag has a sheet only on the Profile screen, so from
+    /// Friends / Family or a deep-link sheet the old tap showed nothing and the sign-in
+    /// form popped up later on Profile.
+    static let accountFormInitialMode: SignInInitialMode = .createAccount
+    /// `deferredSetupStepTouched` source for this entry point.
+    static let deferredSetupTouchSource = "friends_family"
+
+    @State private var showCreateAccountSheet = false
+
     var body: some View {
         VStack(spacing: 16) {
             if showsIcon {
@@ -75,10 +87,10 @@ struct FriendsFamilySignUpPrompt: View {
                 .supportsDynamicType()
 
             Button {
-                authService.showSignInSheet = true
+                showCreateAccountSheet = true
             } label: {
                 HStack {
-                    Text("Sign In or Create Account".localized)
+                    Text("Create Account".localized)
                         .font(.system(.body, design: .rounded))
                         .fontWeight(.semibold)
                     Spacer()
@@ -94,9 +106,17 @@ struct FriendsFamilySignUpPrompt: View {
                 )
             }
             .accessibleButton(
-                label: "Sign In or Create Account".localized,
-                hint: "Opens sign in or account creation".localized
+                label: "Create Account".localized,
+                hint: "Opens create account".localized
             )
+        }
+        .sheet(isPresented: $showCreateAccountSheet) {
+            SignInView(
+                authService: authService,
+                initialMode: Self.accountFormInitialMode,
+                deferredSetupTouchSource: Self.deferredSetupTouchSource
+            )
+            .environmentObject(authService)
         }
     }
 }
@@ -499,6 +519,14 @@ struct ChildAccountGateView: View {
     FriendsFamilySignUpPrompt()
         .environmentObject(FirebaseAuthService())
         .padding()
+}
+
+#Preview("Compact prompt — dark, large text") {
+    FriendsFamilySignUpPrompt()
+        .environmentObject(FirebaseAuthService())
+        .padding()
+        .preferredColorScheme(.dark)
+        .environment(\.dynamicTypeSize, .accessibility2)
 }
 
 #Preview("Child gate — join family") {
