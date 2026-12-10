@@ -66,7 +66,8 @@ struct LocalizationParityTests {
         "Create an account to use this style and keep your progress on every device.",
         "Upgrade to Gold to unlock this style and more.", "Upgrade to Royale for access to this style.",
         "Join or create a family to unlock family styles.",
-        "child_gate.premium.license_style_inline", "Season", "Starter"
+        "child_gate.premium.license_style_inline", "Season", "Starter",
+        "Create an account to access paid items."
     ])
     func addedKeyIsTranslated(key: String) throws {
         for language in ConsentTextBundles.languages {

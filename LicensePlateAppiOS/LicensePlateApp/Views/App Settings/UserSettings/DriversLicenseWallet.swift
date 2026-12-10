@@ -404,24 +404,21 @@ struct DriversLicenseWalletView<Portrait: View>: View {
 
 // MARK: - Locked style popup
 
-/// Shown when a locked style is tapped; same look and Upgrade path as `AvatarUnlockPopupView`.
-/// Sign-up, Gold and Royale styles offer Upgrade (the paywall); a child session sees the
-/// parent notice instead (COPPA F-7, FR-34). Rank, season, family and founder styles explain only.
+/// Shown when a locked style is tapped; same look and buttons as `AvatarUnlockPopupView`.
+/// The button comes from `LockedItemOfferPolicy` (SRS L37), passed in by the host: "Upgrade" for a
+/// registered adult, "Create Account" for a guest, the parent notice for a child (COPPA F-7,
+/// FR-34). Rank, season, family and founder styles explain only.
 struct LicenseStyleUnlockPopupView: View {
     let cosmetic: LicenseCosmetic
     let onDismiss: () -> Void
+    /// SRS L37: the host's answer from `LockedItemOfferPolicy` (via `PaywallViewModel`).
+    let offer: LockedItemOffer
+    /// A guest's line on a Gold or Royale style; replaces `message` when set.
+    var guestNoteKey: String? = nil
+    /// Called by "Upgrade" with `cosmetic.source.membership` when `offer == .paywall`.
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
-
-    /// COPPA F-7 (FR-34): child sessions hide the purchase CTA.
-    @ObservedObject private var childPostures = ChildSessionPostureCoordinator.shared
-
-    /// The source the paywall can sell; nil when this style can't be bought.
-    private var purchasableSource: AvatarUnlockSource? {
-        switch cosmetic.source.membership {
-        case .signedUp?, .gold?, .royale?: return cosmetic.source.membership
-        default: return nil
-        }
-    }
+    /// Called by "Create Account" when `offer == .createAccount`.
+    var onCreateAccount: (() -> Void)? = nil
 
     private var title: String {
         switch cosmetic.source {
@@ -476,7 +473,7 @@ struct LicenseStyleUnlockPopupView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.Theme.primaryBlue)
                     .multilineTextAlignment(.center)
-                if let message {
+                if let message = guestNoteKey?.localized ?? message {
                     Text(message)
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
@@ -486,7 +483,7 @@ struct LicenseStyleUnlockPopupView: View {
 
                 // COPPA F-7 (FR-34-amended/D-14): child sessions keep the CTA area
                 // as parent-directed information above the Done button.
-                if purchasableSource != nil, onShowPaywall != nil, childPostures.arePurchasesSuppressed {
+                if offer == .childNotice {
                     ChildPremiumInlineNotice(textKey: "child_gate.premium.license_style_inline")
                 }
 
@@ -503,20 +500,13 @@ struct LicenseStyleUnlockPopupView: View {
                     }
                     .accessibleButton(label: "Done".localized, hint: "Dismiss".localized)
 
-                    if let source = purchasableSource, let onShowPaywall, !childPostures.arePurchasesSuppressed {
-                        Button {
-                            onShowPaywall(source)
-                        } label: {
-                            Text("Upgrade".localized)
-                                .font(.system(.subheadline, design: .rounded))
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Capsule().fill(Color.Theme.primaryBlue))
-                                .foregroundStyle(.white)
-                        }
-                        .accessibleButton(label: "Upgrade".localized, hint: "View premium plans".localized)
-                    }
+                    LockedItemOfferButton(
+                        offer: offer,
+                        onShowPaywall: {
+                            if let source = cosmetic.source.membership { onShowPaywall?(source) }
+                        },
+                        onCreateAccount: { onCreateAccount?() }
+                    )
                 }
             }
             .unlockPopupCard()
@@ -557,6 +547,10 @@ private struct LockerDemo: View {
         .overlay {
             if let locked {
                 LicenseStyleUnlockPopupView(cosmetic: locked, onDismiss: { self.locked = nil },
+                                            offer: locked.source.membership.map {
+                                                LockedItemOfferPolicy.offer(source: $0, isAnonymousOrLocalGuest: false,
+                                                                            isCredentialed: true, posture: .confirmedNonChild)
+                                            } ?? .explainOnly,
                                             onShowPaywall: { _ in self.locked = nil })
             }
         }
@@ -568,18 +562,34 @@ private struct LockerDemo: View {
 #Preview("Locker — Dark") { LockerDemo().preferredColorScheme(.dark) }
 
 #Preview("Locked style popup — Founder") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("founder"), onDismiss: {})
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("founder"), onDismiss: {}, offer: .explainOnly)
 }
 
 #Preview("Locked style popup — Royale") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("platinum"), onDismiss: {},
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("platinum"), onDismiss: {}, offer: .paywall,
                                 onShowPaywall: { _ in })
 }
 
+#Preview("Locked style popup — Gold (guest)") {
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("gold"), onDismiss: {}, offer: .createAccount,
+                                guestNoteKey: LockedItemOfferPolicy.guestPaidItemNoteKey, onCreateAccount: {})
+}
+
+#Preview("Locked style popup — Summer Road (guest), dark") {
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("summer"), onDismiss: {}, offer: .createAccount,
+                                onCreateAccount: {})
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Locked style popup — Gold (child), large text") {
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("gold"), onDismiss: {}, offer: .childNotice)
+        .dynamicTypeSize(.accessibility3)
+}
+
 #Preview("Locked style popup — Family") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("emerald"), onDismiss: {})
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("emerald"), onDismiss: {}, offer: .explainOnly)
 }
 
 #Preview("Locked style popup — Rank") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("midnight"), onDismiss: {})
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("midnight"), onDismiss: {}, offer: .explainOnly)
 }

@@ -18,19 +18,13 @@ struct AvatarUnlockExplanationSheet: View {
     let unlockSource: AvatarUnlockSource
     let avatarName: String
     let onDismiss: () -> Void
-    /// When provided and unlock is purchasable (signedUp/gold/royale), show an "Upgrade" button that calls this with the unlock source.
+    /// SRS L37: the caller's answer from `LockedItemOfferPolicy` (via `PaywallViewModel`).
+    /// Not used by any screen today (owner 2026-12-05: "12. Later").
+    let offer: LockedItemOffer
+    /// Called by "Upgrade" when `offer == .paywall`.
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
-
-    /// COPPA F-7 (FR-34): child sessions hide the purchase CTA (family-granted
-    /// entitlement tags still unlock avatars through the normal entitlement path).
-    @ObservedObject private var childPostures = ChildSessionPostureCoordinator.shared
-
-    private var isPurchasableTier: Bool {
-        switch unlockSource {
-        case .signedUp, .gold, .royale: return true
-        default: return false
-        }
-    }
+    /// Called by "Create Account" when `offer == .createAccount`.
+    var onCreateAccount: (() -> Void)? = nil
 
     private var title: String {
         switch unlockSource {
@@ -80,29 +74,35 @@ struct AvatarUnlockExplanationSheet: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
 
-                if isPurchasableTier, let onShowPaywall = onShowPaywall {
+                switch offer {
+                case .childNotice:
                     // COPPA F-7 (FR-34-amended/D-14): the CTA area stays for child
                     // sessions as parent-directed information — never the paywall.
-                    if childPostures.arePurchasesSuppressed {
-                        ChildPremiumInlineNotice()
-                            .padding(.horizontal, 24)
-                            .padding(.top, 8)
-                    } else {
-                        Button {
-                            onShowPaywall(unlockSource)
-                        } label: {
-                            Text("Upgrade".localized)
-                                .font(.system(.body, design: .rounded))
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(Capsule().fill(Color.Theme.primaryBlue))
-                                .foregroundStyle(.white)
-                        }
+                    ChildPremiumInlineNotice()
                         .padding(.horizontal, 24)
                         .padding(.top, 8)
-                        .accessibleButton(label: "Upgrade".localized, hint: "View premium plans".localized)
+                case .paywall, .createAccount:
+                    let isPaywall = offer == .paywall
+                    let label = (isPaywall ? "Upgrade" : "Create Account").localized
+                    Button {
+                        if isPaywall { onShowPaywall?(unlockSource) } else { onCreateAccount?() }
+                    } label: {
+                        Text(label)
+                            .font(.system(.body, design: .rounded))
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Capsule().fill(Color.Theme.primaryBlue))
+                            .foregroundStyle(.white)
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+                    .accessibleButton(
+                        label: label,
+                        hint: (isPaywall ? "View premium plans" : "Opens create account").localized
+                    )
+                case .explainOnly:
+                    EmptyView()
                 }
 
                 Spacer()
@@ -125,7 +125,8 @@ struct AvatarUnlockExplanationSheet: View {
     AvatarUnlockExplanationSheet(
         unlockSource: .signedUp,
         avatarName: "Dragon",
-        onDismiss: {}
+        onDismiss: {},
+        offer: .createAccount
     )
 }
 
@@ -135,17 +136,14 @@ struct AvatarUnlockPopupView: View {
     let unlockSource: AvatarUnlockSource
     let avatarName: String
     let onDismiss: () -> Void
+    /// SRS L37: the host's answer from `LockedItemOfferPolicy` (via `PaywallViewModel`).
+    let offer: LockedItemOffer
+    /// A guest's line on a Gold or Royale item; replaces `message` when set.
+    var guestNoteKey: String? = nil
+    /// Called by "Upgrade" when `offer == .paywall`.
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
-
-    /// COPPA F-7 (FR-34): child sessions hide the purchase CTA.
-    @ObservedObject private var childPostures = ChildSessionPostureCoordinator.shared
-
-    private var isPurchasableTier: Bool {
-        switch unlockSource {
-        case .signedUp, .gold, .royale: return true
-        default: return false
-        }
-    }
+    /// Called by "Create Account" when `offer == .createAccount`.
+    var onCreateAccount: (() -> Void)? = nil
 
     private var title: String {
         switch unlockSource {
@@ -194,7 +192,7 @@ struct AvatarUnlockPopupView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.Theme.primaryBlue)
                     .multilineTextAlignment(.center)
-                Text(message)
+                Text(guestNoteKey?.localized ?? message)
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
                     .multilineTextAlignment(.center)
@@ -202,7 +200,7 @@ struct AvatarUnlockPopupView: View {
 
                 // COPPA F-7 (FR-34-amended/D-14): child sessions keep the CTA area
                 // as parent-directed information above the Done button.
-                if isPurchasableTier, onShowPaywall != nil, childPostures.arePurchasesSuppressed {
+                if offer == .childNotice {
                     ChildPremiumInlineNotice()
                 }
 
@@ -219,20 +217,11 @@ struct AvatarUnlockPopupView: View {
                     }
                     .accessibleButton(label: "Done".localized, hint: "Dismiss".localized)
 
-                    if isPurchasableTier, onShowPaywall != nil, !childPostures.arePurchasesSuppressed {
-                        Button {
-                            onShowPaywall?(unlockSource)
-                        } label: {
-                            Text("Upgrade".localized)
-                                .font(.system(.subheadline, design: .rounded))
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Capsule().fill(Color.Theme.primaryBlue))
-                                .foregroundStyle(.white)
-                        }
-                        .accessibleButton(label: "Upgrade".localized, hint: "View premium plans".localized)
-                    }
+                    LockedItemOfferButton(
+                        offer: offer,
+                        onShowPaywall: { onShowPaywall?(unlockSource) },
+                        onCreateAccount: { onCreateAccount?() }
+                    )
                 }
             }
             .unlockPopupCard()
@@ -267,6 +256,38 @@ extension View {
     func unlockPopupCard() -> some View { modifier(UnlockPopupCardFrame()) }
 }
 
+/// SRS L37: the second button of a locked-item popup. "Upgrade" (the paywall) for a registered
+/// adult, "Create Account" for a guest, nothing for the other offers. Renders the offer only.
+struct LockedItemOfferButton: View {
+    let offer: LockedItemOffer
+    let onShowPaywall: () -> Void
+    let onCreateAccount: () -> Void
+
+    var body: some View {
+        switch offer {
+        case .paywall:
+            button("Upgrade".localized, hint: "View premium plans".localized, action: onShowPaywall)
+        case .createAccount:
+            button("Create Account".localized, hint: "Opens create account".localized, action: onCreateAccount)
+        case .explainOnly, .childNotice:
+            EmptyView()
+        }
+    }
+
+    private func button(_ label: String, hint: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(.subheadline, design: .rounded))
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color.Theme.primaryBlue))
+                .foregroundStyle(.white)
+        }
+        .accessibleButton(label: label, hint: hint)
+    }
+}
+
 /// Done and Upgrade side by side; stacked at accessibility text sizes.
 struct UnlockPopupButtonRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
@@ -287,7 +308,61 @@ struct UnlockPopupButtonRow<Content: View>: View {
             unlockSource: .gold,
             avatarName: "Midnight Bat",
             onDismiss: {},
+            offer: .paywall,
             onShowPaywall: { _ in }
+        )
+    }
+}
+
+#Preview("Popup - Sign up (guest)") {
+    ZStack {
+        Color.gray.opacity(0.3).ignoresSafeArea()
+        AvatarUnlockPopupView(
+            unlockSource: .signedUp,
+            avatarName: "Construction Beaver",
+            onDismiss: {},
+            offer: .createAccount,
+            onCreateAccount: {}
+        )
+    }
+}
+
+#Preview("Popup - Gold (guest), dark") {
+    ZStack {
+        Color.gray.opacity(0.3).ignoresSafeArea()
+        AvatarUnlockPopupView(
+            unlockSource: .gold,
+            avatarName: "Midnight Bat",
+            onDismiss: {},
+            offer: .createAccount,
+            guestNoteKey: LockedItemOfferPolicy.guestPaidItemNoteKey,
+            onCreateAccount: {}
+        )
+    }
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Popup - Sign up (child), large text") {
+    ZStack {
+        Color.gray.opacity(0.3).ignoresSafeArea()
+        AvatarUnlockPopupView(
+            unlockSource: .signedUp,
+            avatarName: "Construction Beaver",
+            onDismiss: {},
+            offer: .childNotice
+        )
+    }
+    .dynamicTypeSize(.accessibility3)
+}
+
+#Preview("Popup - Founder (explain only)") {
+    ZStack {
+        Color.gray.opacity(0.3).ignoresSafeArea()
+        AvatarUnlockPopupView(
+            unlockSource: .founder,
+            avatarName: "Scout Fox",
+            onDismiss: {},
+            offer: .explainOnly
         )
     }
 }

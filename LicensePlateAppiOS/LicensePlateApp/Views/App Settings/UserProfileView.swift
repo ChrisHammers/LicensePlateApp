@@ -1061,6 +1061,7 @@ struct UserProfileView: View {
             .sheet(isPresented: $showAvatarPickerSheet) {
                 ProfileAvatarPickerSheet(
                     user: user,
+                    authService: authService,
                     onSave: {
                         try? modelContext.save()
                         syncProfileToFirestoreIfNeeded()
@@ -1074,6 +1075,7 @@ struct UserProfileView: View {
                 ProfileLicenseWalletSheet(
                     license: gameLicense,
                     user: user,
+                    authService: authService,
                     store: licenseCosmeticStore,
                     onSave: {
                         licenseCosmeticStore.applyEquippedIDToBoundUser()
@@ -1213,12 +1215,14 @@ struct UserProfileView: View {
 
 private struct ProfileAvatarPickerSheet: View {
     @Bindable var user: AppUser
+    @ObservedObject var authService: FirebaseAuthService
     let onSave: () -> Void
     let onDismiss: () -> Void
 
     @State private var selectedId: String?
     @State private var unlockSheetPayload: AvatarUnlockSheetPayload?
     @State private var showPaywallSheet = false
+    @State private var showCreateAccountSheet = false
     @State private var paywallUnlockSource: AvatarUnlockSource?
     @StateObject private var paywallViewModel = PaywallViewModel()
 
@@ -1273,10 +1277,16 @@ private struct ProfileAvatarPickerSheet: View {
                         unlockSource: payload.unlockSource,
                         avatarName: payload.avatarName,
                         onDismiss: { unlockSheetPayload = nil },
+                        offer: paywallViewModel.lockedItemOffer(for: payload.unlockSource),
+                        guestNoteKey: paywallViewModel.lockedItemGuestNoteKey(for: payload.unlockSource),
                         onShowPaywall: { source in
                             paywallUnlockSource = source
                             unlockSheetPayload = nil
                             showPaywallSheet = true
+                        },
+                        onCreateAccount: {
+                            unlockSheetPayload = nil
+                            showCreateAccountSheet = true
                         }
                     )
                 }
@@ -1287,6 +1297,10 @@ private struct ProfileAvatarPickerSheet: View {
                         paywallViewModel.setUnlockContext(paywallUnlockSource)
                     }
             }
+            // SRS L37: a guest's "Create Account" opens the create form, not sign-in.
+            .sheet(isPresented: $showCreateAccountSheet) {
+                SignInView(authService: authService, initialMode: .createAccount, deferredSetupTouchSource: "profile")
+            }
         }
     }
 }
@@ -1296,11 +1310,13 @@ private struct ProfileAvatarPickerSheet: View {
 private struct ProfileLicenseWalletSheet: View {
     let license: UserDriversLicense
     let user: AppUser
+    @ObservedObject var authService: FirebaseAuthService
     @ObservedObject var store: LicenseCosmeticStore
     let onSave: () -> Void
 
     @State private var lockedCosmetic: LicenseCosmetic?
     @State private var showPaywallSheet = false
+    @State private var showCreateAccountSheet = false
     @State private var paywallUnlockSource: AvatarUnlockSource?
     @StateObject private var paywallViewModel = PaywallViewModel()
 
@@ -1321,10 +1337,16 @@ private struct ProfileLicenseWalletSheet: View {
                     LicenseStyleUnlockPopupView(
                         cosmetic: cosmetic,
                         onDismiss: { lockedCosmetic = nil },
+                        offer: cosmetic.source.membership.map { paywallViewModel.lockedItemOffer(for: $0) } ?? .explainOnly,
+                        guestNoteKey: cosmetic.source.membership.flatMap { paywallViewModel.lockedItemGuestNoteKey(for: $0) },
                         onShowPaywall: { source in
                             paywallUnlockSource = source
                             lockedCosmetic = nil
                             showPaywallSheet = true
+                        },
+                        onCreateAccount: {
+                            lockedCosmetic = nil
+                            showCreateAccountSheet = true
                         }
                     )
                 }
@@ -1338,8 +1360,16 @@ private struct ProfileLicenseWalletSheet: View {
                         }
                     }
             }
+            // SRS L37: a guest's "Create Account" opens the create form, not sign-in.
+            .sheet(isPresented: $showCreateAccountSheet) {
+                SignInView(authService: authService, initialMode: .createAccount, deferredSetupTouchSource: "profile")
+            }
             .onChange(of: showPaywallSheet) { _, showing in
                 // A purchase may have unlocked Gold / Royale styles.
+                if !showing { store.configure(user: user, rankLevel: license.rankLevel) }
+            }
+            .onChange(of: showCreateAccountSheet) { _, showing in
+                // A new account unlocks the sign-up styles.
                 if !showing { store.configure(user: user, rankLevel: license.rankLevel) }
             }
             .navigationTitle("Customize explorers license".localized)

@@ -19,6 +19,7 @@ struct OnboardingAvatarPickerView: View {
     @StateObject private var paywallViewModel = PaywallViewModel()
     @State private var unlockSheetPayload: AvatarUnlockSheetPayload?
     @State private var showPaywallSheet = false
+    @State private var showCreateAccountSheet = false
     @State private var paywallUnlockSource: AvatarUnlockSource?
 
     var body: some View {
@@ -84,10 +85,16 @@ struct OnboardingAvatarPickerView: View {
                     unlockSource: payload.unlockSource,
                     avatarName: payload.avatarName,
                     onDismiss: { unlockSheetPayload = nil },
+                    offer: paywallViewModel.lockedItemOffer(for: payload.unlockSource),
+                    guestNoteKey: paywallViewModel.lockedItemGuestNoteKey(for: payload.unlockSource),
                     onShowPaywall: { source in
                         paywallUnlockSource = source
                         unlockSheetPayload = nil
                         showPaywallSheet = true
+                    },
+                    onCreateAccount: {
+                        unlockSheetPayload = nil
+                        showCreateAccountSheet = true
                     }
                 )
             }
@@ -97,6 +104,16 @@ struct OnboardingAvatarPickerView: View {
                 .onAppear {
                     paywallViewModel.setUnlockContext(paywallUnlockSource)
                 }
+        }
+        // SRS L37: a guest's "Create Account" opens the create form. Like the onboarding's own
+        // Create Account, success sets `didLogIn`, so onboarding goes on to the family step.
+        .sheet(isPresented: $showCreateAccountSheet, onDismiss: { viewModel.setUser(authService.currentUser) }) {
+            SignInView(
+                authService: authService,
+                initialMode: .createAccount,
+                deferredSetupTouchSource: deferredSetupTouchSource,
+                onAuthSuccess: { coordinator.didLogIn = true }
+            )
         }
     }
     

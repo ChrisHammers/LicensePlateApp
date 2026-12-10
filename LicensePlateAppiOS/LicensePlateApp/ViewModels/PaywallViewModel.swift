@@ -4,6 +4,7 @@
 //
 //  Paywall state and actions; uses RevenueCat bridge for offerings/purchase/restore.
 //  Unlock-context messaging for locked-avatar upsell. No store logic in views.
+//  SRS L37: which button a locked item offers comes from `LockedItemOfferPolicy`.
 //
 
 import Foundation
@@ -41,17 +42,55 @@ final class PaywallViewModel: ObservableObject {
     private let bridge: RevenueCatEntitlementProviding
     private let analytics: AnalyticsLogging
     private let purchasesSuppressed: @MainActor () -> Bool
+    private let isAnonymousOrLocalGuest: @MainActor () -> Bool
+    private let isCredentialed: @MainActor () -> Bool
+    private let posture: @MainActor () -> ChildSessionPosture
+    private var postureCancellable: AnyCancellable?
 
     init(
         bridge: RevenueCatEntitlementProviding = RevenueCatEntitlementBridge.shared,
         analytics: AnalyticsLogging = AnalyticsService.shared,
         purchasesSuppressed: @escaping @MainActor () -> Bool = {
             ChildSessionPostureCoordinator.shared.arePurchasesSuppressed
-        }
+        },
+        isAnonymousOrLocalGuest: @escaping @MainActor () -> Bool = {
+            FirebaseAccountStateProvider.shared.isAnonymousOrLocalGuest()
+        },
+        isCredentialed: @escaping @MainActor () -> Bool = {
+            FirebaseAccountStateProvider.shared.currentAccountState(for: nil) == .signedIn
+        },
+        posture: @escaping @MainActor () -> ChildSessionPosture = {
+            ChildSessionPostureCoordinator.shared.currentPosture
+        },
+        postureChanges: AnyPublisher<ChildSessionPosture, Never>? = nil
     ) {
         self.bridge = bridge
         self.analytics = analytics
         self.purchasesSuppressed = purchasesSuppressed
+        self.isAnonymousOrLocalGuest = isAnonymousOrLocalGuest
+        self.isCredentialed = isCredentialed
+        self.posture = posture
+        // A posture change re-renders the host, so an open locked-item popup shows the new offer.
+        let changes = postureChanges
+            ?? ChildSessionPostureCoordinator.shared.$currentPosture.eraseToAnyPublisher()
+        postureCancellable = changes.dropFirst().sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+    }
+
+    /// SRS L37: the button a locked item with this source offers this session.
+    func lockedItemOffer(for source: AvatarUnlockSource) -> LockedItemOffer {
+        LockedItemOfferPolicy.offer(
+            source: source,
+            isAnonymousOrLocalGuest: isAnonymousOrLocalGuest(),
+            isCredentialed: isCredentialed(),
+            posture: posture()
+        )
+    }
+
+    /// SRS L37: the guest's line on a Gold or Royale item (a text key); nil otherwise.
+    func lockedItemGuestNoteKey(for source: AvatarUnlockSource) -> String? {
+        LockedItemOfferPolicy.guestNoteKey(source: source, offer: lockedItemOffer(for: source))
     }
 
     /// Unlock reason title for sheet/paywall header when presented from a locked avatar.
@@ -118,15 +157,6 @@ final class PaywallViewModel: ObservableObject {
         case .achievement: return "This avatar unlocks by completing an achievement.".localized
         case .seasonal, .specialPromotion: return "This avatar is available through a limited-time offer.".localized
         case .guest: return "This avatar is available to everyone.".localized
-        }
-    }
-
-    /// Whether to show an "Upgrade" CTA for the current unlock context (purchasable tiers).
-    var canShowUpgrade: Bool {
-        guard let source = unlockContext else { return true }
-        switch source {
-        case .signedUp, .gold, .royale: return true
-        default: return false
         }
     }
 

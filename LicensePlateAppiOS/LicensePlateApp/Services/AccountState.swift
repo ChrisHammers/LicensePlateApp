@@ -31,6 +31,51 @@ enum SavedAccountOfferPolicy {
     }
 }
 
+/// What a locked avatar or licence style offers besides "Done" (SRS L37).
+enum LockedItemOffer: Equatable, CaseIterable {
+    /// The item cannot be bought or earned by an account: the popup only explains.
+    case explainOnly
+    /// A guest is sent to the create-account form, never to the paywall.
+    case createAccount
+    /// The parent notice (COPPA F-7, FR-34): a child never sees a purchase or sign-up button.
+    case childNotice
+    /// A registered adult whose posture allows purchases opens the paywall.
+    case paywall
+}
+
+/// SRS L37 (owner 2026-12-05): the ONE rule for the button on a locked paid item. Every popup
+/// (avatar, licence style, and the unused avatar sheet) shows what this returns.
+/// - A guest (no Firebase user, or an anonymous one) gets `.createAccount`, never the paywall.
+/// - A child posture gets `.childNotice`. A custom-token session (a transferred child) is not an
+///   anonymous guest and has no credentials: it ALWAYS gets `.childNotice` (check M3).
+/// - Only a registered adult whose posture allows purchases gets `.paywall`.
+enum LockedItemOfferPolicy {
+    /// The guest's line on a Gold or Royale item, in place of the "Upgrade to …" line.
+    static let guestPaidItemNoteKey = "Create an account to access paid items."
+
+    static func offer(
+        source: AvatarUnlockSource,
+        isAnonymousOrLocalGuest: Bool,
+        isCredentialed: Bool,
+        posture: ChildSessionPosture
+    ) -> LockedItemOffer {
+        switch source {
+        case .signedUp, .gold, .royale: break
+        default: return .explainOnly
+        }
+        if posture.childDirectedTreatment { return .childNotice }
+        if isAnonymousOrLocalGuest { return .createAccount }
+        guard isCredentialed else { return .childNotice }
+        return posture.suppressesPurchases ? .childNotice : .paywall
+    }
+
+    /// The text key that replaces the item's message for a guest on a Gold or Royale item; nil otherwise.
+    static func guestNoteKey(source: AvatarUnlockSource, offer: LockedItemOffer) -> String? {
+        guard offer == .createAccount, source == .gold || source == .royale else { return nil }
+        return guestPaidItemNoteKey
+    }
+}
+
 enum AccountState: Equatable {
     case localGuest
     /// A cloud identity without credentials: an anonymous guest OR a custom-token
@@ -72,5 +117,12 @@ final class FirebaseAccountStateProvider: AccountStateProviding {
             isAnonymous: firebaseUser.isAnonymous,
             providerCount: firebaseUser.providerData.count
         ) ? .signedIn : .firebaseAnonymous
+    }
+
+    /// SRS L37: no Firebase user, or an anonymous one. A custom-token session (a transferred
+    /// child) is NOT included, unlike `AccountState.isGuestLike`.
+    func isAnonymousOrLocalGuest() -> Bool {
+        guard let firebaseUser = Auth.auth().currentUser else { return true }
+        return firebaseUser.isAnonymous
     }
 }
