@@ -332,6 +332,10 @@ class AnalyticsService: AnalyticsLogging {
         case accountDeletionReauthRequired
         case accountDeletionCompleted
         case accountDeletionFailed(error: String)
+        // Guest account deletion (owner 2026-12-05) — no PII; `error` is a fixed case name
+        case guestAccountDeletionRequested
+        case guestAccountDeletionCompleted(localOnly: Bool)
+        case guestAccountDeletionFailed(error: String)
 
         // First-session quick solo onboarding funnel
         case onboardingStarted(flowVariant: String, offline: Bool)
@@ -552,6 +556,9 @@ class AnalyticsService: AnalyticsLogging {
             case .accountDeletionReauthRequired: return "account_deletion_reauth_required"
             case .accountDeletionCompleted: return "account_deletion_completed"
             case .accountDeletionFailed: return "account_deletion_failed"
+            case .guestAccountDeletionRequested: return "guest_account_deletion_requested"
+            case .guestAccountDeletionCompleted: return "guest_account_deletion_completed"
+            case .guestAccountDeletionFailed: return "guest_account_deletion_failed"
             case .onboardingStarted: return "onboarding_started"
             case .onboardingStepViewed: return "onboarding_step_viewed"
             case .onboardingAbandoned: return "onboarding_abandoned"
@@ -1065,6 +1072,10 @@ class AnalyticsService: AnalyticsLogging {
             case .fcmTokenRegistered:
                 return nil
             case .accountDeletionFailed(let error):
+                return ["error": error]
+            case .guestAccountDeletionCompleted(let localOnly):
+                return ["local_only": localOnly]
+            case .guestAccountDeletionFailed(let error):
                 return ["error": error]
             case .onboardingStarted(let flowVariant, let offline):
                 return ["flow_variant": flowVariant, "offline": offline]

@@ -45,7 +45,7 @@ struct AnalyticsParameterClassTests {
         "game_types", "gate_kind", "grant_ledger_mismatch", "granted", "group_ids",
         "has_open_provisional", "has_pending_local_progression", "has_received_grant_snapshot",
         "has_teams", "hour", "hours", "input_method", "invite_game_count",
-        "invite_trip_id", "kind", "last_step_id", "line_count", "lock_reason", "method",
+        "invite_trip_id", "kind", "last_step_id", "line_count", "local_only", "lock_reason", "method",
         "mixed_friends_family_trip_count", "mode", "new_value", "offline", "old_value",
         "open_provisional_xp", "outcome", "participant_count", "participant_count_after_join",
         "participant_id_length", "pending_local_xp_delta", "pending_steps", "previous_streak",

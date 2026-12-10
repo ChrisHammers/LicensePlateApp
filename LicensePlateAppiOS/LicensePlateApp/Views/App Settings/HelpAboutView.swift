@@ -1124,7 +1124,7 @@ struct PrivacyView: View {
             ),
             PolicySection(
                 title: "11. Account Deletion".localized,
-                body: "You can delete your account and associated data from within the app in Settings, or by emailing support@roadtriproyale.com from the email address on your account. If you ask by email, we delete the account within 30 days of confirming that the request comes from the account's owner or the child's parent. Deleting the app from your device does not by itself delete data already synced to your account.".localized
+                body: "You can delete your account and associated data from within the app in Settings; a deletion in the app happens right away. A guest account has no email address, so a guest deletes it in the app: Settings, then Profile, then Delete Account. A parent can delete their child's account in the app at any time. You can also email support@roadtriproyale.com from the email address on your account. If you ask by email, we delete the account within 30 days of confirming that the request comes from the account's owner or the child's parent. Deleting the app from your device does not by itself delete data already synced to your account.".localized
             ),
             PolicySection(
                 title: "12. Children".localized,

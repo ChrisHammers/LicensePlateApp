@@ -1149,6 +1149,12 @@ struct DefaultSettingsView: View {
     /// FR-84: the child card's transfer sheet, hosted ABOVE the identity-keyed profile view so
     /// the provisional uid minted mid-redeem cannot dismiss it (owner 2026-09-12).
     @State private var showChildAdoptTransferSheet = false
+    /// The Delete Account screen (registered and guest), hosted HERE on the Settings navigation
+    /// stack and not inside the Profile screen (owner go 2026-12-10). A deletion clears
+    /// `currentUser`; `profileDestination` then shows its spinner and rebuilds the Profile screen
+    /// for the new guest, so a sheet hosted inside it was taken down before its last alert,
+    /// "Your account has been deleted.", was due.
+    @State private var deleteAccountRequest: DeleteAccountRequest?
     
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var systemColorScheme
@@ -1168,7 +1174,8 @@ struct DefaultSettingsView: View {
             UserProfileView(
                 user: user,
                 authService: authService,
-                onAdoptTransferRequest: { showChildAdoptTransferSheet = true }
+                onAdoptTransferRequest: { showChildAdoptTransferSheet = true },
+                onDeleteAccountRequest: { deleteAccountRequest = $0 }
             )
                 // Remount when hard sign-out replaces the AppUser row.
                 .id(user.id)
@@ -1456,6 +1463,14 @@ struct DefaultSettingsView: View {
                 }
             }
         }
+      // Outside `profileDestination` on purpose: see `deleteAccountRequest`.
+      .sheet(item: $deleteAccountRequest) { request in
+          if let guestStatus = request.guestStatus {
+              DeleteAccountView(authService: authService, accountStatus: guestStatus)
+          } else {
+              DeleteAccountView(authService: authService)
+          }
+      }
       .environmentObject(coordinator)
     }
     

@@ -31,14 +31,39 @@ final class AccountDeletionViewModel: ObservableObject {
     private let deletionService: AccountDeletionService
     private let analytics: AnalyticsLogging
 
+    /// Which deletion this screen runs (guest delete, owner 2026-12-05). Decided here, not in
+    /// the View: `.registered` keeps the `deleteAccount` path below unchanged.
+    let route: AccountDeletionRoute
+    /// Read again when the player confirms; see `AccountDeletionRoutePolicy.routeAtConfirmation`.
+    private let hasLiveAnonymousAuthSession: @MainActor () -> Bool
+    private let guestServerDeletion: @MainActor () async throws -> Void
+    private let localFinalize: @MainActor () async throws -> Void
+    /// The running guest deletion, so a test can await it. Nil on the registered route.
+    private(set) var guestDeletionTask: Task<Void, Never>?
+
+    /// The default arguments keep every existing call site on the registered route.
     init(
         authService: FirebaseAuthService,
         deletionService: AccountDeletionService = .shared,
-        analytics: AnalyticsLogging = AnalyticsService.shared
+        analytics: AnalyticsLogging = AnalyticsService.shared,
+        accountStatus: AuthenticationStatusState = .registeredAdult,
+        hasLiveAnonymousAuthSession: (@MainActor () -> Bool)? = nil,
+        guestServerDeletion: (@MainActor () async throws -> Void)? = nil,
+        localFinalize: (@MainActor () async throws -> Void)? = nil
     ) {
         self.authService = authService
         self.deletionService = deletionService
         self.analytics = analytics
+        let liveSession = hasLiveAnonymousAuthSession ?? { deletionService.hasLiveAnonymousAuthSession }
+        self.hasLiveAnonymousAuthSession = liveSession
+        self.route = AccountDeletionRoutePolicy.route(
+            for: accountStatus,
+            hasLiveAnonymousAuthSession: AccountDeletionRoutePolicy.needsLiveSessionCheck(accountStatus)
+                ? liveSession()
+                : false
+        )
+        self.guestServerDeletion = guestServerDeletion ?? { try await deletionService.deleteGuestAccountOnServer() }
+        self.localFinalize = localFinalize ?? { try await authService.finalizeDeletedAccountLocally() }
     }
 
     var isBusy: Bool {
@@ -58,6 +83,10 @@ final class AccountDeletionViewModel: ObservableObject {
     /// destructive confirmation alert.
     func deleteAccountConfirmed() {
         guard !isBusy, phase != .completed else { return }
+        if route != .registered {
+            confirmGuestDeletion()
+            return
+        }
         analytics.log(.accountDeletionRequested)
         Task { await performDeletion() }
     }
@@ -137,5 +166,66 @@ final class AccountDeletionViewModel: ObservableObject {
         }
         analytics.log(.accountDeletionCompleted)
         phase = .completed
+    }
+
+    // MARK: - Guest deletion
+
+    private func confirmGuestDeletion() {
+        analytics.log(.guestAccountDeletionRequested)
+        // The route the screen opened with, checked again against the session the phone
+        // holds NOW: a live guest session always gets the server deletion.
+        let routeNow = AccountDeletionRoutePolicy.readsLiveSessionAtConfirmation(route)
+            ? AccountDeletionRoutePolicy.routeAtConfirmation(
+                openedAs: route,
+                hasLiveAnonymousAuthSession: hasLiveAnonymousAuthSession()
+            )
+            : route
+        switch routeNow {
+        case .serverGuest, .localGuest:
+            // Set before the Task starts: Cancel and swipe-down lock at once, and a second
+            // tap meets the `isBusy` guard.
+            phase = .deleting
+            errorMessage = nil
+            let localOnly = routeNow == .localGuest
+            guestDeletionTask = Task { await performGuestDeletion(localOnly: localOnly) }
+        case .unavailable:
+            failGuestDeletion(.unavailable)
+        case .notAllowed:
+            failGuestDeletion(.notAllowed)
+        case .registered:
+            return
+        }
+    }
+
+    private func performGuestDeletion(localOnly: Bool) async {
+        if !localOnly {
+            do {
+                try await guestServerDeletion()
+            } catch {
+                failGuestDeletion(GuestAccountDeletionPolicy.classify(error))
+                return
+            }
+        }
+
+        // Server guest: the server said success, so a failed local clean-up still finishes.
+        // Local guest: no server account exists and the clean-up IS the deletion, so a throw
+        // is reported as a failure, never as "deleted".
+        do {
+            try await localFinalize()
+        } catch {
+            if localOnly {
+                failGuestDeletion(.localCleanUpFailed)
+                return
+            }
+            analytics.log(.guestAccountDeletionFailed(error: "local_finalize_failed"))
+        }
+        analytics.log(.guestAccountDeletionCompleted(localOnly: localOnly))
+        phase = .completed
+    }
+
+    private func failGuestDeletion(_ error: GuestAccountDeletionError) {
+        analytics.log(.guestAccountDeletionFailed(error: error.analyticsName))
+        phase = .idle
+        errorMessage = error.localizedDescription
     }
 }

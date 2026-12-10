@@ -91,6 +91,13 @@ struct AuthenticationStatusPresentation: Equatable, Sendable {
     /// family is told the captain can fix it; a child without one is told to join a
     /// family (captain fixes it) or reinstall. Nil for every non-child state.
     var wrongBirthdayGuidanceKey: String?
+    /// Guest delete (owner 2026-12-05; Apple: an automatically created guest account needs
+    /// an in-app delete). A "Delete Account" button inside the card, under the Sign In
+    /// button (owner 2026-12-08; it was its own Section before), for an
+    /// adult guest: anonymous (server account) or Local Account (this phone only). Never for
+    /// a child, a registered account (it has `showsDeleteAccount`), a signed-out registered
+    /// account, or a detached session.
+    var showsGuestDeleteAccount: Bool = false
 
     struct ChildGuidance: Equatable, Sendable {
         var titleKey: String
@@ -241,7 +248,8 @@ enum AuthenticationStatusPolicy {
                 subtitleKey: "Sign up to use your account on other devices and access more features",
                 isCloudSynced: false,
                 showsSignIn: true,
-                showsRegisteredAccountControls: false
+                showsRegisteredAccountControls: false,
+                showsGuestDeleteAccount: true
             )
 
         case .localAdultGuest, .detachedAdultSession:
@@ -250,7 +258,8 @@ enum AuthenticationStatusPolicy {
                 subtitleKey: "Your account is stored locally only. Create an account to sync it to the cloud",
                 isCloudSynced: false,
                 showsSignIn: true,
-                showsRegisteredAccountControls: false
+                showsRegisteredAccountControls: false,
+                showsGuestDeleteAccount: state == .localAdultGuest
             )
 
         case .localUnconsentedChild:
@@ -341,6 +350,8 @@ struct UserProfileView: View {
     @State private var showAvatarPickerSheet = false
     @State private var showLicenseWalletSheet = false
     @State private var showDeleteAccountSheet = false
+    /// Guest delete (owner 2026-12-05): the same Delete Account screen on the guest route.
+    @State private var showGuestDeleteAccountSheet = false
     /// FR-84 owner follow-up (2026-09-10): adult code entry for a child's transfer.
     @State private var showAdultAdoptTransferSheet = false
     /// FR-84: the child card's transfer sheet, hosted here so a mid-redeem identity change
@@ -458,10 +469,23 @@ struct UserProfileView: View {
     /// dismissed, no error shown).
     var onAdoptTransferRequest: (() -> Void)? = nil
 
-    init(user: AppUser, authService: FirebaseAuthService, onAdoptTransferRequest: (() -> Void)? = nil) {
+    /// When set, both Delete Account buttons ask the PRESENTER to show the Delete Account
+    /// screen (owner go 2026-12-10). A deletion clears `currentUser`; `ContentView` then drops
+    /// this view until the new guest exists, and a sheet hosted here was taken down before its
+    /// last alert, "Your account has been deleted.", was due. Nil (previews): the two sheets
+    /// below are used.
+    var onDeleteAccountRequest: ((DeleteAccountRequest) -> Void)? = nil
+
+    init(
+        user: AppUser,
+        authService: FirebaseAuthService,
+        onAdoptTransferRequest: (() -> Void)? = nil,
+        onDeleteAccountRequest: ((DeleteAccountRequest) -> Void)? = nil
+    ) {
         self.user = user
         self.authService = authService
         self.onAdoptTransferRequest = onAdoptTransferRequest
+        self.onDeleteAccountRequest = onDeleteAccountRequest
         _currentUserName = State(initialValue: user.userName)
         let lifetimeStatsVM = LifetimeStatsProfileViewModel(userId: user.id)
         let xpProgressVM = XpProgressViewModel(userId: user.id)
@@ -489,7 +513,17 @@ struct UserProfileView: View {
     /// of a parallel check — and letting the policy decide the header as well as the CTA
     /// is what stops the two halves of the card describing different sessions.
     private var authenticationStatus: AuthenticationStatusPresentation {
-        AuthenticationStatusPolicy.presentation(for: AuthenticationStatusPolicy.Inputs(
+        AuthenticationStatusPolicy.presentation(for: authenticationStatusInputs)
+    }
+
+    /// The same classification, as a state: the guest Delete Account screen takes it to
+    /// decide its route (`AccountDeletionViewModel`).
+    private var authenticationStatusState: AuthenticationStatusState {
+        AuthenticationStatusPolicy.state(for: authenticationStatusInputs)
+    }
+
+    private var authenticationStatusInputs: AuthenticationStatusPolicy.Inputs {
+        AuthenticationStatusPolicy.Inputs(
             isRegisteredSession: authService.isTrulyAuthenticated,
             wasPreviouslySignedIn: authService.wasPreviouslySignedIn,
             isAnonymousSession: authService.isAnonymousUser,
@@ -499,7 +533,7 @@ struct UserProfileView: View {
             isAgeAnswerResolved: ageGateStore.isResolved,
             isIdentityDetached: authService.isCurrentIdentityDetached,
             wasEverInFamily: user.wasEverInFamily
-        ))
+        )
     }
 
     var body: some View {
@@ -661,6 +695,9 @@ struct UserProfileView: View {
                           }
 
                           if status.showsSignIn {
+                              // Default button style ON PURPOSE (owner 2026-12-09): as the only
+                              // default-style button in this List row it makes the WHOLE card open
+                              // the sign-in form. He wants it that way. Never make it plain.
                               Button {
                                   authService.showSignInSheet = true
                               } label: {
@@ -681,6 +718,20 @@ struct UserProfileView: View {
                                       RoundedRectangle(cornerRadius: 12, style: .continuous)
                                           .fill(Color.Theme.primaryBlue)
                                   )
+                              }
+                          }
+
+                          // Guest delete (owner 2026-12-05; in the card since 2026-12-08, his
+                          // word: "Similar to how Signed Up users are"): under the Sign In button,
+                          // the way a registered account has Delete Account under Sign Out. Its
+                          // own plain style keeps it out of the card's whole-row Sign In tap.
+                          if status.showsGuestDeleteAccount {
+                              GuestDeleteAccountProfileButton {
+                                  if let onDeleteAccountRequest {
+                                      onDeleteAccountRequest(DeleteAccountRequest(guestStatus: authenticationStatusState))
+                                  } else {
+                                      showGuestDeleteAccountSheet = true
+                                  }
                               }
                           }
 
@@ -751,7 +802,11 @@ struct UserProfileView: View {
 
                               // Delete account (Guideline 5.1.1(v); ToS §15, Privacy Policy §11)
                               Button {
-                                  showDeleteAccountSheet = true
+                                  if let onDeleteAccountRequest {
+                                      onDeleteAccountRequest(DeleteAccountRequest(guestStatus: nil))
+                                  } else {
+                                      showDeleteAccountSheet = true
+                                  }
                               } label: {
                                   HStack {
                                       Text("Delete Account".localized)
@@ -803,6 +858,7 @@ struct UserProfileView: View {
                   .textCase(nil)
                   .listRowBackground(Color.clear)
                   .listRowInsets(.init(top: 8, leading: 20, bottom: 8, trailing: 20))
+
                   
                     // MVP: Linked Accounts hidden — restore when account linking ships post-MVP
                     /*
@@ -998,6 +1054,9 @@ struct UserProfileView: View {
             }
             .sheet(isPresented: $showDeleteAccountSheet) {
                 DeleteAccountView(authService: authService)
+            }
+            .sheet(isPresented: $showGuestDeleteAccountSheet) {
+                DeleteAccountView(authService: authService, accountStatus: authenticationStatusState)
             }
             .sheet(isPresented: $showAvatarPickerSheet) {
                 ProfileAvatarPickerSheet(
@@ -1500,6 +1559,9 @@ private struct AuthenticationStatusMatrixPreview: View {
                     if let noticeKey = presentation.childNoticeKey {
                         ChildPremiumInlineNotice(textKey: noticeKey)
                     }
+                    if presentation.showsGuestDeleteAccount {
+                        GuestDeleteAccountProfileButton {}
+                    }
                 }
                 .padding(.vertical, 8)
                 .listRowBackground(Color.Theme.cardBackground)
@@ -1537,3 +1599,66 @@ private struct AuthenticationStatusMatrixPreview: View {
     .environment(\.dynamicTypeSize, .accessibility2)
 }
 
+// MARK: - Guest Delete Account button
+
+/// The guest's "Delete Account" entry on the Profile screen (owner 2026-12-05). Same look as
+/// the registered account's Delete Account button, and since 2026-12-08 in the same place:
+/// inside the Authentication Status card, under the Sign In button. Plain style so it never
+/// fires with another button in the List row; at least 44 pt tall.
+struct GuestDeleteAccountProfileButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text("Delete Account".localized)
+                    .font(.system(.body, design: .rounded))
+                    .fontWeight(.semibold)
+
+                Spacer()
+
+                Image(systemName: "trash")
+                    .font(.system(size: 14, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.red)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.Theme.cardBackground)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Delete Account".localized)
+        .accessibilityHint("Permanently deletes your account after confirmation".localized)
+    }
+}
+
+#Preview("Profile — guest Delete Account button") {
+    AppBackgroundView {
+        List {
+            Section {
+                GuestDeleteAccountProfileButton {}
+            }
+            .listRowBackground(Color.clear)
+        }
+        .scrollContentBackground(.hidden)
+    }
+}
+
+#Preview("Profile — guest Delete Account button, dark, large text") {
+    AppBackgroundView {
+        List {
+            Section {
+                GuestDeleteAccountProfileButton {}
+            }
+            .listRowBackground(Color.clear)
+        }
+        .scrollContentBackground(.hidden)
+    }
+    .preferredColorScheme(.dark)
+    .environment(\.dynamicTypeSize, .accessibility2)
+}

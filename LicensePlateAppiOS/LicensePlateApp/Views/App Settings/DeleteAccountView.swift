@@ -10,6 +10,15 @@
 import SwiftUI
 import UIKit
 
+/// A request to show the Delete Account screen. The Profile screen raises it; its presenter
+/// (`DefaultSettingsView`) shows the screen (owner go 2026-12-10, see `onDeleteAccountRequest`).
+/// `guestStatus` nil = the registered account's deletion; set = the guest's, with the
+/// Authentication Status state the card showed when the button was tapped.
+struct DeleteAccountRequest: Identifiable {
+    let id = UUID()
+    let guestStatus: AuthenticationStatusState?
+}
+
 struct DeleteAccountView: View {
     @ObservedObject var authService: FirebaseAuthService
     @StateObject private var viewModel: AccountDeletionViewModel
@@ -24,12 +33,32 @@ struct DeleteAccountView: View {
         _viewModel = StateObject(wrappedValue: AccountDeletionViewModel(authService: authService))
     }
 
+    /// Guest delete (owner 2026-12-05): the ViewModel decides the route from the account
+    /// status; the View only reads `viewModel.route` to choose the card. The live-session
+    /// readout is injectable for previews only.
+    init(
+        authService: FirebaseAuthService,
+        accountStatus: AuthenticationStatusState,
+        hasLiveAnonymousAuthSession: (@MainActor () -> Bool)? = nil
+    ) {
+        self.authService = authService
+        _viewModel = StateObject(wrappedValue: AccountDeletionViewModel(
+            authService: authService,
+            accountStatus: accountStatus,
+            hasLiveAnonymousAuthSession: hasLiveAnonymousAuthSession
+        ))
+    }
+
     var body: some View {
         NavigationStack {
             AppBackgroundView {
                 ScrollView {
                     VStack(spacing: 20) {
-                        DeleteAccountExplanationCard()
+                        if viewModel.route == .registered {
+                            DeleteAccountExplanationCard()
+                        } else {
+                            GuestDeleteAccountExplanationCard(isLocalOnly: viewModel.route == .localGuest)
+                        }
 
                         if viewModel.phase == .reauthRequired || viewModel.phase == .reauthenticating {
                             DeleteAccountReauthCard(
@@ -257,7 +286,7 @@ struct DeleteAccountExplanationCard: View {
     }
 }
 
-private struct DeleteAccountConsequenceRow: View {
+struct DeleteAccountConsequenceRow: View {
     let icon: String
     let text: String
 
@@ -468,4 +497,28 @@ struct DeleteAccountReauthCard: View {
         }
     }
     .preferredColorScheme(.dark)
+}
+
+#Preview("Delete account — server guest") {
+    DeleteAccountView(
+        authService: FirebaseAuthService(),
+        accountStatus: .anonymousAdult,
+        hasLiveAnonymousAuthSession: { true }
+    )
+}
+
+#Preview("Delete account — Local Account") {
+    DeleteAccountView(authService: FirebaseAuthService(), accountStatus: .localAdultGuest)
+}
+
+#Preview("Delete account — guest, no live session") {
+    DeleteAccountView(
+        authService: FirebaseAuthService(),
+        accountStatus: .anonymousAdult,
+        hasLiveAnonymousAuthSession: { false }
+    )
+}
+
+#Preview("Delete account — child (not allowed)") {
+    DeleteAccountView(authService: FirebaseAuthService(), accountStatus: .consentedChild)
 }

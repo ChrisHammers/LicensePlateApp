@@ -581,6 +581,7 @@ struct AnalyticsEgressSanitizerTests {
             .purchaseFailed(packageId: d, error: d),
             .restoreFailed(error: d),
             .accountDeletionFailed(error: d),
+            .guestAccountDeletionFailed(error: d),
             .screenView(screenName: d, screenClass: d),
             .gameplayEventServerSuperseded(tripSessionId: d, gameInstanceId: d, serverRejectionEventId: d, reason: d),
         ]

@@ -314,7 +314,14 @@ struct AuthenticationStatusPolicyTests {
     @Test func detachedAdultSessionRendersAsALocalAccount() {
         let s = state(Inputs(isIdentityDetached: true, wasEverInFamily: true))
         #expect(s == .detachedAdultSession)
-        #expect(presentation(s) == presentation(.localAdultGuest))
+        // Guest delete (owner 2026-12-05): the card is the Local Account card, but the
+        // separate guest Delete Account button is not offered — a retired uid may still have
+        // server data (FR-60(c)), so "this phone only" would not be true for it.
+        var detached = presentation(s)
+        #expect(detached.showsGuestDeleteAccount == false)
+        #expect(presentation(.localAdultGuest).showsGuestDeleteAccount == true)
+        detached.showsGuestDeleteAccount = true
+        #expect(detached == presentation(.localAdultGuest))
     }
 
     // MARK: - Invariants across the whole matrix
@@ -344,6 +351,19 @@ struct AuthenticationStatusPolicyTests {
             #expect(p.showsRegisteredAccountControls == (s == .registeredAdult))
             // Sign-in and sign-out/delete are mutually exclusive by construction.
             #expect(!(p.showsSignIn && p.showsRegisteredAccountControls))
+        }
+    }
+
+    /// Guest delete (owner 2026-12-05): the separate guest "Delete Account" button shows for
+    /// an adult guest only — anonymous (server account) or Local Account — and never for a
+    /// child, a registered account (it has its own), a signed-out one, or a detached session.
+    @Test func onlyAnAdultGuestGetsTheGuestDeleteAccountButton() {
+        let expected: Set<State> = [.anonymousAdult, .unresolvedRestoredSession, .localAdultGuest]
+        for s in State.allCases {
+            let p = presentation(s)
+            #expect(p.showsGuestDeleteAccount == expected.contains(s), "\(s)")
+            // Never both Delete Account buttons at once.
+            #expect(!(p.showsGuestDeleteAccount && p.showsDeleteAccount), "\(s)")
         }
     }
 
