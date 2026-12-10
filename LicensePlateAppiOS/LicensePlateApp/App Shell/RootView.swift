@@ -97,6 +97,11 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: appCoordinator.rootView)
         .onChange(of: authService.currentUser?.firebaseUID ?? authService.currentUser?.id) { _, newUserId in
+            // 2026-12-10: the launch pass below named the current player to the entitlement
+            // rule only once. A guest who became an Anonymous Account later in the same run
+            // (first run, or after a delete or sign-out) was then read as "somebody else with
+            // a server id" and got the sign-up avatars and licence styles until a restart.
+            EntitlementService.shared.setCurrentUserId(newUserId)
             ReturnStreakService.shared.setActiveUserId(newUserId)
             ReturnStreakReminderService.shared.cancelReminder(reason: "user_changed")
             TripActivityEventRecordingService.shared.setProgressionAppendObserver(nil)
