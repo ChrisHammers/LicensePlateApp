@@ -1594,6 +1594,11 @@ The build job for the texts, the Friends & Family gate, the Upgrade button, the 
 - **UB5.** A child in a family. A locked sign-up item and Gold Foil show the parent notice and "Done" only. No "Create Account", no "Upgrade".
 - **UB6.** A child moved to this phone with a transfer code. Every locked item shows the parent notice and "Done" only.
 - **UB7.** The largest text size, a locked-item popup. Nothing is cut off.
+- **Your results, 2026-12-10 (about 17:40 EST).** UB1 pass. UB2 pass. UB4 pass. UB6 pass. UB7 pass. UB5: "Pass, but Signed up items are not locked once you are part of a family, as it correctly should be." (A child in a family has the sign-up items unlocked, so there is no locked sign-up item to tap; Gold Foil is the item to tap there.)
+- **UB3, made clear the same day (your question: "do you mean just let it sync, or hit sign in and create").** Create the account for real. Airplane mode off, tap "Create Account" in the locked-avatar popup and register. Right after the form closes: Profile, "Customize explorers license", Gold Foil. Pass = "Upgrade" shows straight away. Tell me if the parent line shows first, even for a moment. STILL OPEN.
+- **A new case you found (SRS L53):** a child moved to the phone with a transfer code, app deleted and installed again, age answered as an adult, Continue as Guest: the popup shows the parent notice, also after a restart. Being read; nothing changed.
+- **UB3, your result, 2026-12-10 (about 18:00 EST): passed.** "UB3- I did not see the Parent line at all.  If that's good commit but don't push." UB1 to UB7 are all passed. Committed on your word: `b5b9abff`. Not pushed.
+- **Your question on the new case (L53), answered the same day.** The age is asked again because the reinstall erased the answer. Your answer was accepted: an adult guest, no parent step, and you can create an account at once. What held is a second rule: the phone is marked because it held a child's account, and the app sets that mark at start-up, before the age screen. The 24 hours belongs to another rule (a 13+ answer after an under-13 answer is held for 24 hours); the phone mark has no time limit. A second uninstall clears it by the code (not run); creating an account clears the limits too.
 
 ### The win rule: what you check (two phones, debug build, dev)
 
@@ -1667,3 +1672,17 @@ Another person can see a location in one case. When a player marks a plate, the 
 
 This was read from the code, not run on a phone. Not checked: who can become a trip member, and what the privacy texts say about it.
 
+## Built at about 17:05 (2026-12-10): a guest no longer gets the sign-up avatars
+
+You found it: "Anonymous accounts are seeing the Signed Up avatars." Your check before the fix: closing the app fully and reopening it locked them again. The cause and the change are in the SRS, item L48. One line in `RootView.swift`. It is in your working tree, not committed.
+
+### What you check on a phone (debug build, dev)
+
+- **AV1.** Do again what showed it: as a guest delete the account, become an Anonymous Account again, and do NOT close the app. Open the avatar list. The six sign-up avatars are locked and say "Sign Up". The counter says 6 of 17 unlocked.
+- **AV2.** Same moment, the licence styles: a style that needs an account is locked.
+- **AV3.** Without closing the app, create an account. Open the avatar list again. The six sign-up avatars are unlocked at once (12 of 17).
+- **AV4 (only if you want).** Delete the app, install it again, go through the first screens as a guest. The "Choose your avatar" screen says 6 of 17 unlocked. I ran this one on the simulator: 12 of 17 without the line, 6 of 17 with it.
+- **Your result, 2026-12-10 (about 17:40 EST): "Yes AV1-AV3 are good."** Not committed yet: it waits for your word "commit".
+- **Committed 2026-12-10 (about 18:00 EST):** `ada83e8a`, on your "commit" after UB3. Not pushed.
+
+Not run by me: AV1 to AV3.
