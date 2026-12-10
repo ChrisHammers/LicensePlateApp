@@ -1473,6 +1473,29 @@ Your two messages of about 14:55 and about 15:25 Eastern. Three jobs ran or are 
 - **GD9.** A child in a family, and a child before consent. No "Delete Account" button.
 - **GD10.** GD2 once in Spanish and once in French, and once with the largest text size.
 
+**Changed on your word of 2026-12-08, "Go on button into the card. Similar to how Signed Up users are."; in your tree since 2026-12-09 (about 00:25 EST), not committed.** The "Delete Account" button is now inside the card, under the blue "Sign In or Create Account" button, like "Delete Account" under "Sign Out" for a registered account. It is no longer in its own block. So GD1 now reads: the card says "Anonymous Account"; inside the card, under the Sign In button, there is a red "Delete Account" line with a bin icon.
+
+- **GD11 (new).** ~~In that card: a tap on "Delete Account" opens only the Delete Account screen. A tap on "Sign In or Create Account" opens only the sign-in form. A tap on the card's title or its text opens nothing. A near miss counts as the nearest button: a tap just beside a button, or in the narrow gap between the two, opens the nearer one (measured on a simulator: up to 12 points beside a button; iOS does this for every button). (Before this change the whole card acted as the Sign In button: that is how a list row with one standard button behaves; read from the code, not checked on a device.)~~ **[Struck 2026-12-09: no longer true after your correction. Use GD11 (corrected 2026-12-09) below.]**
+- **After this change, on a new build:** GD1, GD2, GD3 and GD11 once; then GD7 and GD10, which were held for it. GD5, GD6, GD8 and GD9 do not need a second run.
+- **Not changed, on your word:** the message "Your account has been deleted." (GD3) may still not show. **[Void since 2026-12-10: fixed on your go, see below.]**
+
+**Corrected on your word of 2026-12-09 (about 07:35 EST), "Why would you change my functionality of the Sign in Card? I like the whole button to button clickable, that's why it was that way...."; in your tree since 2026-12-09 (about 07:58 EST), not committed.** The whole card opens the sign-in form again, as it did before 2026-12-08. My change of 2026-12-08 had taken that away without asking you first. The "Delete Account" button stays inside the card and is the only thing in the card that does not open the sign-in form.
+
+- **GD11 (corrected 2026-12-09).** In that card: a tap anywhere on the card (its title, its icon, its text, the blue button) opens the sign-in form. A tap on "Delete Account" opens only the Delete Account screen, and no sign-in form follows when you close it. A tap right beside "Delete Account", or in the narrow gap between the blue button and "Delete Account", counts as "Delete Account" (measured on a simulator: the whole gap of 16 points, 10 points below the button, 8 points to its left and right; a finger is wider than the test's tap, so on a phone this zone may be a little larger, not measured). Every point on the blue button itself opens the sign-in form, down to its lower edge.
+- **On your next build, as before:** GD1, GD2, GD3 and GD11 once; then GD7 and GD10.
+
+**Changed on your word of 2026-12-10, "You can build the potential fix."; in your tree since 2026-12-10 (about 13:33 EST), not committed.** After a deletion the Delete Account screen now stays up and shows "Your account has been deleted." with one button, OK. OK closes it and you are on the Profile screen of the new guest. Before, the screen closed by itself and the message never showed. Nothing else about taps or screens is changed.
+
+- **GD3 now expects the message.** If it does not show, or closes by itself, tell me.
+- **The registered account's deletion (J11-1) uses the same screen** and should show the same message. I could not run that one.
+- **Run GD1 to GD11 once on a build made after this change.** These are the GD steps of this section, not the journeys J1 to J11.
+- **How I checked it:** on a simulator, before and after the change, with the server step skipped (the dev server refuses my scratch simulator). So the real deletion with the fix is first run by you in GD3.
+- **GD3 passed on your phone, 2026-12-10 (about 14:44 EST), with this change.** Your words: "yes I got the modal this time." The dev server finished the deletion with success in 3.6 seconds. [Corrects the line above: the dev server did not refuse my simulator as such. The billing account was closed from 2026-12-08 to 2026-12-10 and no function ran; see `MANUAL_DUTIES.md` C12.]
+- **GD4 done by me, 2026-12-10 (about 15:00 EST), a read of dev.** For both guest accounts you deleted that day (14:09 and 14:44 EST): no account document, nothing stored under it, no sign-in record, no trip member row among the 87 read, and the log row "account deleted" is there, written by the account itself. The Local Account you deleted afterwards had nothing on the server: no new sign-in record was created on dev after 14:44 EST, and the delete function was not called for it.
+- **Next: GD5 to GD11.**
+- **GD5 to GD11 passed on your phone, 2026-12-10 (about 15:50 EST).** Your words: "GD5-GD11 all passed.   Commit but do not push." Committed on your branch, not pushed: the server part `b371745d`, the app part `50361b55` (the button inside the card, the whole-card sign-in tap and the "deleted" message are in it).
+- **Still in your tree, not committed:** the Friends & Family gate (FF1 to FF4), the Upgrade button for a guest (UB1 to UB7) and quick-start asking the age (QS1 to QS9). I have no phone pass of yours on record for these three, so your "commit" was read as the guest delete only.
+
 ### Your question: is a Local Account not a guest account?
 
 Your words: "Isn't a local account a guest account? As long as it has internet it will be uploaded? So it should attemt to delete atleast right?"
