@@ -1708,3 +1708,17 @@ You found it: "Anonymous accounts are seeing the Signed Up avatars." Your check 
 - **Committed 2026-12-10 (about 18:00 EST):** `ada83e8a`, on your "commit" after UB3. Not pushed.
 
 Not run by me: AV1 to AV3.
+
+## Built at about 16:20 (2026-12-11): the consent e-mail links to the Privacy Policy
+
+C14: the e-mail a parent gets to give consent had no link to the Privacy Policy; COPPA's rule for that e-mail asks for one. The e-mail now has one more line, after "How it is used" and before the blue button, in the language of the e-mail. It is on dev. It is in your working tree, not committed. No app change: use the app you have.
+
+| Check | Do | Expect |
+|---|---|---|
+| PP1 | On dev, let a child ask to join your family and approve it as captain, the usual way that sends the consent e-mail. Open the e-mail. | A new line: "Privacy Policy: the full policy, with its section on children, is at https://roadtriproyale.com/privacy". The rest of the e-mail is as before. |
+| PP2 | Tap the address in that line. | The Privacy Policy page opens. |
+| PP3 | The same with the app in Spanish or French, if you want to see the other languages. | The line is in that language and opens `/es-419/privacy` or `/fr-CA/privacy`. |
+
+The second e-mail ("A record of your consent") is not changed. Not run by me: PP1 to PP3 (I sent no e-mail); the server tests for the e-mail pass (188 of 188).
+
+**Your result, 2026-12-11 (about 16:40 EST): "PP1-PP3 are good to commit."** Committed: `77a02094`. Not pushed. It is on dev; production gets it with the TestFlight deploy.
