@@ -193,7 +193,7 @@ struct AgeGateSessionStartPolicyTests {
 
     /// Every other guard, one flip at a time.
     @Test func everyOtherSessionShapeIsLeftAlone() {
-        // Pre-onboarding: quick-start's play tap, legacy onboarding's `.ageVerification`
+        // Pre-onboarding: quick-start's ask before any button acts, legacy onboarding's `.ageVerification`
         // and sign-up's in-form ask already own the question.
         #expect(requiresAsk(onboarded: false) == false)
         // Already answered this epoch — asking again would be answer-shopping.
@@ -645,7 +645,8 @@ struct FR74UnboundAnswerOnboardingRestartTests {
     /// *Accept*, first line: adult answers → kills the app mid-onboarding → relaunch → **is
     /// asked again**. Both onboarding entry points re-ask off the same fact — legacy
     /// onboarding through `stepAfterDisclaimer`, quick-start through
-    /// `GuestProvisioningPolicy.requiresAgeGate` behind `requiresAgeGateForGuestProvisioning`.
+    /// `OnboardingAgeStepPolicy.asksAgeFirst` (SRS L40); the provisioning guard
+    /// `GuestProvisioningPolicy.requiresAgeGate` agrees.
     @Test func theAbandonedAdultIsAskedAgainAtBothOnboardingEntryPoints() {
         let (store, _) = makeStore()
         store.recordAnswer(.teenAdult, at: now)
@@ -660,6 +661,7 @@ struct FR74UnboundAnswerOnboardingRestartTests {
         #expect(OnboardingCoordinator.stepAfterDisclaimer(
             isAgeGateResolved: store.isResolved
         ) == .ageVerification)
+        #expect(OnboardingAgeStepPolicy.asksAgeFirst(isAgeGateResolved: store.isResolved))
         #expect(GuestProvisioningPolicy.requiresAgeGate(
             hasFirebaseUid: false, isResolved: store.isResolved
         ) == true)

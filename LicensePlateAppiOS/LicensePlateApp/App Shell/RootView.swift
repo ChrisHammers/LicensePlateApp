@@ -413,7 +413,7 @@ struct RootView: View {
         // an adult answer floats forever and `stepAfterDisclaimer` skips `.ageVerification`
         // on the next run, silently handing adult treatment to whoever resumes the flow.
         // Cleared HERE, before `transitionFromSplash` chooses an onboarding entry point, so
-        // quick-start's play-tap ask and legacy onboarding's `.ageVerification` both see
+        // quick-start's ask (before any of its buttons acts) and legacy onboarding's `.ageVerification` both see
         // the cleared state. Asymmetric on purpose: an `under13` answer PERSISTS, because
         // clearing the protective answer is the answer-shopping escape FR-74 exists to
         // close. The gate on `hasSeenOnboarding` is what keeps a completed user, replaying

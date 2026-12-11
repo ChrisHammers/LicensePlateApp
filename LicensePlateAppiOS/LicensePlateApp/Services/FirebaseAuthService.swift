@@ -100,10 +100,11 @@ class FirebaseAuthService: ObservableObject {
     /// F-6 (FR-27, identity-epoch rule): true when the CURRENT identity is an
     /// unprovisioned guest with no age answer for this identity epoch. Sign-out and
     /// account deletion clear the epoch — no NEW anonymous uid is ever provisioned
-    /// unanswered, and a stored answer never carries across identities. The age
-    /// question is ASKED at exactly two moments (genuine first launch; sign-up with an
-    /// unanswered epoch); a post-sign-out reborn guest is never prompted — it stays a
-    /// restricted local guest (option B). Signed-in sessions (uid exists) never gate.
+    /// unanswered, and a stored answer never carries across identities. During onboarding
+    /// the age question is asked whenever no answer is stored, on both paths
+    /// (`OnboardingAgeStepPolicy`, SRS L40); sign-up asks in its form; a post-sign-out reborn
+    /// guest is never prompted — it stays a restricted local guest (option B). This
+    /// property itself has no app caller since L40; tests still pin the rule it composes.
     var requiresAgeGateForGuestProvisioning: Bool {
         guard let user = currentUser else { return false }
         return GuestProvisioningPolicy.requiresAgeGate(
@@ -156,7 +157,7 @@ class FirebaseAuthService: ObservableObject {
     ///
     /// Called exactly once per process, from `RootView`'s splash transition, BEFORE
     /// `transitionFromSplash` picks an onboarding entry point — so both quick-start's
-    /// play-tap ask and legacy onboarding's `.ageVerification` step see the cleared state,
+    /// ask (before any of its buttons acts) and legacy onboarding's `.ageVerification` step see the cleared state,
     /// and neither one can be re-entered mid-session by a reactive re-evaluation.
     ///
     /// - Returns: true when the stale answer was cleared and the flow will ask again.

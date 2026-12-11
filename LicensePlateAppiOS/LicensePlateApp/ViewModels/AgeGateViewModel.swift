@@ -11,7 +11,7 @@ import Foundation
 import Combine
 
 /// Where the age screen was presented from (analytics label only — never joined
-/// with the answer). `launch` = quick-start's pre-play step; `onboarding` = the
+/// with the answer). `launch` = quick-start's step before any of its buttons acts; `onboarding` = the
 /// legacy onboarding step before account creation; `registration` = a create-account
 /// form's in-flow ask.
 enum AgeGateSource: String {

@@ -33,7 +33,7 @@ final class OnboardingCoordinator: ObservableObject {
     /// FR-27: the age step precedes account creation whenever this identity epoch has
     /// no answer (pure routing decision — unit tested).
     static func stepAfterDisclaimer(isAgeGateResolved: Bool) -> Step {
-        isAgeGateResolved ? .accountCreation : .ageVerification
+        OnboardingAgeStepPolicy.asksAgeFirst(isAgeGateResolved: isAgeGateResolved) ? .ageVerification : .accountCreation
     }
 
     /// FR-27: under-13 routes join-family-only — a child never sees createFamily

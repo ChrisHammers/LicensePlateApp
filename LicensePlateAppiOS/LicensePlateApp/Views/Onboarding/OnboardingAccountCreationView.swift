@@ -30,7 +30,7 @@ struct OnboardingAccountCreationView: View {
     /// answer is known here. FR-60(e): an under-13 epoch has no Sign In / Create Account —
     /// a child sees the child options, including the transfer link (owner 2026-09-12).
     private var isChildAnswer: Bool {
-        AgeGateStore.shared.category == .under13
+        OnboardingAgeStepPolicy.showsChildScreen(category: AgeGateStore.shared.category)
     }
 
     private var childAccountBranch: some View {

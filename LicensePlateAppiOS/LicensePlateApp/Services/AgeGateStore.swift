@@ -742,7 +742,7 @@ enum AgeGateAccountProvenancePolicy {
 enum AgeGateSessionStartPolicy {
     /// - Parameters:
     ///   - hasCompletedOnboarding: before onboarding completes, the in-flow asks own the
-    ///     question (quick-start's play tap, legacy onboarding's `.ageVerification`,
+    ///     question (quick-start before any of its buttons acts, legacy onboarding's `.ageVerification`,
     ///     sign-up's in-form ask). This gate exists only for sessions that would otherwise
     ///     go straight to gameplay.
     ///   - hasProvisionedIdentity / hasLiveAuthSession: OD-9's own discriminator between its

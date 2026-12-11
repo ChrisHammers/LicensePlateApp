@@ -19,32 +19,91 @@ struct QuickSoloStartView: View {
     @State private var isCreatingTrip = false
     @State private var errorMessage: String?
     @State private var showError = false
-    /// F-6 (FR-27, owner placement): the user first sees what the game is (intro +
-    /// safety card); the age question appears as its own step only when they choose to
-    /// PLAY and this identity epoch has no answer — immediately before guest
-    /// provisioning begins. Sign-up asks in its own form; sign-in never asks.
-    @State private var showAgeStepBeforePlay = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// SRS L40 (option A): the user first sees what the game is (intro + safety card);
+    /// every acting button then asks the age first when this identity epoch has no
+    /// answer — the same age screen, store and child screen as the normal onboarding.
+    /// The stage rule lives in the view model (`OnboardingAgeStepPolicy`).
+    @StateObject private var flow: QuickSoloStartFlowViewModel
+
+    init(
+        appCoordinator: AppCoordinator,
+        flow: QuickSoloStartFlowViewModel? = nil
+    ) {
+        self.appCoordinator = appCoordinator
+        _flow = StateObject(wrappedValue: flow ?? QuickSoloStartFlowViewModel())
+    }
 
     var body: some View {
+        // SRS L55: the account sheet below was the only reader of `signInInitialMode`.
+        // SwiftUI does not rebuild this screen for a state that only a sheet closure
+        // reads, so the first sheet of a run was built with the old value: "Create
+        // Account" opened the Sign In form. Naming the mode here makes the screen depend
+        // on it, so the sheet is built with the mode that was just set.
+        let authSheetMode = signInInitialMode
         Group {
-            if showAgeStepBeforePlay {
-                AgeGateView(source: .launch) {
-                    showAgeStepBeforePlay = false
-                    Task { @MainActor in
-                        // FR-27 ordering: provision the guest (anonymous uid + first
-                        // users/{uid} write, with the under-13 declaration bound to
-                        // that uid) BEFORE the trip starts.
-                        await authService.completeDeferredGuestProvisioningIfNeeded()
-                        startQuickSoloTrip()
-                    }
-                }
-                .transition(.opacity)
-            } else {
+            switch flow.stage {
+            case .intro:
                 quickStartContent
+                    .transition(.opacity)
+            case .age:
+                AgeGateView(source: .launch) { ageAnswered() }
+                    .transition(.opacity)
+            case .working:
+                ProgressView()
+                    .accessibilityLabel("Loading…".localized)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            case .child:
+                childStage
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: showAgeStepBeforePlay)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: flow.stage)
+        .sheet(isPresented: $showSignInSheet) {
+            SignInView(
+                authService: authService,
+                initialMode: authSheetMode,
+                deferredSetupTouchSource: "quick_solo",
+                onAuthSuccess: {
+                    showSignInSheet = false
+                    FirstSessionAnalyticsService.shared.recordOnboardingCompleted(
+                        flowVariant: .quickSolo,
+                        offline: !authService.isOnline
+                    )
+                    appCoordinator.completeOnboarding()
+                }
+            )
+        }
+        .sheet(isPresented: $showTerms) {
+            NavigationStack { TermsView() }
+        }
+        .sheet(isPresented: $showPrivacy) {
+            NavigationStack { PrivacyView() }
+        }
+        .alert("Error".localized, isPresented: $showError) {
+            Button("OK".localized, role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    /// The same child screen, with the same arguments, as the normal onboarding's Account
+    /// step (`OnboardingAccountCreationView.childAccountBranch`); "Start Playing" starts the
+    /// quick solo trip, and an adopted transfer goes to main like "Continue as <name>".
+    private var childStage: some View {
+        ChildAccountCreationGuidanceView(
+            authService: authService,
+            onKeepPlaying: { startQuickSoloTrip() },
+            onSwitchToSignIn: {},
+            showsSignInSwitch: false,
+            onAdopted: { continueAsRestoredUser() },
+            primaryActionTitleKey: "child_gate.signup.start_playing",
+            primaryActionHintKey: "child_gate.signup.start_playing_hint"
+        )
+        .onAppear {
+            DeferredProfileSetupStore.shared.markTouched(.account, source: "quick_solo")
+        }
     }
 
     private var quickStartContent: some View {
@@ -83,7 +142,7 @@ struct QuickSoloStartView: View {
                             .multilineTextAlignment(.center)
 
                         Button {
-                            continueAsRestoredUser()
+                            requestAction(.continueAsRestored)
                         } label: {
                             Text(String(format: "Continue as %@".localized, restored.userName))
                                 .font(.system(.body, design: .rounded))
@@ -103,7 +162,7 @@ struct QuickSoloStartView: View {
                 }
 
                 Button {
-                    startQuickSoloTripTapped()
+                    requestAction(.startTrip)
                 } label: {
                     Group {
                         if isCreatingTrip {
@@ -129,7 +188,7 @@ struct QuickSoloStartView: View {
 
                 HStack(spacing: 16) {
                     Button {
-                        openAuthSheet(mode: .createAccount)
+                        requestAction(.createAccount)
                     } label: {
                         Text("Create Account".localized)
                             .font(.system(.subheadline, design: .rounded))
@@ -144,7 +203,7 @@ struct QuickSoloStartView: View {
                         .foregroundStyle(Color.Theme.softBrown)
 
                     Button {
-                        openAuthSheet(mode: .signIn)
+                        requestAction(.signIn)
                     } label: {
                         Text((authService.restoredUserInfo != nil ? "Sign In Using Different Account" : "Sign In").localized)
                             .font(.system(.subheadline, design: .rounded))
@@ -175,32 +234,6 @@ struct QuickSoloStartView: View {
                 flowVariant: .quickSolo
             )
             AnalyticsService.shared.logScreenView(screenName: "quick_solo_start")
-        }
-        .sheet(isPresented: $showSignInSheet) {
-            SignInView(
-                authService: authService,
-                initialMode: signInInitialMode,
-                deferredSetupTouchSource: "quick_solo",
-                onAuthSuccess: {
-                    showSignInSheet = false
-                    FirstSessionAnalyticsService.shared.recordOnboardingCompleted(
-                        flowVariant: .quickSolo,
-                        offline: !authService.isOnline
-                    )
-                    appCoordinator.completeOnboarding()
-                }
-            )
-        }
-        .sheet(isPresented: $showTerms) {
-            NavigationStack { TermsView() }
-        }
-        .sheet(isPresented: $showPrivacy) {
-            NavigationStack { PrivacyView() }
-        }
-        .alert("Error".localized, isPresented: $showError) {
-            Button("OK".localized, role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
         }
     }
 
@@ -242,8 +275,21 @@ struct QuickSoloStartView: View {
         guard hasAgreedToSafeDriving else { return }
         Task {
             if authService.restoredUserInfo != nil {
+                // SRS L56: `signOut()` ends the age answer. Here the answer was given a
+                // moment ago, on this screen, by the person who now opens the account
+                // form, not by the saved account being left. Without this the create
+                // form asked the age a second time. Same carry as
+                // `FirebaseAuthService.signOutAndCreateAnonymous()`.
+                let ageAnswer = await MainActor.run {
+                    (category: AgeGateStore.shared.category, ageOutYearMonth: AgeGateStore.shared.ageOutYearMonth)
+                }
                 try? await authService.signOut()
                 try? authService.resetLocalUserToGuest()
+                await MainActor.run {
+                    if let category = ageAnswer.category, !AgeGateStore.shared.isResolved {
+                        AgeGateStore.shared.recordAnswer(category, ageOutYearMonth: ageAnswer.ageOutYearMonth)
+                    }
+                }
             }
             await MainActor.run {
                 signInInitialMode = mode
@@ -262,34 +308,45 @@ struct QuickSoloStartView: View {
         appCoordinator.completeOnboarding()
     }
 
-    private func ensureGuestSessionForQuickSolo() async throws {
-        let accountState = FirebaseAccountStateProvider.shared.currentAccountState(for: authService.currentUser)
-        // Item 11 of SRS 3.1.1: a restored custom-token session (a transferred child) is
-        // guest-like by account state but is somebody's account — quick start must leave
-        // it, exactly as "Continue as Guest" does, never play on it.
-        guard GuestContinuationPolicy.shouldCreateFreshAnonymousSession(
-            accountState: accountState,
-            isCustomTokenSession: authService.isCustomTokenSession
-        ) else { return }
-        try await authService.signOut()
-        try authService.resetLocalUserToGuest()
-        try await authService.signInAnonymously()
+    /// Every acting button goes through here: the view model says whether the age
+    /// question (or the child screen) comes first.
+    private func requestAction(_ action: QuickSoloStartFlowViewModel.Action) {
+        guard hasAgreedToSafeDriving else { return }
+        if let action = flow.request(action) {
+            perform(action)
+        }
     }
 
-    /// FR-27: play is the provisioning moment — ask the age question first when this
-    /// identity epoch has no answer (renders `AgeGateStore`'s state; the rule itself
-    /// lives in `GuestProvisioningPolicy` behind `requiresAgeGateForGuestProvisioning`).
-    private func startQuickSoloTripTapped() {
-        guard hasAgreedToSafeDriving else { return }
-        if authService.requiresAgeGateForGuestProvisioning {
-            showAgeStepBeforePlay = true
-            return
+    private func ageAnswered() {
+        Task { @MainActor in
+            // FR-27 ordering: provision the guest (anonymous uid + first users/{uid}
+            // write) BEFORE the action that asked runs. The view model leaves the age
+            // stage before this await, so a second Continue tap does nothing.
+            let action = await flow.ageAnswered {
+                await authService.completeDeferredGuestProvisioningIfNeeded()
+            }
+            if let action {
+                perform(action)
+            }
         }
-        startQuickSoloTrip()
+    }
+
+    private func perform(_ action: QuickSoloStartFlowViewModel.Action) {
+        switch action {
+        case .continueAsRestored:
+            guard authService.restoredUserInfo != nil else { return }
+            continueAsRestoredUser()
+        case .startTrip:
+            startQuickSoloTrip()
+        case .createAccount:
+            openAuthSheet(mode: .createAccount)
+        case .signIn:
+            openAuthSheet(mode: .signIn)
+        }
     }
 
     private func startQuickSoloTrip() {
-        guard hasAgreedToSafeDriving else { return }
+        guard hasAgreedToSafeDriving, !isCreatingTrip else { return }
         isCreatingTrip = true
         errorMessage = nil
         FeedbackService.shared.buttonTap()
@@ -297,7 +354,10 @@ struct QuickSoloStartView: View {
         Task { @MainActor in
             defer { isCreatingTrip = false }
             do {
-                try await ensureGuestSessionForQuickSolo()
+                // Item 11 of SRS 3.1.1: a restored registered or custom-token session (a
+                // transferred child) is left for a fresh guest, exactly as the normal
+                // "Continue as Guest" does — and the age answer just given is kept.
+                try await authService.signOutAndCreateAnonymous()
                 let intent = try QuickSoloTripService.shared.createAndStartQuickSoloTrip(authService: authService)
                 FirstSessionAnalyticsService.shared.recordOnboardingCompleted(
                     flowVariant: .quickSolo,
@@ -324,4 +384,47 @@ struct QuickSoloStartView: View {
 #Preview {
     QuickSoloStartView(appCoordinator: AppCoordinator())
         .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Quick start — intro, dark, large text") {
+    QuickSoloStartView(appCoordinator: AppCoordinator())
+        .environmentObject(FirebaseAuthService())
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility3)
+}
+
+#Preview("Quick start — age step") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .age))
+        .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Quick start — age step, dark, large text") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .age))
+        .environmentObject(FirebaseAuthService())
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility3)
+}
+
+#Preview("Quick start — working step") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .working))
+        .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Quick start — working step, dark, large text") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .working))
+        .environmentObject(FirebaseAuthService())
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility3)
+}
+
+#Preview("Quick start — child step") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .child))
+        .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Quick start — child step, dark, large text") {
+    QuickSoloStartView(appCoordinator: AppCoordinator(), flow: QuickSoloStartFlowViewModel(stage: .child))
+        .environmentObject(FirebaseAuthService())
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility3)
 }

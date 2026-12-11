@@ -51,7 +51,7 @@ final class AppCoordinator: ObservableObject {
     /// Transition from splash to next view (main, quick start, or legacy onboarding).
     /// F-6 (FR-27): no root-level age gating — the age question lives INSIDE the flows,
     /// after their intro content and immediately before provisioning begins
-    /// (quick-start asks at the play tap; legacy onboarding's `.ageVerification` step
+    /// (quick-start asks before any of its buttons acts, `OnboardingAgeStepPolicy`; legacy onboarding's `.ageVerification` step
     /// precedes account creation; sign-up asks in-form). The FR-27 invariant is held by
     /// the provisioning guard, not by routing: no anonymous uid or users/{uid} write
     /// exists until an epoch answer does.
