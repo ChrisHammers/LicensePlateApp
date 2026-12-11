@@ -1647,6 +1647,28 @@ To see the quick-start screen: in Xcode open Product, Scheme, Edit Scheme, Run, 
 
 When QS1 to QS9 pass, I commit it as one commit. The Remote Config value `quick_solo_first_session_enabled` stays off (duty F16) until you say otherwise.
 
+**Your results, 2026-12-10 (about 18:25 EST).** QS1, QS2, QS4, QS5, QS9: as expected. QS7: you gave an adult age; I read it as passed (tell me if you did not land in the app as that account). QS6: the normal onboarding ran in another order and did not ask the age again; your word: fine, "a phase 3 type issue" (SRS L54). QS3: "Create account button goes to Sign In not Create Account. But it showed the age." (SRS L55). QS8: you asked for the steps; they are below.
+
+- **QS1, the banner.** It is called "Complete your profile". It shows on the home screen, not on the game screen, and only after your first find. Checked on my simulator with your build: mark one plate, go back to the home screen, and it is there. This is older behaviour; the quick-start change does not touch it.
+- **QS3, reproduced on my simulator.** The first time, "Create Account" opens the Sign In form; a second try in the same run opens the create form. It is an older fault of the quick-start screen, not from this change. The fix is 2 lines in one file; it waits for your go.
+- **One more that I found (SRS L56).** If the phone has a saved account ("Continue as <name>" shows) and you tap "Create Account", the age is asked twice. This one is new with the quick-start change. A few lines in the same file; it waits for your word.
+- **QS8, step by step.** No child, no account, not "Continue as". (1) Delete the app and run it from Xcode with `--quickSoloFirstSession` ticked. (2) Tick the safe-driving box. (3) Tap "Start Quick Solo Trip". (4) On the age screen choose an adult month and year. (5) Tap "Continue" two times, as fast as you can. Pass: the game screen opens once, there is no error message, and the home screen shows one active trip.
+
+**Your second round, 2026-12-11 (about 15:00 EST), and the two fixes.** QS7: "yes it worked fine." QS8: you could not make a double tap start a second trip, on the simulator or on the phone. Your go: "Yes, make both quick fixes to the QuickSoloStartView.swift". Both are in your working tree, not committed.
+
+| Check | Do | Expect |
+|---|---|---|
+| QF1 | Fresh install with `--quickSoloFirstSession`, and no "Continue as" on the screen. Tick the box. Tap "Create Account". Give an adult age, Continue. | The "Create Account" form opens, the first time. (I ran this on my simulator: it does.) |
+| QF2 | A phone with a saved account ("Continue as <name>" shows). Tick the box. Tap "Create Account". Give an adult age, Continue. | The "Create Account" form opens. The age is NOT asked a second time. (I could not run this one: my simulator has no saved account.) |
+| QF3 | On the same screen tap "Sign In". | The "Sign In" form opens. |
+
+**Your result, 2026-12-11 (about 15:14 EST):** "QF1-3 worked". Your question on QF2, answered: you do not create an account in either run. Before the fix the age question came a second time right after Continue, inside the sheet, where the create form should be. One age question and then the "Create Account" form is the pass; Cancel the form after that.
+
+**Committed 2026-12-11 (about 15:30 EST):** `7944d5a4`, on your word "Commit the quick slice, keep the safe driving screen issue as post release." Not pushed. The safe-driving screen that shows between the age screen and the game (SRS L58) stays for after release. The Remote Config value `quick_solo_first_session_enabled` stays off until you say it may be turned on.
+
+- **Your 3 open trips (SRS L57).** The same guest comes back after a reinstall, and each quick-start made a new trip. The limit of 1 open trip is checked against the trips on the phone, and right after a reinstall the phone has none yet. Not changed; your rule to decide, after release unless you say otherwise.
+- **The safe-driving screen in between (SRS L58).** After the age answer the first screen shows again while the trip is being made. Appearance only. Not changed; it waits for your word.
+
 Two questions from this build:
 
 - The child screen on the quick-start path records the same "account step touched" analytics event as the normal path. It holds no age. Keep it or remove it?
