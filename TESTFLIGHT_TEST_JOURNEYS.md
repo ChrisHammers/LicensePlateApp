@@ -1722,3 +1722,17 @@ C14: the e-mail a parent gets to give consent had no link to the Privacy Policy;
 The second e-mail ("A record of your consent") is not changed. Not run by me: PP1 to PP3 (I sent no e-mail); the server tests for the e-mail pass (188 of 188).
 
 **Your result, 2026-12-11 (about 16:40 EST): "PP1-PP3 are good to commit."** Committed: `77a02094`. Not pushed. It is on dev; production gets it with the TestFlight deploy.
+
+## Built at about 17:05 (2026-12-11): the Privacy Policy says what the pre-consent identifiers are for
+
+C13: section 9 of the Privacy Policy said that Google receives crash reports and an install identifier from every session, a child's included, but not what they are used for or how they are kept from other uses. Three sentences were added after that one, with your approved English; Spanish and French follow it. Text only. It is in your working tree, not committed. The same text is committed on the website branch and not pushed.
+
+| Check | Do | Expect |
+|---|---|---|
+| PT1 | Build and open the app. Help & About, Privacy Policy. Look at the date at the top. | "Last updated: December 11, 2026". |
+| PT2 | Scroll to section 9, "Data Retention and Deletion", and find "Google still receives crash reports". | Right after it: "We collect them only to keep the app working: …", "They are not used to contact anyone, to show ads, or to build a profile of a player.", "To make sure of that, …". |
+| PT3 | Optional: the phone in Spanish or French. | The same three sentences in that language, and the date in that language. |
+
+Not run by me on a device: PT1 to PT3. The three test suites for the policy text pass (17 of 17) and the locked consent text did not move.
+
+**Your result, 2026-12-11 (about 17:15 EST): "PT1-PT3 are good, commit."** Committed: `d71a8760`. Not pushed. The website branch has the same text (`d910ae6`); it is published by your push.
