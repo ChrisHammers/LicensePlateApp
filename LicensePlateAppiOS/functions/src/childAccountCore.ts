@@ -116,9 +116,12 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
  * 2026-12-01 (pre-release exception, owner's word): the request email's "Who can see it"
  * line (en / es / fr) changed and this hash moved WITHOUT a version bump, because nothing
  * is released; the label is set once before the first release (MANUAL_DUTIES.md F13).
+ * 2026-12-11 (the same pre-release exception; owner approved the wording that day): the
+ * request email gained its Privacy Policy line with the link to the online notice
+ * (C14, 16 CFR 312.4(c)(1); en / es / fr), and this hash moved WITHOUT a version bump.
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "36fbfea945a0e0d71c6490af83d036999211b2ca532b18017ee548b3ec5437b0";
+  "c988a7d888414656d48fcf57d00def5080812db52d023db1a27851aaf65b5d48";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)

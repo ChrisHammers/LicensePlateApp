@@ -3,7 +3,8 @@
  * consent notices, in English, Latin American Spanish (es-419, "tú") and Canadian French
  * (fr-CA, "vous", "courriel"):
  *  - the consent-request email (subject, lede, the "What you are agreeing to"
- *    restatement, who sees it, how it is used, the link and expiry lines, the button);
+ *    restatement, who sees it, how it is used, the Privacy Policy line with its link
+ *    (C14), the link and expiry lines, the button);
  *  - the confirmation link's pre-button page (rendered in all three languages, stacked,
  *    because it reads nothing about the request);
  *  - the endpoint's result pages (confirmed, already confirmed, expired, not valid,
@@ -100,6 +101,11 @@ export interface ConsentNoticeStrings {
     notCollected: string;
     whoCanSee: ConsentNoticeLabelledLine;
     howUsed: ConsentNoticeLabelledLine;
+    /**
+     * C14 (16 CFR 312.4(c)(1)): the direct notice's hyperlink to the online notice. `url`
+     * is the Privacy Policy page in the notice's own language and is rendered as the link.
+     */
+    privacyPolicy: { label: string; body: string; url: string };
     /** Template: {hours}. Text part only, followed by the link. */
     linkIntro: string;
     /** Template: {hours}. HTML part only, before the refusal line. */
@@ -203,6 +209,11 @@ const EN: ConsentNoticeStrings = {
     howUsed: {
       label: "How it is used:",
       body: "to run the game and sync your family's shared trips. It is never used for advertising and never sold.",
+    },
+    privacyPolicy: {
+      label: "Privacy Policy:",
+      body: "the full policy, with its section on children, is at",
+      url: "https://roadtriproyale.com/privacy",
     },
     linkIntro: "To give your consent, open this link within {hours} hours:",
     linkExpiry: "This link works once and expires in {hours} hours.",
@@ -350,6 +361,11 @@ const ES: ConsentNoticeStrings = {
       label: "Cómo se usa:",
       body: "para hacer funcionar el juego y sincronizar los viajes compartidos de tu familia. Nunca se usa para publicidad y nunca se vende.",
     },
+    privacyPolicy: {
+      label: "Política de Privacidad:",
+      body: "la política completa, con su sección sobre menores, está en",
+      url: "https://roadtriproyale.com/es-419/privacy",
+    },
     linkIntro: "Para dar tu consentimiento, abre este enlace en un plazo de {hours} horas:",
     linkExpiry: "Este enlace funciona una sola vez y vence en {hours} horas.",
     refusal: {
@@ -494,6 +510,11 @@ const FR: ConsentNoticeStrings = {
     howUsed: {
       label: "Utilisation :",
       body: "pour faire fonctionner le jeu et synchroniser les voyages partagés de votre famille. Ces renseignements ne sont jamais utilisés à des fins publicitaires ni vendus.",
+    },
+    privacyPolicy: {
+      label: "Politique de Confidentialité :",
+      body: "la politique complète, avec sa section sur les enfants, se trouve à",
+      url: "https://roadtriproyale.com/fr-CA/privacy",
     },
     linkIntro: "Pour donner votre consentement, ouvrez ce lien d'ici {hours} heures :",
     linkExpiry: "Ce lien ne fonctionne qu'une fois et expire dans {hours} heures.",

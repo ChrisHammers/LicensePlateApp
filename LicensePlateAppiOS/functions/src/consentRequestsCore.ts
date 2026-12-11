@@ -504,8 +504,9 @@ export interface ConsentRequestEmailInput {
 
 /**
  * NP-1 direct notice, verbatim obligations (§312.4(c)(1)): what is collected, that the
- * parent's consent is required for collection/use, how to grant it, and that the child's
- * information is deleted if consent is not obtained. Every word comes from
+ * parent's consent is required for collection/use, how to grant it, the hyperlink to the
+ * online notice (the Privacy Policy line, C14), and that the child's information is
+ * deleted if consent is not obtained. Every word comes from
  * consentNoticeStrings.ts in the request's language (en / es / fr); the text and HTML
  * parts carry the same lines.
  */
@@ -534,7 +535,7 @@ export function buildConsentRequestEmailContent(
     strings.scopesUnavailable,
     strings
   );
-  const { notCollected, whoCanSee, howUsed } = strings.request;
+  const { notCollected, whoCanSee, howUsed, privacyPolicy } = strings.request;
 
   const noticeText = [
     fillNoticeTemplate(lede, names.text),
@@ -544,6 +545,9 @@ export function buildConsentRequestEmailContent(
     notCollected,
     `${whoCanSee.label} ${whoCanSee.body}`,
     `${howUsed.label} ${howUsed.body}`,
+    // C14 (16 CFR 312.4(c)(1)): the hyperlink to the online notice, the Privacy Policy
+    // page in the notice's own language.
+    `${privacyPolicy.label} ${privacyPolicy.body} ${privacyPolicy.url}`,
     ``,
     fillNoticeTemplate(strings.request.linkIntro, hours),
     input.confirmUrl,
@@ -560,6 +564,7 @@ export function buildConsentRequestEmailContent(
     `<p>${escapeHtml(notCollected)}</p>`,
     `<p><strong>${escapeHtmlText(whoCanSee.label)}</strong> ${escapeHtmlText(whoCanSee.body)}</p>`,
     `<p><strong>${escapeHtmlText(howUsed.label)}</strong> ${escapeHtmlText(howUsed.body)}</p>`,
+    `<p><strong>${escapeHtmlText(privacyPolicy.label)}</strong> ${escapeHtmlText(privacyPolicy.body)} <a href="${escapeHtml(privacyPolicy.url)}" style="color:#1d4ed8;">${escapeHtmlText(privacyPolicy.url)}</a></p>`,
     // A table cell with an inline-block link: a label that wraps (Spanish and French on a
     // phone) stays inside one box. A plain padded <a> is inline, so each wrapped line drew
     // its own box over the other (owner device pass 2026-11-19, Gmail iOS).

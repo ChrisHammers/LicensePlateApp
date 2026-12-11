@@ -256,6 +256,34 @@ describe("the request email in each language (both kinds)", () => {
     expect(en.text).toContain("\"your family\"");
     expect(en.text).toContain("\"your family's player\"");
   });
+
+  // C14 (16 CFR 312.4(c)(1)): the direct notice carries a hyperlink to the online notice.
+  it.each(CONSENT_NOTICE_LANGUAGES)(
+    "%s: the Privacy Policy line links to the policy page of its own language, in text and HTML",
+    (language) => {
+      const { privacyPolicy, howUsed, linkIntro } = CONSENT_NOTICE_STRINGS[language].request;
+      const expectedUrl = {
+        en: "https://roadtriproyale.com/privacy",
+        es: "https://roadtriproyale.com/es-419/privacy",
+        fr: "https://roadtriproyale.com/fr-CA/privacy",
+      }[language];
+      expect(privacyPolicy.url).toBe(expectedUrl);
+      for (const kind of KINDS) {
+        const content = requestEmail(language, kind);
+        expect(content.text).toContain(`${privacyPolicy.label} ${privacyPolicy.body} ${expectedUrl}`);
+        expect(content.html).toContain(
+          `<p><strong>${privacyPolicy.label}</strong> ${privacyPolicy.body} <a href="${expectedUrl}" style="color:#1d4ed8;">${expectedUrl}</a></p>`
+        );
+        // After "How it is used", before the consent link.
+        const howAt = content.text.indexOf(howUsed.label);
+        const policyAt = content.text.indexOf(privacyPolicy.label);
+        const linkAt = content.text.indexOf(linkIntro.replace("{hours}", "72"));
+        expect(howAt).toBeGreaterThanOrEqual(0);
+        expect(policyAt).toBeGreaterThan(howAt);
+        expect(linkAt).toBeGreaterThan(policyAt);
+      }
+    }
+  );
 });
 
 describe("the plus notice in each language (both kinds)", () => {
