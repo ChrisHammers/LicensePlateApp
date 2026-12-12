@@ -45,6 +45,32 @@ final class LicensePlateAppUITests: XCTestCase {
         )
     }
 
+    /// L52: at the largest accessibility text size the Welcome column scrolls and its
+    /// Get Started button stays on screen, so the first onboarding screen can be passed.
+    @MainActor
+    func testLegacyOnboardingWelcomePassableAtLargestTextSize() throws {
+        let app = XCUIApplication()
+        // The `-key value` pair goes first (see `UITestLaunchHelper.launchArguments`) so the
+        // argument parser cannot pair a bare `--flag` with it.
+        app.launchArguments =
+            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            + UITestLaunchHelper.launchArguments(uitest: true, legacyOnboarding: true)
+        app.launchEnvironment = UITestLaunchHelper.launchEnvironment(analyticsDisabled: true)
+        app.launch()
+
+        let getStarted = app.buttons["Get Started"]
+        XCTAssertTrue(
+            getStarted.waitForExistence(timeout: UITestLaunchHelper.startupTimeout),
+            "Legacy onboarding should open on the Welcome step after the splash"
+        )
+        XCTAssertTrue(getStarted.isHittable, "Get Started must be on screen at the largest text size")
+        getStarted.tap()
+        XCTAssertTrue(
+            app.buttons["Continue"].waitForExistence(timeout: 15),
+            "Tapping Get Started should open the safety notice step"
+        )
+    }
+
     @MainActor
     func testQuickSoloStartScreenWhenForced() throws {
         let app = XCUIApplication()

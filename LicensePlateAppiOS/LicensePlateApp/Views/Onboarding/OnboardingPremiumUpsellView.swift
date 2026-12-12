@@ -36,3 +36,10 @@ struct OnboardingPremiumUpsellView: View {
         }
     }
 }
+
+// L52 check: both variants (paywall and child info) already scroll their content and pin
+// their buttons; this preview shows the screen at an accessibility text size.
+#Preview("Premium upsell — accessibility text") {
+    OnboardingPremiumUpsellView(coordinator: OnboardingCoordinator(), onNext: {}, onSkip: {})
+        .dynamicTypeSize(.accessibility5)
+}

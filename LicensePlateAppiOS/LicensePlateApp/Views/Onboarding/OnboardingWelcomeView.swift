@@ -2,7 +2,8 @@
 //  OnboardingWelcomeView.swift
 //  LicensePlateApp
 //
-//  Combined welcome + product overview (fixed layout, no scroll).
+//  Combined welcome + product overview. The column scrolls only when it does not fit
+//  (large Dynamic Type sizes, L52); the Get Started button stays pinned at the bottom.
 //
 
 import SwiftUI
@@ -20,42 +21,47 @@ struct OnboardingWelcomeView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            
-            VStack(spacing: 16) {
-                Image(systemName: "car.fill")
-                    .font(.system(size: 56))
-                    .foregroundStyle(Color.Theme.primaryBlue)
-                    .accessibleDecorative()
+            // L52: at large text sizes the column is taller than the screen. It scrolls, and
+            // the minimum height keeps it vertically centred (as the old Spacers did) whenever
+            // it fits, so the default text size looks unchanged and does not bounce.
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        Image(systemName: "car.fill")
+                            .font(.system(size: 56))
+                            .foregroundStyle(Color.Theme.primaryBlue)
+                            .accessibleDecorative()
                 
-                VStack(spacing: 8) {
-                    Text("RoadTrip Royale".localized)
-                        .font(.system(.title, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.Theme.primaryBlue)
-                        .accessibleHeader("RoadTrip Royale".localized)
+                        VStack(spacing: 8) {
+                            Text("RoadTrip Royale".localized)
+                                .font(.system(.title, design: .rounded))
+                                .fontWeight(.bold)
+                                .foregroundStyle(Color.Theme.primaryBlue)
+                                .accessibleHeader("RoadTrip Royale".localized)
                     
-                    Text("Spot license plates, conquer the map, and rule the open road!".localized)
-                        .font(.system(.subheadline, design: .rounded))
-                        .foregroundStyle(Color.Theme.softBrown)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
+                            Text("Spot license plates, conquer the map, and rule the open road!".localized)
+                                .font(.system(.subheadline, design: .rounded))
+                                .foregroundStyle(Color.Theme.softBrown)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                        }
                 
-                VStack(spacing: 10) {
-                    ForEach(Array(overviewRows.enumerated()), id: \.offset) { _, row in
-                        WelcomeOverviewRow(
-                            icon: row.icon,
-                            title: row.titleKey.localized,
-                            description: row.descriptionKey.localized
-                        )
+                        VStack(spacing: 10) {
+                            ForEach(Array(overviewRows.enumerated()), id: \.offset) { _, row in
+                                WelcomeOverviewRow(
+                                    icon: row.icon,
+                                    title: row.titleKey.localized,
+                                    description: row.descriptionKey.localized
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 4)
                     }
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            
-            Spacer(minLength: 0)
             
             Button {
                 onNext()
@@ -129,4 +135,10 @@ private struct WelcomeOverviewRow: View {
 #Preview("Welcome + Overview") {
     OnboardingWelcomeView(onNext: {})
         .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Welcome + Overview — accessibility text") {
+    OnboardingWelcomeView(onNext: {})
+        .environmentObject(FirebaseAuthService())
+        .dynamicTypeSize(.accessibility5)
 }
