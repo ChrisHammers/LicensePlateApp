@@ -1736,3 +1736,178 @@ C13: section 9 of the Privacy Policy said that Google receives crash reports and
 Not run by me on a device: PT1 to PT3. The three test suites for the policy text pass (17 of 17) and the locked consent text did not move.
 
 **Your result, 2026-12-11 (about 17:15 EST): "PT1-PT3 are good, commit."** Committed: `d71a8760`. Not pushed. The website branch has the same text (`d910ae6`); it is published by your push.
+
+## Built 2026-12-11 (evening): fourteen code changes, each in its own worktree
+
+**2026-12-12 (about 12:15 EST): pc06, pc07 and pc08 are in your tree together, on your word, not committed.** Build from your tree and run LT1 to LT4, AB1 to AB6 and SO1 to SO6. The three together compile and their 142 unit tests pass; nobody has seen pc07 on a screen. "Commit" makes three commits, one per change. **For pc11: the phone build and the server function go together** (a phone without pc11 against the new function shows Getting Started unlocked at 10 finds while the server refuses it). **For pc05: the sentence is approved** (2026-12-12).
+
+**2026-12-12 (about 17:50 EST): your results, and what is in your tree now.** LT1 to LT4 passed: committed `363761fd` (the trip and game screens at large text are after release, item L64). SO1 to SO3 and SO6 passed, SO4 showed the warning, SO5 stands on the code and its unit test: committed `7cdc5eab`. AB1 to AB6 passed; the buttons then moved to the bottom right on your word: committed `3e6cbe21`. I looked at the move in rendered pictures of the real list, not on a phone: AB7 below is one look after your next build. **In your tree now, not committed: pc05** (the guest whose session is gone; checks SG1 to SG4 below, with the note added there). Nothing is deployed, nothing is pushed.
+
+Your words: "Do all the pure code changes in their own worktrees, so I can take 1 by one and test." Each change is a branch `claude/pcNN-…` in `.claude/worktrees/pcNN-…`, cut from your HEAD `ee25cc39`. None is in your working tree, none is deployed, none is pushed. You name one; I put it into your tree (and deploy to dev on your word when it has a server part); you test; you say "commit".
+
+Only two of them collide: Trip victory per game (pc10) and "game ended" once (pc12). Whichever you take second, I rebuild on top of the first and add one rule both need together: a repeat "game ended" must not count for Trip victory.
+
+Not run by me on a phone or on dev: every check below, unless a line says otherwise.
+
+### pc06. Large text: the first onboarding screens can be passed (L52). App only.
+
+Seen by me on my simulator at the largest text size: the Welcome screen scrolls to its last card, "Get Started" stays at the bottom, and the tap opens the safety notice.
+
+| Check | Do | Expect |
+|---|---|---|
+| LT1 | Phone: Settings, Accessibility, Display & Text Size, Larger Text, on, slider all the way right. Delete the app, install this build, open it. | The Welcome screen scrolls; "Get Started" is visible at the bottom without scrolling. |
+| LT2 | Scroll to the bottom, then tap "Get Started". | All four cards can be read; the Important Safety Notice opens. |
+| LT3 | Go on to "You're All Set!". | Its words scroll if they are too big; "Get Started" at the bottom opens the app. |
+| LT4 | Text size back to normal, reinstall, open. | Welcome and "You're All Set!" look as before. |
+
+### pc07. Approve / decline buttons at the bottom of the join card (L60). App only.
+
+Know before you look: every pending-request card changes, an adult's too. On the card that waits for the guardian's e-mail, Cancel moves under the waiting line. At normal text size the buttons used to sit right of the name; they are now at the bottom left. Nobody has seen this card on a screen yet.
+
+| Check | Do | Expect |
+|---|---|---|
+| AB1 | From a second account ask to join your family. Your phone: Settings, Family, Pending Approvals. | Name, expiry line, the child switch, and at the very bottom Approve and Decline. |
+| AB2 | Turn the child switch on. | The consent cards sit between the switch and the buttons; Approve is grey until both boxes are ticked; Decline works. |
+| AB3 | Tick everything, tap Approve. | Name, the "Confirmation email sent" line, Cancel at the bottom. |
+| AB4 | An adult request: switch off, Approve. | The member is added at once, as before. |
+| AB5 | Largest text size, open Pending Approvals. | Nothing cut off at the edges; the buttons one under the other if they do not fit. |
+| AB6 | Two requests in the list at once. | You can tell which buttons belong to which card. |
+| AB7 | Added 2026-12-12, after the move: open Pending Approvals with one request. Then once at the largest text size. | Decline and Approve at the bottom right, Approve at the far right. At the largest text size one under the other at the right edge, Approve on top. Cancel on the card that waits for the e-mail is still at the left. |
+
+### pc08. Warning before Sign Out or a child move when finds are not uploaded (item 26). App only.
+
+Know before you look: three actions warn first, and only when something is not uploaded yet. In "Move to this device" the confirmation changes when there is unsynced play: the sentence "nothing about your account changes" goes and the move button turns red. "Wait for sync" gives no visible feedback; the alert just closes.
+
+| Check | Do | Expect |
+|---|---|---|
+| SO1 | Registered adult. Airplane mode on, record a find. Profile, Sign Out. | Alert "You have unsynced changes". "Wait for sync": the alert closes, you stay signed in. Airplane mode off: the find uploads. |
+| SO2 | Again, then "Sign out anyway". | Signed out to a fresh guest; that find is gone. |
+| SO3 | Everything uploaded, Sign Out. | No alert; sign-out as before. |
+| SO4 | As guardian with an unsynced find: Family, a child's row, "Move to this device". | The confirmation has the unsynced paragraph, "Wait for sync" and a red "Move <name> here". "Wait for sync": the child is not moved. |
+| SO5 | Profile, "Set up this device for a child", with an unsynced find; type a code, submit. | The alert shows; "Wait for sync" keeps the sheet and the code. |
+| SO6 | Spanish or French once. | The alert is translated. |
+
+### pc05. The guest whose session is gone (S1). App only. THE SENTENCE NEEDS YOUR APPROVAL.
+
+English: "The copy of your account on our servers can't be reached from this device, so only what is on this device is deleted; if an account is not used for 36 months, we delete it, and this includes guest accounts."
+
+Spanish: "La copia de tu cuenta en nuestros servidores no es accesible desde este dispositivo, así que solo se elimina lo que hay en este dispositivo; si una cuenta pasa 36 meses sin usarse, la eliminamos, y esto incluye las cuentas de invitado."
+
+French: "La copie de votre compte sur nos serveurs n'est pas accessible depuis cet appareil, donc seul ce qui se trouve sur cet appareil est supprimé; si un compte n'est pas utilisé pendant 36 mois, nous le supprimons, et cela comprend les comptes d'invité."
+
+Know before you look: for this player the phone is wiped and the server copy is NOT deleted; it waits for the 36-month rule. Known limit (read from the code, not run): on a phone that had a guest account and then signed in to an existing account, after a forced sign-out and a restart the phone shows that earlier guest again; the wipe then also clears what the registered account left on the phone that was not uploaded. I know no way to reach the session-gone state by hand, so the checks are the previews and that nothing else changed.
+
+| Check | Do | Expect |
+|---|---|---|
+| SG1 | Xcode previews: `DeleteAccountView` "guest, session gone (S1)" and `GuestDeleteAccountExplanationCard` "guest, session gone (S1)" with its large-text version. | The new sentence as the card heading, two rows under it, nothing cut off. |
+| SG2 | A new guest: Profile, Delete Account, confirm. | The same card and the same "Your account has been deleted." as in your GD checks. |
+| SG3 | A Local Account (airplane mode at first launch): Delete Account. | Unchanged. |
+| SG4 | Added 2026-12-12. Optional, dev only, and it depends on timing: make a guest on a test phone and close the app. Firebase console (dev), Authentication: delete that anonymous user. Leave the app closed for over an hour, open it online, look at Profile. | Either "Local Account" (the app retired the guest by itself: nothing more to check), or still "Anonymous Account": then Delete Account shows the new sentence as the heading with two rows under it, and after Delete the same sentence again as an alert with OK; then a new player with a new name, and the age question at the next start. |
+
+**Added 2026-12-12 (about 17:50 EST): the sentence is approved (your word of 2026-12-12) and pc05 is in your tree, not committed.** It builds, and 89 of 89 tests of the account-deletion and text suites pass.
+
+What differs, all of it. Only one kind of player sees anything new: a guest whose sign-in is gone (no sign-in of any kind on the phone, no e-mail, no Apple or Google link). For that player:
+
+- Before: the usual Delete Account card, and Delete ended in "Error / This account can't be deleted right now. Please try again later." Nothing was deleted.
+- Now, the card: the bold heading is the new sentence. Two rows under it: "Your profile, XP, ranks, and achievements will be deleted, along with the trips and discoveries on this device." and "Virtual items and unlocks will be lost." The row "Trips you played stay on our servers, ..." and the small grey paragraph about records are not shown.
+- Now, Delete: no server call. Everything the app stored on the phone is deleted (all players, trips, finds, XP, achievements, and play that was waiting to upload). The push token is removed from the phone, the analytics data is reset, the age answer is cleared. A new player with a new name and avatar appears as a "Local Account"; the age question comes at the next start.
+- Now, the closing alert: its title is the same long sentence, with OK. So the sentence shows twice. Nobody has seen that alert on a screen (the Xcode preview shows the card only).
+- If the clean-up fails: "Error / Your account couldn't be deleted from this device. Please try again."
+- On the server nothing is touched or marked; that copy waits for the 36-month rule.
+- Unchanged texts that do not fit this one case exactly, for you to judge: the switch "I understand my account will be permanently deleted", the first row (it reads as if profile and XP are deleted everywhere), the button "Delete My Account", the dialog "Delete your account? / This cannot be undone.", and the VoiceOver hint of the Delete Account button on Profile.
+- Analytics: the same event as a Local Account deletion; the two cannot be told apart.
+
+Nothing differs for: a guest with a live sign-in, a Local Account, a registered adult, a child account, and a registered player whose sign-in ended (still the "can't be deleted right now" refusal).
+
+The known limit you accepted: a phone that had a guest and then signed in with e-mail and password to an existing account keeps the guest too. After a forced sign-out and a restart the phone shows that earlier guest; Delete now clears everything on the phone, including the registered account's play that had not uploaded. Before pc05 the same phone showed the refusal and lost nothing. Delete shows no "not uploaded" warning.
+
+One more rare case, read from the code and not run: a registered e-mail account whose copy on the phone has lost its e-mail (it can happen when one read fails at start-up) and whose sign-in then ends would be offered this wipe, with a sentence saying the server copy cannot be reached, although signing in again would reach it. Only what is on the phone would be lost.
+
+What I saw on my simulator with this build: an ordinary guest's Profile card and Delete Account screen are as before. I could not reach the session-gone state: after I cleared the simulator's keychain the app came back as a brand-new guest. The earlier line "I know no way to reach the session-gone state by hand" stands for a phone, except for SG4, which is read from the code and not run.
+
+### pc01. Welcome e-mail with the app icon (L59). Server only.
+
+Look first, no deploy needed: `.claude/previews/welcome-email-preview.html` (three languages, light and dark). Know before you look: the e-mail still goes out in English to everyone, because the server does not know the user's app language when it sends. The greeting is now "Hi <name>!". The footer line and the link to the website are new. The icon file on the website is about 1.2 MB for a small picture.
+
+| Check | Do | Expect |
+|---|---|---|
+| WE1 | Open the preview file. | Icon, the yellow WELCOME plate, four rows, the blue block, the safety note, in three languages. |
+| WE2 | After a dev deploy of `onUserProfileSendWelcomeEmail` (your word): create a NEW adult account with an inbox you can read. | One e-mail "[DEV] Welcome to RoadTrip Royale!" with the icon and "Hi <your username>!", in English. |
+| WE3 | The same e-mail in your mail app in dark mode. | Readable. |
+
+### pc04. An ended trip cannot be switched back to live (item 41 b). Server only.
+
+The case it protects is very hard to produce by hand, so the fix rests on server tests. On a phone you can only check that nothing else changed. Deploy `publishTripCanonicalState` to dev first (your word).
+
+| Check | Do | Expect |
+|---|---|---|
+| ET1 | Two phones, A as Driver: start a trip, find a plate, end the trip on A. | B sees the end and the recap as before. |
+| ET2 | A quick solo trip: find a plate, end it. | As today. |
+| ET3 | Cancel another trip. | As today. |
+
+### pc02 and pc03. Friend search leaves out an account marked for deletion (P1), and the family-closing order with the nightly finisher (L27 b). Server only. pc03 needs pc02.
+
+pc02 alone shows nothing on a phone. Together they need a FULL dev deploy of functions plus rules (your word; I read the worklog tail for another session's dev deploy first). New nightly job `finishInterruptedClosings`. Know before you look: Delete Account now writes a "deletion started" mark on the account first; a family whose close stopped is finished by the nightly job without a second tap; one e-mail with counts only goes to support@roadtriproyale.com after the first failed night.
+
+| Check | Do | Expect |
+|---|---|---|
+| FC1 | A registered adult who created a family with a child: Delete Account. | The account is deleted; the child's phone goes to restricted mode; in dev the family is inactive with no "closing" field. |
+| FC2 | From another account, search the deleted adult's username, now and a few minutes later. | Not found. |
+| FC3 | Delete family as creator with a child (J10-2, J10-4). | As before on the phone. |
+| FC4 | A new adult signs up; search for that username from another adult. | Found, as before. |
+| FC5 | The morning after the deploy I read the log. | "retention: interrupted closings pass" with nothing stuck and no index error; no e-mail. |
+
+### pc09. The server pays find XP it refuses today as too late (item 27). Server only.
+
+Know before you look: the find still does not count in the game; nobody else sees it. It is added to your own find count on the server, because otherwise the count your phone shows would drop by one. The trip's XP list on the phone keeps showing that find as pending; the total is right. Deploy `appendTripActivityEvent` to dev first (your word).
+
+| Check | Do | Expect |
+|---|---|---|
+| LX1 | Two phones in one game. A in airplane mode; note A's XP. B ends the game. On A, still offline, tap a plate you never found before. | A shows the find XP at once. |
+| LX2 | Airplane mode off on A, let it sync. | A's total stays the same; no drop, no second toast. |
+| LX3 | Delete and reinstall on A, or sign out and in. | The same total; the late find's XP is still there. |
+| LX4 | B's phone. | B does not see the find; the game's results are unchanged. |
+
+### pc10. Trip victory is decided per game (L32). Server, plus one test in the app.
+
+Know before you look: a Competitive game played alone never leads to Trip victory, even if someone joins later. If two played and one leaves before the trip ends, Trip victory is still paid. A game ended on dev before the deploy does not count: start a new trip. Deploy `appendTripActivityEvent` and `onActivityEventUpdateUserProgression` together (your word).
+
+| Check | Do | Expect |
+|---|---|---|
+| TV1 | A alone: a new trip, a game that is Competitive, find a plate, end the game. | Find XP and "+50 Game ended", no placement. |
+| TV2 | Invite B to that trip; a Collaborative game, both find a plate; end the game; A ends the trip. | No "Trip victory" on either phone. (Before: A got +25.) |
+| TV3 | A new trip with A and B; a game that is Competitive where A finds more; end the game. | A gets the placement and a win; B gets its place. |
+| TV4 | B leaves the trip; A ends the trip. | A gets "Trip victory" +25. |
+| TV5 | Through all of it. | No XP total and no GAMES WON number goes down; no "Trip victory" shows and then disappears. |
+
+### pc12. The server accepts "game ended" only once (L32). Server only.
+
+Know before you look: the first "game ended" that reaches the server decides that game's end XP. If it arrives while the Driver is alone, a later one cannot pay a place or a win. After Reset Game, the second round's end pays no place and no win. Who may end a game is unchanged. Deploy the same two functions as pc10, together (your word).
+
+| Check | Do | Expect |
+|---|---|---|
+| GE1 | A as Driver and B: a game that is Competitive, both find a plate, A presses End, then A ends the trip. | Each gets "+50 Game ended" once and one placement; nothing appears a second time. |
+| GE2 | A ends a game that is Competitive alone; B then joins; A ends the trip. | No first place and no win for that game on A; no second place on B. |
+| GE3 | A offline ends a game; the same account ends it on a second device; both come online. | Both settle with no error; +50 once. |
+
+### pc11. The two region achievements count different states (L29). App and server.
+
+Know before you look: your own dev account has about 69 different regions, so both stay unlocked; use a fresh account. Mexican states and territories count. Coast to Coast is still goal 63 with its old text; that number is your decision. Deploy `syncUserAchievementUnlocks` to dev first (your word).
+
+| Check | Do | Expect |
+|---|---|---|
+| RA1 | Fresh account: find Texas. Profile, Achievements. | Getting Started 1/10. |
+| RA2 | Undo Texas, find it again, find it again in a second game. | Still 1/10; the licence card's STATES & PROVINCES still 1. |
+| RA3 | Find 9 more different regions. | The popup once at the 10th; 10/10; +200 once after sync. |
+| RA4 | Delete and reinstall, sign in. | Still unlocked, no popup again, the total did not go down. |
+| RA5 | Your own dev account. | Both still unlocked, no new popup. |
+
+### pc13. The create form inside the Friends & Family gate. Nothing to test.
+
+It cannot close itself mid-step: the form has no step after the account is made. No change was made. One thing found beside it, your call: with no age answer stored, an under-13 answer at the form's age question closes the form onto the child's "Join a Family" screen (read from the code, not run).
+
+### pc14. The eleven failing test suites. Test code only, nothing to test on a phone.
+
+87 tests: 83 pass, 2 are marked as known issues, 2 stay red until you decide:
+- A "founder" tag coming from the purchase bridge is passed on by `EntitlementService`; only the real bridge drops it. Drop it in the service too (one line in the app), or move the test to the bridge?
+- `startTrip` throws when a trip holds two created games of one type. Fix `startTrip`, or drop the test as a state that cannot happen?
