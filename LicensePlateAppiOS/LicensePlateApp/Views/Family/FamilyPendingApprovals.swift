@@ -172,81 +172,48 @@ struct PendingApprovalRow: View {
         }
     }
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// Width the identity must keep for the header to stay side by side. Up to the default
-    /// text size it is the avatar alone, as before (the name may wrap beside the buttons).
-    /// Above it the name also needs a usable column, or a 390-point phone at xxxLarge wraps
-    /// it one fragment per line ("pe / nd- / in-…"); short of that, the header stacks.
-    private var sideBySideIdentityFloor: CGFloat {
-        dynamicTypeSize > .large ? 160 : 50
-    }
-
-    /// Who is asking, then the actions. Side by side as before at standard text sizes, as long
-    /// as the identity (see `sideBySideIdentityFloor`) and the buttons fit on one line;
-    /// otherwise, and always at accessibility sizes, the buttons go below the name, and
-    /// below each other when the pair is wider than the row. Side by side regardless, the
-    /// buttons' fixed widths pushed the whole row wider than the screen, and every line of the
-    /// row, consent block included, was cut off at both edges.
-    @ViewBuilder
-    private var header: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            stackedHeader
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    // The fit test measures the identity at `sideBySideIdentityFloor`, not its
-                    // full width: in the real layout the name wraps to make room for the buttons.
-                    identity
-                        .frame(idealWidth: sideBySideIdentityFloor, alignment: .leading)
-
-                    Spacer(minLength: 8)
-
-                    if isAwaitingGuardian {
-                        awaitingGuardianButtons
-                            .layoutPriority(1)
-                    } else {
-                        approvalButtons
-                            .layoutPriority(1)
-                    }
-                }
-
-                stackedHeader
+    /// L60 (owner 2026-12-11): the actions sit at the bottom of the card, after the child
+    /// section, so the captain reads the consent block before the buttons that act on it.
+    /// Side by side when the pair fits the row, below each other when it does not. Never
+    /// force them side by side: the buttons' fixed widths then pushed the whole row wider
+    /// than the screen, and every line of the row, consent block included, was cut off at
+    /// both edges (F-21, device pass 2026-11-19).
+    /// Owner 2026-12-12: the pair sits at the trailing edge of the card, Approve outermost
+    /// and Decline just before it. Stacked, both keep the trailing edge, Approve on top.
+    private var actionButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            approvalButtons
+            VStack(alignment: .trailing, spacing: 12) {
+                approveButton
+                declineButton
             }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    private var stackedHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            identity
-            if isAwaitingGuardian {
-                awaitingGuardianButtons
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    approvalButtons
-                    VStack(alignment: .leading, spacing: 12) {
-                        approveButton
-                        declineButton
-                    }
-                }
-            }
-        }
-    }
-
+    /// Who is asking, then (L60) what the captain reads, then the actions — top to bottom,
+    /// which is also the VoiceOver order. The identity has the full row width to itself, so
+    /// the name no longer wraps beside the buttons at large text sizes. The whole card is one
+    /// VoiceOver group labelled with the requester, so Approve / Decline / Cancel still
+    /// announce whose request they act on, as they did when they sat in the name's group.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(pendingApprovalAccessibilityLabel)
+            identity
 
             if isAwaitingGuardian {
                 awaitingGuardianLine
+
+                awaitingGuardianButtons
             } else {
                 expiryLine
 
                 childDeclarationSection
+
+                actionButtons
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(pendingApprovalAccessibilityLabel)
         .padding(.vertical, 8)
         .task(id: request.userId) {
             await resolveUserIfNeeded()
@@ -319,10 +286,11 @@ struct PendingApprovalRow: View {
         }
     }
 
+    /// Decline first, Approve last: Approve ends the row at the trailing edge.
     private var approvalButtons: some View {
         HStack(spacing: 12) {
-            approveButton
             declineButton
+            approveButton
         }
     }
 
@@ -573,6 +541,115 @@ struct PendingApprovalRow: View {
             onDecline: { true }
         )
     }
+}
+
+/// L60: Approve and Decline under the consent block, at an accessibility text size — the
+/// buttons go below each other when the pair is wider than the row; nothing is cut off.
+#Preview("Approval row — child declared, accessibility size") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-7", familyId: "fam", userId: "u7", requestedBy: "u7", method: .code),
+            stamp: PendingIdentityStamp(firestoreData: ["userName": "pending_pat", "avatarId": "scout_otter"]),
+            childTargetState: .notChild,
+            childDraft: ChildApprovalDraft(isChild: true),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+/// L60: an adult request at an accessibility text size — child switch, then the buttons.
+#Preview("Approval row — adult target, accessibility size") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-8", familyId: "fam", userId: "u8", requestedBy: "u8", method: .code),
+            stamp: PendingIdentityStamp(firestoreData: ["userName": "pending_pat", "avatarId": "scout_otter"]),
+            childTargetState: .notChild,
+            childDraft: .initial(for: .notChild),
+            canApprove: true,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+/// FR-59.1 + L60: waiting for the guardian — the waiting line, then Cancel at the bottom.
+#Preview("Approval row — awaiting guardian") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-9", familyId: "fam", userId: "u9", requestedBy: "u9", method: .code),
+            stamp: PendingIdentityStamp(firestoreData: ["userName": "pending_pat", "avatarId": "scout_otter"]),
+            childTargetState: .notChild,
+            childDraft: ChildApprovalDraft(isChild: true),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            isAwaitingGuardian: true,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { false },
+            onDecline: { true }
+        )
+    }
+}
+
+#Preview("Approval row — awaiting guardian, accessibility size") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-10", familyId: "fam", userId: "u10", requestedBy: "u10", method: .code),
+            stamp: PendingIdentityStamp(firestoreData: ["userName": "pending_pat", "avatarId": "scout_otter"]),
+            childTargetState: .notChild,
+            childDraft: ChildApprovalDraft(isChild: true),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            isAwaitingGuardian: true,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { false },
+            onDecline: { true }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility2)
 }
 
 /// FR-66(b): the state that used to approve with one tap and now cannot.
