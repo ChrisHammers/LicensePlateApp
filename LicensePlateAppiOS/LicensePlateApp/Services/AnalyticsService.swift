@@ -337,6 +337,13 @@ class AnalyticsService: AnalyticsLogging {
         case guestAccountDeletionCompleted(localOnly: Bool)
         case guestAccountDeletionFailed(error: String)
 
+        /// §3.1.1 item 26 — the player's answer to the unsynced-play warning before signing out
+        /// on this device. `surface`: profile_sign_out / family_adopt_here; `choice`:
+        /// wait_for_sync / sign_out_anyway. The warning has no neutral Cancel, so wait_for_sync
+        /// also counts every plain back-out. Fixed slugs, no PII. Registered adults only —
+        /// never logged from a child's device (FR-21).
+        case unsyncedPlayWarningChoice(surface: String, choice: String)
+
         // First-session quick solo onboarding funnel
         case onboardingStarted(flowVariant: String, offline: Bool)
         case onboardingStepViewed(stepId: String, stepIndex: Int, flowVariant: String)
@@ -559,6 +566,7 @@ class AnalyticsService: AnalyticsLogging {
             case .guestAccountDeletionRequested: return "guest_account_deletion_requested"
             case .guestAccountDeletionCompleted: return "guest_account_deletion_completed"
             case .guestAccountDeletionFailed: return "guest_account_deletion_failed"
+            case .unsyncedPlayWarningChoice: return "unsynced_play_warning_choice"
             case .onboardingStarted: return "onboarding_started"
             case .onboardingStepViewed: return "onboarding_step_viewed"
             case .onboardingAbandoned: return "onboarding_abandoned"
@@ -1077,6 +1085,8 @@ class AnalyticsService: AnalyticsLogging {
                 return ["local_only": localOnly]
             case .guestAccountDeletionFailed(let error):
                 return ["error": error]
+            case .unsyncedPlayWarningChoice(let surface, let choice):
+                return ["surface": surface, "choice": choice]
             case .onboardingStarted(let flowVariant, let offline):
                 return ["flow_variant": flowVariant, "offline": offline]
             case .onboardingStepViewed(let stepId, let stepIndex, let flowVariant):

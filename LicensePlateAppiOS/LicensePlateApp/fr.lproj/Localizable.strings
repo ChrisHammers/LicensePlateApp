@@ -557,6 +557,12 @@
 "Sign in to link additional accounts" = "Connectez-vous pour lier des comptes supplémentaires";
 "Sign In or Create Account" = "Se Connecter ou Créer un Compte";
 "Sign Out" = "Se Déconnecter";
+// §3.1.1 item 26 (owner ruling 2026-10-06): warn before signing out on this device while finds have not uploaded — warn and allow, never block. Shared by Profile Sign Out, the guardian's "Move to this device" and the adult transfer-code entry.
+"profile.sign_out_hint" = "Vous déconnecte de votre compte sur cet appareil";
+"unsynced_play.title" = "Vous avez des modifications non synchronisées";
+"unsynced_play.message" = "Certaines de vos trouvailles et modifications de voyage récentes ne sont pas encore synchronisées avec votre compte. Si vous vous déconnectez maintenant, elles seront perdues.";
+"unsynced_play.wait_for_sync" = "Attendre la synchronisation";
+"unsynced_play.sign_out_anyway" = "Se déconnecter quand même";
 "Changes will sync when you're online" = "Les modifications seront synchronisées lorsque vous serez en ligne";
 "Uploading..." = "Téléchargement...";
 "Closes the profile view" = "Ferme la vue du profil";
@@ -1693,6 +1699,7 @@
 "family.child.adopt_here.busy" = "Transfert sur cet appareil…";
 "family.child.adopt_here.confirm_title" = "Transférer %@ sur cet appareil?";
 "family.child.adopt_here.confirm_message" = "Cet appareil devient celui de %@, avec tous ses trajets, badges et points. Vous serez déconnecté de votre propre compte sur cet appareil seulement : votre compte ne change pas, et son ancien appareil se déconnectera d'ici une heure.";
+"family.child.adopt_here.confirm_message_unsynced" = "Cet appareil devient celui de %@, avec tous ses trajets, badges et points. Vous serez déconnecté de votre propre compte sur cet appareil seulement, et son ancien appareil se déconnectera d'ici une heure.";
 "family.child.adopt_here.confirm_button" = "Transférer %@ ici";
 "profile.transfer.adult_entry" = "Préparer cet appareil pour un enfant";
 "profile.transfer.adult_entry_hint" = "Entrez un code de transfert créé par le parent de l'enfant pour transférer son compte sur cet appareil";

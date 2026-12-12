@@ -557,6 +557,12 @@
 "Sign in to link additional accounts" = "Inicia sesión para vincular cuentas adicionales";
 "Sign In or Create Account" = "Iniciar Sesión o Crear Cuenta";
 "Sign Out" = "Cerrar Sesión";
+// §3.1.1 item 26 (owner ruling 2026-10-06): warn before signing out on this device while finds have not uploaded — warn and allow, never block. Shared by Profile Sign Out, the guardian's "Move to this device" and the adult transfer-code entry.
+"profile.sign_out_hint" = "Cierra la sesión de tu cuenta en este dispositivo";
+"unsynced_play.title" = "Tienes cambios sin sincronizar";
+"unsynced_play.message" = "Algunos de tus hallazgos y cambios de viaje recientes aún no se sincronizan con tu cuenta. Si cierras sesión ahora, se perderán.";
+"unsynced_play.wait_for_sync" = "Esperar la sincronización";
+"unsynced_play.sign_out_anyway" = "Cerrar sesión de todos modos";
 "Changes will sync when you're online" = "Los cambios se sincronizarán cuando estés en línea";
 "Uploading..." = "Subiendo...";
 "Closes the profile view" = "Cierra la vista de perfil";
@@ -1692,6 +1698,7 @@
 "family.child.adopt_here.busy" = "Pasando a este dispositivo…";
 "family.child.adopt_here.confirm_title" = "¿Pasar a %@ a este dispositivo?";
 "family.child.adopt_here.confirm_message" = "Este dispositivo pasará a ser de %@, con todos sus viajes, insignias y puntos. Tu sesión se cerrará solo en este dispositivo: tu cuenta no cambia, y su otro dispositivo cerrará sesión en menos de una hora.";
+"family.child.adopt_here.confirm_message_unsynced" = "Este dispositivo pasará a ser de %@, con todos sus viajes, insignias y puntos. Tu sesión se cerrará solo en este dispositivo, y su otro dispositivo cerrará sesión en menos de una hora.";
 "family.child.adopt_here.confirm_button" = "Pasar a %@ aquí";
 "profile.transfer.adult_entry" = "Preparar este dispositivo para un niño";
 "profile.transfer.adult_entry_hint" = "Ingresa un código de transferencia del padre o madre del niño para pasar su cuenta a este dispositivo";

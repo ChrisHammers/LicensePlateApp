@@ -58,6 +58,11 @@ class FamilySettingsViewModel: ObservableObject {
     /// registered adult to redeem (owner ruling 2, 2026-09-09); this is the flow that ruling
     /// exists for.
     @Published var childAdoptHereTarget: FamilyChildMemberTarget?
+    /// §3.1.1 item 26: the move signs the guardian out on this device, and their queued play
+    /// can never upload under the child's auth. Read when the
+    /// confirmation opens; the alert then adds the unsynced warning and a "Wait for sync"
+    /// choice (owner ruling 2026-10-06 — warn and allow, never block).
+    @Published private(set) var adoptHereHasUnsyncedPlay = false
     @Published private(set) var isAdoptingChildHere = false
     /// The one row whose control spins while its transfer runs (owner 2026-09-11: no busy
     /// state was visible); every other child row only disables through `isAdoptingChildHere`.
@@ -82,6 +87,7 @@ class FamilySettingsViewModel: ObservableObject {
     private let analytics: AnalyticsLogging
     private let currentYearProvider: () -> Int
     private let userRepository: UserRepository
+    private let unsyncedPlayQueue: UnsyncedPlayQueueAccess
     private var authService: FirebaseAuthService
     private var childProjectionObservation: AnyCancellable?
     private var consentPendingObservation: AnyCancellable?
@@ -98,7 +104,8 @@ class FamilySettingsViewModel: ObservableObject {
         childStatusService: FamilyChildStatusManaging? = nil,
         analytics: AnalyticsLogging = AnalyticsService.shared,
         currentYearProvider: @escaping () -> Int = { Calendar.current.component(.year, from: .now) },
-        userRepository: UserRepository = .shared
+        userRepository: UserRepository = .shared,
+        unsyncedPlayQueue: UnsyncedPlayQueueAccess? = nil
     ) {
         self.familyRepository = familyRepository
         self.authService = authService
@@ -106,6 +113,7 @@ class FamilySettingsViewModel: ObservableObject {
         self.analytics = analytics
         self.currentYearProvider = currentYearProvider
         self.userRepository = userRepository
+        self.unsyncedPlayQueue = unsyncedPlayQueue ?? .live
     }
 
     func setModelContext(_ context: ModelContext) {
@@ -459,7 +467,24 @@ class FamilySettingsViewModel: ObservableObject {
 
     func beginAdoptChildHere(_ target: FamilyChildMemberTarget) {
         guard canManageChildStatus(memberId: target.memberUserId) else { return }
+        let decision = UnsyncedPlayGuard.decision(reading: unsyncedPlayQueue.nonTerminalGameplaySessionIds)
+        DeviceTransferDiagnostics.log("adopt-here: unsynced-guard decision=\(decision)")
+        adoptHereHasUnsyncedPlay = decision != .proceed
         childAdoptHereTarget = target
+    }
+
+    static let adoptHereAnalyticsSurface = "family_adopt_here"
+
+    /// §3.1.1 item 26 "Wait for sync": the guardian stays signed in and the queue is retried now.
+    func waitForSyncInsteadOfAdoptingHere() async {
+        childAdoptHereTarget = nil
+        guard adoptHereHasUnsyncedPlay else { return }
+        adoptHereHasUnsyncedPlay = false
+        analytics.log(.unsyncedPlayWarningChoice(
+            surface: Self.adoptHereAnalyticsSurface,
+            choice: UnsyncedPlayGuard.Choice.waitForSync.rawValue
+        ))
+        await unsyncedPlayQueue.syncNow()
     }
 
     /// Mint a code for the child and redeem it on this very device. Both callables already
@@ -471,6 +496,13 @@ class FamilySettingsViewModel: ObservableObject {
 
     func adoptChildOnThisDevice(_ target: FamilyChildMemberTarget) {
         guard !isAdoptingChildHere else { return }
+        if adoptHereHasUnsyncedPlay {
+            adoptHereHasUnsyncedPlay = false
+            analytics.log(.unsyncedPlayWarningChoice(
+                surface: Self.adoptHereAnalyticsSurface,
+                choice: UnsyncedPlayGuard.Choice.signOutAnyway.rawValue
+            ))
+        }
         isAdoptingChildHere = true
         adoptingChildUserId = target.memberUserId
         Task { @MainActor in

@@ -219,6 +219,20 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
         await processPendingSyncItems()
     }
 
+    /// §3.1.1 item 26 "Wait for sync": the player asked to retry now rather than sign out on
+    /// this device with play still queued. Clears the backoff first (not the retry budget), as
+    /// consent does, because a plain flush skips every row still waiting out a backoff —
+    /// exactly the stuck rows the player was just warned about. Kept separate from the consent
+    /// resume so nothing consent-specific added there ever leaks into a user tap.
+    func retryGameplaySyncNow() async {
+        guard !processingSuspendedForPurge else {
+            GameplaySyncDiagnostics.log("flush.skip reason=suspended trigger=user_wait_for_sync")
+            return
+        }
+        _ = try? repository.clearGameplayRetryBackoff()
+        await processPendingSyncItems()
+    }
+
     /// The full COPPA FR-28 battery, for CHILD accounts only, in the order the failure
     /// modes demand. An adult never accumulates policy holds or restriction-driven
     /// cancels, so running this for them would only erase genuine give-up progress.

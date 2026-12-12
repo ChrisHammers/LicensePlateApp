@@ -49,7 +49,8 @@ protocol SyncQueueRepositoryProtocol: AnyObject {
     func resetStuckInProgressSyncItemsToPending() throws
     /// Clears `nextRetryAt` on failed gameplay rows so the next flush picks them up
     /// immediately. Used when the reason they were held has demonstrably gone away —
-    /// COPPA FR-28 consent, which retires an hour-long child-restriction backoff.
+    /// COPPA FR-28 consent, which retires an hour-long child-restriction backoff — and the
+    /// player's explicit "Wait for sync" (§3.1.1 item 26, `SyncCoordinator.retryGameplaySyncNow`).
     /// Returns the number of rows unblocked.
     ///
     /// Runs for EVERY family admission, child or adult (FR-28c shipped semantics).

@@ -8,10 +8,12 @@
 //  meaningful without the other and a reader debugging a transfer needs both in front of them.
 //
 //  ANALYTICS, FR-21. `IssueDeviceTransferCodeViewModel` runs on the GUARDIAN's own instance
-//  and logs a typed event; `AdoptDeviceTransferViewModel` runs only on a child's device and
-//  logs NOTHING — no success event, no failure event, no error string. An event that can only
-//  fire from a child session is the exact shape FR-21 forbids, and a failure event would be
-//  the most tempting one to add.
+//  and logs a typed event; `AdoptDeviceTransferViewModel` runs on the device becoming the
+//  child's and logs NOTHING — no success event, no failure event, no error string. An event
+//  that can only fire from a child session is the exact shape FR-21 forbids, and a failure
+//  event would be the most tempting one to add. The `.adult` sheet context (a registered
+//  adult's device, 2026-09-10) shares the rule: same surface, and on success the session is
+//  the child's.
 //
 
 import Combine
@@ -174,7 +176,7 @@ final class IssueDeviceTransferCodeViewModel: ObservableObject {
     }
 }
 
-// MARK: - Child side (new device)
+// MARK: - Child side (new device — the child's own, or a registered adult's `.adult` sheet)
 
 @MainActor
 final class AdoptDeviceTransferViewModel: ObservableObject {
@@ -183,11 +185,24 @@ final class AdoptDeviceTransferViewModel: ObservableObject {
     @Published private(set) var didAdopt = false
     @Published var errorMessage: String?
     @Published var showError = false
+    /// §3.1.1 item 26: the shared unsynced-play warning (`unsyncedPlayWarning`).
+    @Published var isUnsyncedWarningPresented = false
 
     private weak var authService: FirebaseAuthService?
+    /// §3.1.1 item 26 — true only for the `.adult` sheet. A registered adult's queued play is
+    /// left behind by the move and can never upload under the child's auth, so they are warned
+    /// first (owner ruling 2026-10-06 — warn and allow, never block). A child's or guest's
+    /// device moves its local play onto the child's uid, so the child side never asks.
+    var guardsUnsyncedPlay = false
+    private let unsyncedPlayQueue: UnsyncedPlayQueueAccess
 
-    func configure(authService: FirebaseAuthService) {
+    init(unsyncedPlayQueue: UnsyncedPlayQueueAccess? = nil) {
+        self.unsyncedPlayQueue = unsyncedPlayQueue ?? .live
+    }
+
+    func configure(authService: FirebaseAuthService, guardsUnsyncedPlay: Bool = false) {
         self.authService = authService
+        self.guardsUnsyncedPlay = guardsUnsyncedPlay
     }
 
     var canSubmit: Bool {
@@ -203,7 +218,33 @@ final class AdoptDeviceTransferViewModel: ObservableObject {
         }
     }
 
+    /// The submit tap. Reads the queue NOW. No analytics on any branch (FR-21, file header).
     func adopt() {
+        guard canSubmit else { return }
+        if guardsUnsyncedPlay {
+            let decision = UnsyncedPlayGuard.decision(reading: unsyncedPlayQueue.nonTerminalGameplaySessionIds)
+            DeviceTransferDiagnostics.log("adopt: unsynced-guard decision=\(decision)")
+            if decision != .proceed {
+                isUnsyncedWarningPresented = true
+                return
+            }
+        }
+        redeem()
+    }
+
+    /// "Sign out anyway": the adult accepted losing the unsynced play.
+    func adoptAnyway() {
+        isUnsyncedWarningPresented = false
+        redeem()
+    }
+
+    /// "Wait for sync": stay signed in, keep the sheet and the code, retry the queue now.
+    func waitForSync() async {
+        isUnsyncedWarningPresented = false
+        await unsyncedPlayQueue.syncNow()
+    }
+
+    private func redeem() {
         guard let authService, canSubmit else { return }
         let code = enteredCode.trimmingCharacters(in: .whitespacesAndNewlines)
         isRedeeming = true

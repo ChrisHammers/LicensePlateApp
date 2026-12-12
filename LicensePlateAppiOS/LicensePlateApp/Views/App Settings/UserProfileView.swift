@@ -360,6 +360,8 @@ struct UserProfileView: View {
 
     @StateObject private var lifetimeStatsViewModel: LifetimeStatsProfileViewModel
     @StateObject private var xpProgressViewModel: XpProgressViewModel
+    /// §3.1.1 item 26: owns Sign Out and its unsynced-play warning.
+    @StateObject private var signOutViewModel: ProfileSignOutViewModel
     @ObservedObject private var entitlementService = EntitlementService.shared
     @ObservedObject private var userProgressionRepository = UserProgressionRepository.shared
     @ObservedObject private var userProgressionService = UserProgressionService.shared
@@ -491,6 +493,7 @@ struct UserProfileView: View {
         let xpProgressVM = XpProgressViewModel(userId: user.id)
         _lifetimeStatsViewModel = StateObject(wrappedValue: lifetimeStatsVM)
         _xpProgressViewModel = StateObject(wrappedValue: xpProgressVM)
+        _signOutViewModel = StateObject(wrappedValue: ProfileSignOutViewModel(authService: authService))
     }
 
     private var gameLicense: UserDriversLicense {
@@ -767,16 +770,10 @@ struct UserProfileView: View {
                                   hint: "profile.transfer.adult_entry_hint".localized
                               )
 
-                              // Sign out button (only show if truly authenticated)
+                              // Sign out button (only show if truly authenticated). §3.1.1 item 26:
+                              // warns first when play has not synced (owner ruling 2026-10-06).
                               Button {
-                                  Task {
-                                      do {
-                                          try await authService.hardSignOutAndResetToGuest()
-                                      } catch {
-                                          errorMessage = error.localizedDescription
-                                          showError = true
-                                      }
-                                  }
+                                  Task { await signOutViewModel.requestSignOut() }
                               } label: {
                                   HStack {
                                       Text("Sign Out".localized)
@@ -787,6 +784,7 @@ struct UserProfileView: View {
                                       
                                       Image(systemName: "arrow.right")
                                           .font(.system(size: 14, weight: .semibold))
+                                          .accessibilityHidden(true)
                                   }
                                   .foregroundStyle(Color.red)
                                   .padding(.vertical, 12)
@@ -799,6 +797,11 @@ struct UserProfileView: View {
                               // Plain style: in a List row, default-style buttons all fire on a
                               // single row tap — sign-out must not trigger from the delete button.
                               .buttonStyle(.plain)
+                              .disabled(signOutViewModel.isSigningOut)
+                              .accessibleButton(
+                                  label: "Sign Out".localized,
+                                  hint: "profile.sign_out_hint".localized
+                              )
 
                               // Delete account (Guideline 5.1.1(v); ToS §15, Privacy Policy §11)
                               Button {
@@ -1026,6 +1029,22 @@ struct UserProfileView: View {
                 Button("OK".localized, role: .cancel) { }
             } message: {
                 Text(errorMessage)
+            }
+            .unsyncedPlayWarning(
+                isPresented: $signOutViewModel.isUnsyncedWarningPresented,
+                onWaitForSync: { Task { await signOutViewModel.waitForSync() } },
+                onSignOutAnyway: { Task { await signOutViewModel.signOutAnyway() } }
+            )
+            .alert(
+                "Error".localized,
+                isPresented: Binding(
+                    get: { signOutViewModel.errorMessage != nil },
+                    set: { if !$0 { signOutViewModel.errorMessage = nil } }
+                )
+            ) {
+                Button("OK".localized, role: .cancel) { }
+            } message: {
+                Text(signOutViewModel.errorMessage ?? "")
             }
             .onAppear {
                 lifetimeStatsViewModel.onAppear()

@@ -564,6 +564,12 @@
 "Sign in to link additional accounts" = "Sign in to link additional accounts";
 "Sign In or Create Account" = "Sign In or Create Account";
 "Sign Out" = "Sign Out";
+// §3.1.1 item 26 (owner ruling 2026-10-06): warn before signing out on this device while finds have not uploaded — warn and allow, never block. Shared by Profile Sign Out, the guardian's "Move to this device" and the adult transfer-code entry.
+"profile.sign_out_hint" = "Signs out of your account on this device";
+"unsynced_play.title" = "You have unsynced changes";
+"unsynced_play.message" = "Some of your recent finds and trip changes haven't synced to your account yet. If you sign out now, they will be lost.";
+"unsynced_play.wait_for_sync" = "Wait for sync";
+"unsynced_play.sign_out_anyway" = "Sign out anyway";
 "Changes will sync when you're online" = "Changes will sync when you're online";
 "Uploading..." = "Uploading...";
 "Closes the profile view" = "Closes the profile view";
@@ -1722,6 +1728,7 @@
 "family.child.adopt_here.busy" = "Moving to this device…";
 "family.child.adopt_here.confirm_title" = "Move %@ to this device?";
 "family.child.adopt_here.confirm_message" = "This device becomes %@'s, with all their trips, badges and points. You'll be signed out of your own account on this device only — nothing about your account changes, and their old device signs out within the hour.";
+"family.child.adopt_here.confirm_message_unsynced" = "This device becomes %@'s, with all their trips, badges and points. You'll be signed out of your own account on this device only, and their old device signs out within the hour.";
 "family.child.adopt_here.confirm_button" = "Move %@ here";
 "profile.transfer.adult_entry" = "Set up this device for a child";
 "profile.transfer.adult_entry_hint" = "Enter a transfer code from the child's parent to move their account to this device";

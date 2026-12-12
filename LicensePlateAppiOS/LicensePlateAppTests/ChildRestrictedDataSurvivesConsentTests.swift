@@ -626,6 +626,43 @@ struct ConsentResumePublishBeforeDrainTests {
         #expect(!queue.calls.contains("readCancelled"))
         #expect(queue.calls.contains("fetchPending"))
     }
+
+    /// §3.1.1 item 26 "Wait for sync": the user tap clears the backoff BEFORE the flush (a
+    /// plain flush skips every row still waiting out a backoff — the stuck rows the player
+    /// was just warned about), never the budget, and publishes nothing.
+    @Test func waitForSyncClearsBackoffThenDrainsAndNothingMore() async {
+        let queue = RecordingQueue()
+        queue.nonTerminalSessionIds = [UUID().uuidString]
+        let coordinator = SyncCoordinator(repository: queue)
+        var publishCount = 0
+        coordinator.setCanonicalSessionPublisher { _ in publishCount += 1 }
+
+        await coordinator.retryGameplaySyncNow()
+
+        #expect(publishCount == 0)
+        let clearIndex = queue.calls.firstIndex(of: "clearBackoff")
+        let fetchIndex = queue.calls.firstIndex(of: "fetchPending")
+        #expect(clearIndex != nil)
+        #expect(fetchIndex != nil)
+        if let clearIndex, let fetchIndex {
+            #expect(clearIndex < fetchIndex)
+        }
+        #expect(!queue.calls.contains("resetBudget"))
+        #expect(!queue.calls.contains("readCancelled"))
+    }
+
+    /// §3.1.1 item 26: while a sign-out purge holds the queue, "Wait for sync" must touch
+    /// nothing — no backoff cleared, no drain mid-wipe.
+    @Test func waitForSyncDoesNothingWhileSuspendedForPurge() async {
+        let queue = RecordingQueue()
+        let coordinator = SyncCoordinator(repository: queue)
+        coordinator.suspendProcessingForPurge()
+
+        await coordinator.retryGameplaySyncNow()
+
+        #expect(!queue.calls.contains("clearBackoff"))
+        #expect(!queue.calls.contains("fetchPending"))
+    }
 }
 
 // MARK: - R4. The drain's failure classification, pinned end to end

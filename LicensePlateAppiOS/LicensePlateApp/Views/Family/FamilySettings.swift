@@ -327,12 +327,31 @@ private struct FamilyChildManagementPresentations: ViewModifier {
                 ),
                 presenting: viewModel.childAdoptHereTarget
             ) { target in
-                Button("family.child.adopt_here.confirm_button".localized(target.displayName)) {
-                    viewModel.adoptChildOnThisDevice(target)
+                // §3.1.1 item 26 (owner ruling 2026-10-06): with play still waiting to upload,
+                // the same confirmation also warns, and its keep choice becomes "Wait for sync".
+                // The move stays available — warn and allow, never block.
+                if viewModel.adoptHereHasUnsyncedPlay {
+                    Button("unsynced_play.wait_for_sync".localized, role: .cancel) {
+                        Task { await viewModel.waitForSyncInsteadOfAdoptingHere() }
+                    }
+                    Button("family.child.adopt_here.confirm_button".localized(target.displayName), role: .destructive) {
+                        viewModel.adoptChildOnThisDevice(target)
+                    }
+                } else {
+                    Button("family.child.adopt_here.confirm_button".localized(target.displayName)) {
+                        viewModel.adoptChildOnThisDevice(target)
+                    }
+                    Button("Cancel".localized, role: .cancel) {}
                 }
-                Button("Cancel".localized, role: .cancel) {}
             } message: { target in
-                Text("family.child.adopt_here.confirm_message".localized(target.displayName))
+                // The dirty variant drops "nothing about your account changes": with play
+                // still queued, that is no longer true.
+                if viewModel.adoptHereHasUnsyncedPlay {
+                    Text("family.child.adopt_here.confirm_message_unsynced".localized(target.displayName)
+                         + "\n\n" + "unsynced_play.message".localized)
+                } else {
+                    Text("family.child.adopt_here.confirm_message".localized(target.displayName))
+                }
             }
             .onChange(of: viewModel.didAdoptChildHere) { _, done in
                 if done { dismiss() }

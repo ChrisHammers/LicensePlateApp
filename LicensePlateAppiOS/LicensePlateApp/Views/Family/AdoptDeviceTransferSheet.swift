@@ -2,7 +2,8 @@
 //  AdoptDeviceTransferSheet.swift
 //  LicensePlateApp
 //
-//  COPPA v3 FR-84 (F-41) — the CHILD's side of a device transfer, on the new device.
+//  COPPA v3 FR-84 (F-41) — the CHILD's side of a device transfer, on the new device (held by
+//  the child, or by a registered adult — `Context.adult`).
 //
 //  Chrome deliberately mirrors `JoinFamilySheet`: the same uppercase code field, the same
 //  inline-error-plus-alert pair, the same busy label. A child who has entered a family code
@@ -17,8 +18,8 @@
 //  happen to the old device, because a child who is surprised by their other tablet signing
 //  out will ask an adult, and the adult should already have been told.
 //
-//  Analytics: NONE. This surface exists only on a child's device, so any event it emitted —
-//  including a failure event — would be the FR-21 shape exactly.
+//  Analytics: NONE. This surface makes the device a child's, so any event it emitted —
+//  including a failure event — would be the FR-21 shape exactly; the `.adult` context too.
 //
 
 import SwiftUI
@@ -98,7 +99,15 @@ struct AdoptDeviceTransferSheet: View {
             } message: {
                 Text(viewModel.errorMessage ?? "")
             }
-            .onAppear { viewModel.configure(authService: authService) }
+            // §3.1.1 item 26: only the `.adult` sheet ever raises it (see `guardsUnsyncedPlay`).
+            .unsyncedPlayWarning(
+                isPresented: $viewModel.isUnsyncedWarningPresented,
+                onWaitForSync: { Task { await viewModel.waitForSync() } },
+                onSignOutAnyway: { viewModel.adoptAnyway() }
+            )
+            .onAppear {
+                viewModel.configure(authService: authService, guardsUnsyncedPlay: context == .adult)
+            }
             .onChange(of: viewModel.enteredCode) { _, _ in
                 viewModel.normalizeEnteredCode()
             }
