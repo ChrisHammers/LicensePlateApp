@@ -1880,6 +1880,20 @@ What differs, all of it: (1) the e-mail is in Spanish or French when the app was
 
 For you to judge, nothing changed: in Spanish and French the page shows the tagline twice in two wordings (the e-mail's at the top, the website's own in the footer); the French e-mail and page put a space before "!", the rest of the French website does not; the page says "Your account is ready" to any visitor.
 
+### pc17. The under-13 answer on the join card: two large buttons (L76). App only. PASSED AND COMMITTED 2026-12-13 (`4464f48c`).
+
+**2026-12-13 (about 11:40 EST), your words: "I am hvaing a hard time clicking the "Yes, under 13" an "No 13 or older" buttons when on a real phone, wiht a single pending approval. Investigate and fix."** The answer was one small switch, 31 points tall. It is now two buttons, each as wide as the card and 48 points tall, one under the other, with a round mark that fills on the one you chose. Same words, same meaning, nothing chosen at first. The card is taller, so Approve and Decline sit lower. Nothing else on the card changes. Build and run from Xcode first.
+
+| Check | Do | Expect |
+|---|---|---|
+| PA1 | A child account asks to join your family (one pending request). Open Pending Approvals. | Under "Is this member a child (under 13)?" two wide buttons, "Yes, under 13" and "No, 13 or older", neither chosen. |
+| PA2 | Tap "Yes, under 13" once, with your thumb, as you normally would. Then "No, 13 or older". Repeat a few times, also right after the sheet opens. | Every tap lands the first time. The chosen button turns solid blue with a filled mark. Yes shows the consent block; No shows the correction block. |
+| PA3 | Choose Yes, fill the consent block, Approve. | As before. |
+| PA4 | Phone at a large text size (Settings, Display, Text Size). | The two buttons grow, the words wrap inside them, nothing is cut off. |
+
+If a tap still does not land on the phone, tell me which button and whether it was right after opening; I add a trace and read your log before changing anything else.
+
+
 ### pc16. The trip button of the welcome e-mail (L73). App, server and website. PASSED AND COMMITTED 2026-12-13 (`6cbf9245`).
 
 **2026-12-13 (about 10:10 EST): ST1 to ST9 PASSED (your words); committed on your word as `6cbf9245`. If a web address ever opens the page instead of the app again right after a change to the website file: Apple's server keeps a miss for one hour; run from Xcode once more after that (duty F22).**
@@ -1924,6 +1938,8 @@ The case it protects is very hard to produce by hand, so the fix rests on server
 | ET3 | Cancel another trip. | As today. |
 
 ### pc02 and pc03. Friend search leaves out an account marked for deletion (P1), and the family-closing order with the nightly finisher (L27 b). Server only. pc03 needs pc02.
+
+**2026-12-13 (about 11:55 EST): you ran FC1 to FC4 and they worked, but the two changes were NOT in your tree and NOT on dev at that time, so that run used today's code. Repeat FC1 to FC4 after "move it in and deploy".**
 
 pc02 alone shows nothing on a phone. Together they need a FULL dev deploy of functions plus rules (your word; I read the worklog tail for another session's dev deploy first). New nightly job `finishInterruptedClosings`. Know before you look: Delete Account now writes a "deletion started" mark on the account first; a family whose close stopped is finished by the nightly job without a second tap; one e-mail with counts only goes to support@roadtriproyale.com after the first failed night.
 
