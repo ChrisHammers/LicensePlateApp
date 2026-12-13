@@ -142,6 +142,8 @@ struct PendingApprovalRow: View {
     let onApprove: () async -> Bool
     let onDecline: () async -> Bool
     @State private var resolvedUser: AppUser?
+    /// The radio mark of the yes/no tiles: 20 pt at the default text size, growing with the text.
+    @ScaledMetric(relativeTo: .subheadline) private var choiceGlyphSize: CGFloat = 20
 
     private var displayUser: AppUser? {
         request.user ?? resolvedUser
@@ -435,29 +437,79 @@ struct PendingApprovalRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// FR-25: the required yes/no answer, as two separate choice tiles.
+    ///
+    /// Device report 2026-12-13 (owner: "I am having a hard time clicking the "Yes, under 13"
+    /// and "No 13 or older" buttons when on a real phone"): this was a segmented control,
+    /// measured at about 31 pt tall, that took a touch only inside that band. Each tile is a
+    /// plain SwiftUI Button at least 48 pt tall and as wide as the card, with the whole tile as
+    /// its target (the consent checkboxes' pattern), one under the other in every language and
+    /// at every text size. Same strings, same answer (`onIsChildChange`), nothing chosen
+    /// at first; the chosen tile is filled AND carries the filled radio mark, so the state
+    /// never rests on colour alone. The labels are bold at subheadline size (large text for
+    /// contrast purposes): white on the chosen fill and the theme blue on the card both clear
+    /// 3:1 in light and dark, as does the unchosen tile's full-strength border.
     private var explicitChoicePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("family.child.choice_label".localized)
                 .font(.system(.footnote, design: .rounded))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Picker(
-                "family.child.choice_label".localized,
-                selection: Binding(
-                    get: { childDraft.isChild },
-                    set: { if let value = $0 { onIsChildChange(value) } }
-                )
-            ) {
-                Text("family.child.choice_is_child".localized).tag(Bool?.some(true))
-                Text("family.child.choice_not_child".localized).tag(Bool?.some(false))
+            VStack(spacing: 8) {
+                choiceTile(isChildAnswer: true)
+                choiceTile(isChildAnswer: false)
             }
-            .pickerStyle(.segmented)
-            .disabled(isDisabled)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("family.child.choice_label".localized)
-            .accessibilityHint("family.child.choice_hint".localized)
         }
+    }
+
+    private func choiceTile(isChildAnswer: Bool) -> some View {
+        let isSelected = childDraft.isChild == isChildAnswer
+        let title = (isChildAnswer
+            ? "family.child.choice_is_child"
+            : "family.child.choice_not_child").localized
+        return Button {
+            onIsChildChange(isChildAnswer)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: choiceGlyphSize))
+                Text(title)
+                    .font(.system(.subheadline, design: .rounded))
+                    .fontWeight(.bold)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isSelected ? Color.white : Color.Theme.primaryBlue)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? Color.Theme.primaryBlue : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.Theme.primaryBlue, lineWidth: isSelected ? 0 : 1.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.5 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(
+            isSelected
+                ? "family.child.a11y.checked".localized
+                : "family.child.a11y.unchecked".localized
+        )
+        .accessibilityHint("family.child.choice_hint".localized)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var pendingApprovalAccessibilityLabel: String {
@@ -740,6 +792,31 @@ struct PendingApprovalRow: View {
             onDecline: { true }
         )
     }
+}
+
+#Preview("Approval row — sticky child target, answered, accessibility size") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-3b", familyId: "fam", userId: "u3b", requestedBy: "u3b", method: .code),
+            childTargetState: .alreadyChild,
+            childDraft: ChildApprovalDraft(isChild: true),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
 }
 
 #Preview("Approval row — sticky child target") {
