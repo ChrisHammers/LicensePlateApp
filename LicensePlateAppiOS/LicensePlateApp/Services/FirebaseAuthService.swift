@@ -3287,6 +3287,20 @@ class FirebaseAuthService: ObservableObject {
         }
 
         guard !contact.isEmpty else { return }
+        // L59: the welcome e-mail follows the app's language; never stored for a child
+        // session. Only rides on a write that happens anyway (after the guard above).
+        switch WelcomeEmailLanguagePolicy.decision(
+            writeCarriesEmail: contact["email"] != nil,
+            isChildSession: ChildRestrictedModeService.shared.isChildAccountSession,
+            appLocalization: FamilyChildStatusPayload.appLocalization
+        ) {
+        case .write(let language):
+            contact[WelcomeEmailLanguagePolicy.languageField] = language
+        case .remove:
+            contact[WelcomeEmailLanguagePolicy.languageField] = FieldValue.delete()
+        case .leaveAlone:
+            break
+        }
         contact["updatedAt"] = FieldValue.serverTimestamp()
         try await db.collection("users").document(userId)
             .collection("private").document("contact")

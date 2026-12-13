@@ -29,6 +29,7 @@ import {
   profileEmailChanged,
   redactEmailAddresses,
   shouldSuppressWelcomeEmailForChild,
+  welcomeEmailLanguageFromContact,
 } from "./welcomeEmailCore";
 
 const db = admin.firestore();
@@ -125,9 +126,12 @@ export const onUserProfileSendWelcomeEmail = functions
       return;
     }
 
+    // L59: the app writes its language ("en" / "es" / "fr") into private/contact with the
+    // e-mail address (never for a child session); missing or unknown is English.
     const emailContent = buildWelcomeEmailContent(
       profile,
-      welcomeEmailEnvLabel.value()
+      welcomeEmailEnvLabel.value(),
+      welcomeEmailLanguageFromContact(after)
     );
     // COPPA FR-35(a): Cloud Logging must not receive the plaintext address.
     console.log(
