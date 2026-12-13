@@ -1927,7 +1927,7 @@ Your words: "So the founder issue is that the app allows the Purchase side to sa
 
 **2026-12-12 (about 20:30 EST): committed on your word, `b924ddb9` (Founder and the consented child's tag, three files). Not pushed.**
 
-### pc04. An ended trip cannot be switched back to live (item 41 b). Server only. IN YOUR TREE, not committed, NOT ON DEV YET.
+### pc04. An ended trip cannot be switched back to live (item 41 b). Server only. PASSED AND COMMITTED 2026-12-13 (`b9f296ee`); on dev since 12:30 EST.
 
 **2026-12-13 (about 12:25 EST): placed in your tree on your word (two server files). NOT deployed: the checks below, run now, show today's code (a baseline, as you did for the family closing). Say "deploy" and I put the one function `publishTripCanonicalState` on dev; then repeat ET1 to ET3. The phone should behave exactly as before in all three; the case the fix protects (the server ends a trip while the Driver's phone still thinks it is live) cannot be made by hand and rests on the server tests and seven checks against a real database on the local emulator.**
 
@@ -1937,7 +1937,7 @@ The case it protects is very hard to produce by hand, so the fix rests on server
 |---|---|---|
 | ET1 | Two phones, A as Driver: start a trip, find a plate, end the trip on A. | B sees the end and the recap as before. |
 | ET2 | A quick solo trip: find a plate, end it. | As today. |
-| ET3 | Cancel another trip. | As today. |
+| ET3 | Delete a trip instead of ending it: make a new trip (not the one from ET1 or ET2), open its Trip Settings (the gear), tap Delete Trip, confirm. ("Cancel" was the code's word for Delete Trip; reworded 2026-12-13 on your question.) | As today: the trip is gone from Active Trips, with no recap. |
 
 ### pc02 and pc03. Friend search leaves out an account marked for deletion (P1), and the family-closing order with the nightly finisher (L27 b). Server only. PASSED AND COMMITTED 2026-12-13 (`4fe3bde2`, `15b5ba6b`); FC5 is mine on 2026-12-14.
 
