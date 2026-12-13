@@ -24,6 +24,17 @@ const CLIENT_METADATA: ClientMetadata = {
   clientAppBuild: "42",
 };
 
+/** The writer stages into the caller's transaction (owner order 2026-12-05, L27 (b)). */
+async function revokeInTransaction(
+  db: FakeFirestore,
+  input: Parameters<typeof writeChildMembershipRevocation>[2]
+): Promise<void> {
+  const firestore = asFirestore(db);
+  await firestore.runTransaction((transaction) =>
+    writeChildMembershipRevocation(firestore, transaction, input)
+  );
+}
+
 function auditRows(db: FakeFirestore): Array<Record<string, unknown>> {
   return db
     .docPathsMatching((path) => path.startsWith("audit_logs/"))
@@ -34,7 +45,7 @@ describe("childConsent writers", () => {
   it("REVOKED rows accept every enumerated exit reason and omit clientMetadata on background paths", async () => {
     const db = new FakeFirestore();
     for (const reason of CHILD_CONSENT_REVOCATION_REASONS) {
-      await writeChildMembershipRevocation(asFirestore(db), {
+      await revokeInTransaction(db, {
         familyId: "fam1",
         childUserId: "kid",
         actorId: "actor",
@@ -84,7 +95,7 @@ describe("childConsent writers", () => {
   it("refuses to persist metadata carrying an email-like value (runtime PII guard)", async () => {
     const db = new FakeFirestore();
     await expect(
-      writeChildMembershipRevocation(asFirestore(db), {
+      revokeInTransaction(db, {
         familyId: "fam1",
         childUserId: "kid",
         actorId: "actor",
@@ -109,7 +120,7 @@ describe("FR-73: REVOKED deletes the child's push routing doc", () => {
     db: FakeFirestore,
     reason: (typeof CHILD_CONSENT_REVOCATION_REASONS)[number] = "parent_removed_child"
   ): Promise<void> {
-    await writeChildMembershipRevocation(asFirestore(db), {
+    await revokeInTransaction(db, {
       familyId: "fam1",
       childUserId: "kid",
       actorId: "parent",
@@ -202,5 +213,76 @@ describe("FR-73: REVOKED deletes the child's push routing doc", () => {
     const guardianship = db.store.get("users/kid/private/guardianship")!;
     expect(typeof guardianship.endedAtMillis).toBe("number");
     expect(guardianship.endedReason).toBe("parent_removed_child");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Owner order 2026-12-05 (L27 (b)): the writer stages into the caller's transaction
+// ---------------------------------------------------------------------------
+
+describe("writeChildMembershipRevocation stages into the caller's transaction", () => {
+  const GUARDIANSHIP_PATH = "users/kid/private/guardianship";
+  const input = {
+    familyId: "fam1",
+    childUserId: "kid",
+    actorId: "parent",
+    actorRole: "captain",
+    method: "remove_family_member",
+    reason: "parent_removed_child",
+    clientMetadata: null,
+  };
+
+  it("a failed commit lands nothing: no record end, no token delete, no REVOKED row", async () => {
+    const db = new FakeFirestore();
+    db.store.set("users/kid/private/fcm", { token: "child-token" });
+    db.store.set(GUARDIANSHIP_PATH, { familyId: "fam1", guardianUid: "parent" });
+    db.failNextCommit();
+
+    await expect(revokeInTransaction(db, input)).rejects.toThrow(/simulated commit failure/);
+
+    expect(db.store.get(GUARDIANSHIP_PATH)?.endedAtMillis).toBeUndefined();
+    expect(db.store.has("users/kid/private/fcm")).toBe(true);
+    expect(auditRows(db)).toHaveLength(0);
+  });
+
+  it("FR-62 (C4): a guardianship read failure stops the whole exit instead of being logged around", async () => {
+    const db = new FakeFirestore();
+    db.store.set("users/kid/private/fcm", { token: "child-token" });
+    const firestore = asFirestore(db);
+
+    await expect(
+      firestore.runTransaction(async (transaction) => {
+        const failing = {
+          get: async () => {
+            throw new Error("guardianship read failed");
+          },
+          update: transaction.update.bind(transaction),
+          delete: transaction.delete.bind(transaction),
+          set: transaction.set.bind(transaction),
+        } as unknown as typeof transaction;
+        await writeChildMembershipRevocation(firestore, failing, input);
+      })
+    ).rejects.toThrow(/guardianship read failed/);
+
+    expect(db.store.has("users/kid/private/fcm")).toBe(true);
+    expect(auditRows(db)).toHaveLength(0);
+  });
+
+  it("first end wins: a record ended by another family's exit is not restamped", async () => {
+    const db = new FakeFirestore();
+    db.store.set(GUARDIANSHIP_PATH, {
+      familyId: "fam1",
+      guardianUid: "parent",
+      endedAtMillis: 123,
+      endedReason: "family_inactivated",
+    });
+
+    await revokeInTransaction(db, input);
+
+    expect(db.store.get(GUARDIANSHIP_PATH)).toMatchObject({
+      endedAtMillis: 123,
+      endedReason: "family_inactivated",
+    });
+    expect(auditRows(db)).toHaveLength(1);
   });
 });

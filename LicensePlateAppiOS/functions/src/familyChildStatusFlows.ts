@@ -36,9 +36,9 @@ import {
 } from "./childAccountCore";
 import {
   writeChildConsentCorrected,
-  writeChildMembershipRevocation,
   writeChildRegistrationDeclared,
 } from "./childConsent";
+import { exitFamilyMembershipInOneWrite } from "./familyClosing";
 import {
   createMemberFlagConsentRequest,
   resolveGuardianEmailByUid,
@@ -488,30 +488,44 @@ export async function requestChildDataDeletionFlow(
 
   // Membership exit next, with the FR-30 reason. The deletion machinery below then
   // sees no remaining membership and cannot double-write a generic exit record.
-  const batch = db.batch();
-  batch.delete(childMemberRef);
-  batch.update(
-    childUserRef,
-    familyMembershipLeaveUserUpdate({
-      isRetiredGeneral: childUserDoc.data()?.isRetiredGeneral === true,
-      isChild: true,
-    })
-  );
-  await batch.commit();
-
-  // Exactly one REVOKED per membership end: only the pass that actually ended a live
-  // membership writes it. A retry (member already gone) and an ex-member deletion
-  // (their removal wrote its own row) both skip.
+  //
+  // Exactly one REVOKED per membership end: only the pass that actually ends a live
+  // membership writes it, and since the owner order (2026-12-05, L27 (b)) it lands in the
+  // SAME write as the member-row delete and the leave update. A stop can no longer leave the
+  // membership ended without its row; a retry (member already gone) and an ex-member
+  // deletion (their removal wrote its own row) both skip.
   if (memberExistedAtEntry) {
-    await writeChildMembershipRevocation(db, {
+    await exitFamilyMembershipInOneWrite(db, {
       familyId,
-      childUserId,
-      actorId,
-      actorRole,
-      method: "request_child_data_deletion",
-      reason: "parent_requested_deletion",
-      clientMetadata,
+      memberId: childUserId,
+      requireMemberRow: true,
+      plan: ({ userData }) => ({
+        leaveUpdate: familyMembershipLeaveUserUpdate({
+          isRetiredGeneral: userData?.isRetiredGeneral === true,
+          isChild: true,
+        }),
+        consentEnd: {
+          familyId,
+          childUserId,
+          actorId,
+          actorRole,
+          method: "request_child_data_deletion",
+          reason: "parent_requested_deletion",
+          clientMetadata,
+        },
+      }),
     });
+  } else {
+    const batch = db.batch();
+    batch.delete(childMemberRef);
+    batch.update(
+      childUserRef,
+      familyMembershipLeaveUserUpdate({
+        isRetiredGeneral: childUserDoc.data()?.isRetiredGeneral === true,
+        isChild: true,
+      })
+    );
+    await batch.commit();
   }
 
   const deletion = await executeAccountDeletionForUser(

@@ -41,7 +41,6 @@
 
 import * as admin from "firebase-admin";
 import { executeAccountDeletionForUser } from "./accountDeletion";
-import { hasPendingDeletionMarker } from "./accountDeletionCore";
 import {
   ProvisionalChildCleanupDeps,
   hasLiveJoinRequest,
@@ -164,6 +163,22 @@ export async function stampMissingLastSignInDate(
   });
 }
 
+/**
+ * C6 (2026-12-05): true only when a PARENT asked for this account's deletion, that is when
+ * `pendingDeletionRequestedBy` is set and is not the account's own uid. A mark the account
+ * wrote for its own deletion (`deleteAccount`, `runGuestAccountDeletion`) does not count: a
+ * self-deletion that stopped half-way is finished by this sweep at 36 months like any other
+ * inactive account, so RETENTION_POLICY.md row 11 stays true for it. The nightly
+ * `finishInterruptedClosings` reports such a stuck deletion long before that.
+ */
+export function hasParentDirectedDeletionMarker(
+  data: Record<string, unknown> | undefined | null,
+  userId: string
+): boolean {
+  const requestedBy = data?.pendingDeletionRequestedBy;
+  return typeof requestedBy === "string" && requestedBy.length > 0 && requestedBy !== userId;
+}
+
 export interface InactiveAccountSweepResult {
   scanned: number;
   deleted: number;
@@ -186,10 +201,11 @@ export interface InactiveAccountSweepResult {
  *    real-Firestore case where an explicit `null` sorts BELOW a Timestamp and so is returned
  *    by a `<` query it has no business matching.)
  *  - stamp not actually older      → the account signed in between the page read and here.
- *  - pending-deletion marker       → FR-63(b): a parent already lawfully asked (or a guest
- *    asked for its own deletion), and that cascade owns this account. Racing it would
- *    re-attribute that deletion to the schedule and split one deletion's audit lineage across
- *    two actors.
+ *  - parent-directed deletion mark → FR-63(b): a parent already lawfully asked, and that
+ *    cascade owns this account. Racing it would re-attribute that deletion to the schedule and
+ *    split one deletion's audit lineage across two actors. The account's OWN mark (a person's
+ *    or a guest's own deletion that stopped) is NOT a skip (C6, 2026-12-05): the sweep
+ *    finishes that deletion, so a stuck self-deletion is never kept beyond the window.
  *  - live join request             → a consent decision is in flight (`hasLiveJoinRequest`
  *    honors BOTH live statuses incl. awaiting_guardian — the child whose guardian's
  *    confirmation email sits unread is the last account any sweep may touch).
@@ -266,7 +282,7 @@ export async function sweepInactiveAccounts(
         result.skipped.notInactive += 1;
         continue;
       }
-      if (hasPendingDeletionMarker(data)) {
+      if (hasParentDirectedDeletionMarker(data, doc.id)) {
         result.skipped.pendingDeletion += 1;
         continue;
       }

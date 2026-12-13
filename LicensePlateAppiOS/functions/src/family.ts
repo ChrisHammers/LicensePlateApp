@@ -29,7 +29,6 @@ import {
 } from "./childAccountCore";
 import {
   CROSS_FAMILY_JOIN_REQUEST_LIMIT,
-  JOIN_REQUEST_PENDING_STATUS,
   JOIN_REQUEST_SUPERSEDED_STATUS,
   PENDING_FAMILY_REQUEST_FIELD,
   assertGuardianClearSeasoning,
@@ -45,11 +44,13 @@ import {
   pendingRequestIdentityRemoval,
   stageJoinRequestRetirement,
 } from "./pendingJoinRequestExpiry";
-import {
-  writeChildConsentCorrected,
-  writeChildMembershipRevocation,
-} from "./childConsent";
+import { writeChildConsentCorrected } from "./childConsent";
 import { sweepLiveTripsAfterFamilyMembershipExit } from "./childTripRosterInvariants";
+import {
+  closeFamilyInOwnerOrder,
+  closeShapeForMethod,
+  exitFamilyMembershipInOneWrite,
+} from "./familyClosing";
 import { assertCallerIsNotChild } from "./childAccessGuards";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import { ALREADY_IN_FAMILY_REASON, INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
@@ -1429,47 +1430,47 @@ export const removeFamilyMember = enforcedCallable(
       throw new functions.https.HttpsError(decision.code, decision.message);
     }
 
-    const batch = db.batch();
-
-    // Remove member
-    batch.delete(targetMemberDoc.ref);
-
-    // Clear activeFamilyId if not retired general; sticky-flag for legacy members
-    const userDoc = await db.collection("users").doc(memberId).get();
-    const userData = userDoc.data();
-    if (userData) {
-      batch.update(
-        db.collection("users").doc(memberId),
-        familyMembershipLeaveUserUpdate({
-          isRetiredGeneral: !!userData.isRetiredGeneral,
-          isChild: targetWasChild || userData.isChildAccount === true,
-        })
-      );
-    }
-
-    await batch.commit();
-
-    await writeAuditLog({
-      eventType: "AUDIT_FAMILY_MEMBER_REMOVED",
-      actorId: userId,
-      subjectType: "family",
-      subjectId: familyId,
-      metadata: { removedMemberId: memberId, role: targetMemberRole },
-      clientMetadata,
+    // ONE write (owner order 2026-12-05, L27 (b)): the member row, the leave update (clear
+    // activeFamilyId if not retired general; sticky-flag for legacy members),
+    // AUDIT_FAMILY_MEMBER_REMOVED, and for a flagged child the consent end — consent is
+    // revoked, the sticky `isChildAccount` flag is untouched (protection persists, collection
+    // stops). Before the write the member row exists, so a retry passes the check above;
+    // after it everything is done. A runner that finds the row gone writes nothing.
+    const exit = await exitFamilyMembershipInOneWrite(db, {
+      familyId,
+      memberId,
+      requireMemberRow: true,
+      plan: ({ memberData, userData }) => ({
+        leaveUpdate: familyMembershipLeaveUserUpdate({
+          isRetiredGeneral: !!userData?.isRetiredGeneral,
+          isChild: targetWasChild || userData?.isChildAccount === true,
+        }),
+        auditRows: [
+          {
+            eventType: "AUDIT_FAMILY_MEMBER_REMOVED",
+            actorId: userId,
+            subjectType: "family",
+            subjectId: familyId,
+            metadata: { removedMemberId: memberId, role: targetMemberRole },
+            clientMetadata,
+          },
+        ],
+        consentEnd:
+          targetWasChild || memberData?.isChild === true
+            ? {
+                familyId,
+                childUserId: memberId,
+                actorId: userId,
+                actorRole: isSelf ? targetMemberRole : memberRole,
+                method: "remove_family_member",
+                reason: isSelf ? "member_left_family" : "parent_removed_child",
+                clientMetadata,
+              }
+            : null,
+      }),
     });
-
-    // COPPA FR-6: a flagged child's membership just ended — consent is revoked, the
-    // sticky `isChildAccount` flag is untouched (protection persists, collection stops).
-    if (targetWasChild) {
-      await writeChildMembershipRevocation(db, {
-        familyId,
-        childUserId: memberId,
-        actorId: userId,
-        actorRole: isSelf ? targetMemberRole : memberRole,
-        method: "remove_family_member",
-        reason: isSelf ? "member_left_family" : "parent_removed_child",
-        clientMetadata,
-      });
+    if (!exit.written) {
+      throw new functions.https.HttpsError("not-found", "Member not found");
     }
 
     // COPPA FR-69(b): the roster this member left is not the only roster they are on. A
@@ -1620,147 +1621,33 @@ export const inactivateFamily = enforcedCallable(
       );
     }
 
-    const batch = db.batch();
-
-    // Mark family as inactive
-    batch.update(familyDoc.ref, {
-      status: "inactive",
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
-    // Get all members
-    const membersSnapshot = await db
-      .collection(`families/${familyId}/members`)
-      .get();
-
-    // FR-88: a family that stops existing stops deciding. Undecided join requests used to be
-    // simply ORPHANED here — the row survived in a subcollection nobody would ever open
-    // again, and the requester (a child, in the case that matters) kept the "waiting for your
-    // family's approval" state with no captain left to end it. That is the same stranding the
-    // decline branch above fixes, arriving by a different door, so it is closed the same way:
-    // the rows go terminal and every requester's server stamp goes with them, in this batch.
+    // Owner order 2026-12-05 (L27 (b)), in familyClosing.ts: mark the family, end each
+    // child's consent in its own single write (REVOKED `family_inactivated`, the sticky
+    // `isChildAccount` flag stays true), then one write closes the family, retires the
+    // undecided join requests (FR-88), removes every other member, clears the mark and writes
+    // AUDIT_FAMILY_INACTIVATED. The status stays "active" until that last write, so the
+    // creator's second tap passes the check above and finishes a stopped close.
     //
-    // `expired`, not `declined`: no consent decision was ever made, and F-44 already uses
-    // exactly this status for a row retired without one. Deliberately no FR-60(c) account
-    // cleanup — with no live row left, the FR-77 backstop sweep can now reach a
-    // never-consented account on its own schedule, which is the path that exists for it.
-    //
-    // Resolved BEFORE the member loop so the two can be folded into ONE write per user doc.
-    // A commit carrying two writes for the same document is rejected outright, and both
-    // collisions are reachable on legacy data: F-44 duplicate rows for one uid, and a row
-    // left live beside a membership that was granted on its sibling.
-    const orphanedRequests = await db
-      .collection(`families/${familyId}/pending`)
-      .where("status", "==", JOIN_REQUEST_PENDING_STATUS)
-      .get();
-
-    const orphanedRequesterIds = new Set<string>();
-    for (const requestDoc of orphanedRequests.docs) {
-      batch.update(requestDoc.ref, {
-        status: JOIN_REQUEST_SUPERSEDED_STATUS,
-        resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
-        ...pendingRequestIdentityRemoval(),
-      });
-      const requesterId = requestDoc.data()?.userId;
-      if (typeof requesterId === "string" && requesterId.length > 0) {
-        orphanedRequesterIds.add(requesterId);
-      }
-    }
-
-    // COPPA FR-6: capture flagged children BEFORE their member docs are deleted.
-    const childMemberIds: string[] = [];
-
-    // Remove all members and clear activeFamilyId
-    for (const memberDoc of membersSnapshot.docs) {
-      const memberId = memberDoc.id;
-
-      if (memberDoc.data()?.isChild === true) {
-        childMemberIds.push(memberId);
-      }
-
-      // Remove member
-      batch.delete(memberDoc.ref);
-
-      // Clear activeFamilyId if not retired general; sticky-flag for legacy members
-      const userDoc = await db.collection("users").doc(memberId).get();
-      const userData = userDoc.data();
-      if (userData) {
-        const leaveUpdate: Record<string, unknown> = familyMembershipLeaveUserUpdate({
-          isRetiredGeneral: !!userData.isRetiredGeneral,
-          isChild: memberDoc.data()?.isChild === true || userData.isChildAccount === true,
-        });
-        if (orphanedRequesterIds.delete(memberId)) {
-          leaveUpdate[PENDING_FAMILY_REQUEST_FIELD] =
-            admin.firestore.FieldValue.delete();
-        }
-        batch.update(db.collection("users").doc(memberId), leaveUpdate);
-      } else {
-        // No user doc to write to at all, membership or otherwise.
-        orphanedRequesterIds.delete(memberId);
-      }
-    }
-
-    // Whatever is left is a requester who never became a member. `batch.update` on a missing
-    // doc fails the whole batch, so the existence check is not optional.
-    for (const requesterId of orphanedRequesterIds) {
-      const requesterDoc = await db.collection("users").doc(requesterId).get();
-      if (requesterDoc.exists) {
-        batch.update(db.collection("users").doc(requesterId), {
-          [PENDING_FAMILY_REQUEST_FIELD]: admin.firestore.FieldValue.delete(),
-        });
-      }
-    }
-
-    await batch.commit();
-
-    // COPPA FR-6: every flagged child's membership ended with the family; consent is
-    // revoked while the sticky `isChildAccount` flag stays true.
-    for (const childUserId of childMemberIds) {
-      await writeChildMembershipRevocation(db, {
-        familyId,
-        childUserId,
-        actorId: userId,
-        actorRole: "creator",
-        method: "inactivate_family",
-        reason: "family_inactivated",
-        clientMetadata,
-      });
-    }
-
     // COPPA FR-69(b): the family that made a mixed live trip lawful no longer exists, so
     // every member exits it — and any live trip still holding one of this family's children
-    // alongside anyone else is now illegal for that child.
-    //
-    // CHILDREN FIRST, deliberately: a child whose family is gone has no family, so every
-    // multi-party roster carrying them violates and it is the child who must leave. Once
-    // they are off, the adults' own sweeps find nothing to do and nobody else's trip is
-    // disturbed. Running the adults first would eject them from trips the child was about
-    // to leave anyway. Non-fatal per member — inactivation has committed.
-    const remainingMemberIds = membersSnapshot.docs
-      .map((doc) => doc.id)
-      .filter((memberId) => !childMemberIds.includes(memberId));
-    for (const exitingUserId of [...childMemberIds, ...remainingMemberIds]) {
-      try {
-        await sweepLiveTripsAfterFamilyMembershipExit(db, exitingUserId);
-      } catch (error) {
-        functions.logger.error(
-          "FR-69(b): live-trip roster sweep after family inactivation failed",
-          { familyId, exitingUserId, error }
-        );
-      }
-    }
-
-    await writeAuditLog({
-      eventType: "AUDIT_FAMILY_INACTIVATED",
-      actorId: userId,
-      subjectType: "family",
-      subjectId: familyId,
-      metadata: {
+    // alongside anyone else is now illegal for that child. CHILDREN FIRST, deliberately: each
+    // child is swept right after its own write (C1), the adults after the close. Once the
+    // children are off, the adults' own sweeps find nothing to do and nobody else's trip is
+    // disturbed. Non-fatal per member.
+    // A run that finds the family already closed by another runner (a double tap) has
+    // nothing left to do: the close it asked for is in place.
+    await closeFamilyInOwnerOrder(
+      db,
+      familyId,
+      {
         reason: "creator_inactivated",
-        familyNameHash: auditValueHash(familyData.name),
+        method: "inactivate_family",
+        actorId: userId,
+        actorRole: "creator",
+        creatorId: userId,
       },
-      clientMetadata,
-    });
+      { shape: closeShapeForMethod("inactivate_family"), clientMetadata, sweepLiveTrips: true }
+    );
 
     return { success: true };
   }

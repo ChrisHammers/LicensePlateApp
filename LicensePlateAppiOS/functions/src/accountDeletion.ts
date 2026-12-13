@@ -1,7 +1,6 @@
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { writeAuditLogTo } from "./audit";
-import { auditValueHash } from "./auditRedaction";
 import { deidentifyUserResidue } from "./accountDeletionDeidentify";
 import {
   INVITE_RATE_LIMIT_COLLECTION,
@@ -16,7 +15,11 @@ import {
   removeAllFriendEdgesForUser,
   searchIndexHintsForUser,
 } from "./userResidueCleanup";
-import { writeChildMembershipRevocation } from "./childConsent";
+import {
+  closeFamilyInOwnerOrder,
+  closeShapeForMethod,
+  exitFamilyMembershipInOneWrite,
+} from "./familyClosing";
 import {
   retireConsentRequestsForDeletedUser,
   retireJoinRequestRowsForDeletedUser,
@@ -129,8 +132,8 @@ export interface AccountDeletionResult {
  * sweep's own order.
  */
 export const DELETION_SWEEP_LOCATION_KEYS = [
+  "family_membership", // remove_member / inactivate_family branches (familyClosing.ts)
   "friend_edges", // removeAllFriendEdgesForUser
-  "family_membership", // remove_member / inactivate_family branches
   "family_admission_requests", // consent_requests naming the uid + the uid's join-request rows
   "device_transfer_codes", // every transfer code naming the uid (owner 2026-12-03)
   "search_indexes", // clearSearchIndexes
@@ -157,9 +160,10 @@ export const DELETION_SWEEP_LOCATION_KEYS = [
  * COPPA F-5a additions:
  *  - the `remove_member` branch writes its previously missing `AUDIT_FAMILY_MEMBER_REMOVED`
  *    row, and — when the member doc carries `isChild: true` — the FR-6/FR-40
- *    `AUDIT_PARENTAL_CONSENT_REVOKED` (`member_account_deleted`) record;
+ *    `AUDIT_PARENTAL_CONSENT_REVOKED` (`member_account_deleted`) record, all in one write;
  *  - the `inactivate_family` branch writes REVOKED (`creator_account_deleted`) for every
- *    other flagged child whose membership the inactivation ends.
+ *    other flagged child whose membership the inactivation ends, in the owner's order
+ *    (`familyClosing.ts`): mark, each child's consent end, close and unmark.
  *
  * FR-78 (§312.6 — operators are responsible for vendors' handling of children's data):
  * every local phase above completes before the RevenueCat vendor-deletion phase runs, so a
@@ -186,10 +190,9 @@ export async function executeAccountDeletionForUser(
   const userDoc = await userRef.get();
   const userData = userDoc.data() ?? {};
 
-  // ---- Friend edges (both directions) + friendCount on the surviving side
-  const removedFriendEdgeCount = await removeAllFriendEdgesForUser(db, userId);
-
-  // ---- Family membership (creator takes the active family down; others just leave)
+  // ---- Family membership (creator takes the active family down; others just leave).
+  // Owner order 2026-12-05 (L27 (b)): the family part comes FIRST and the user's own data
+  // after it, friend edges included (C8).
   const activeFamilyId =
     typeof userData.activeFamilyId === "string" && userData.activeFamilyId.length > 0
       ? userData.activeFamilyId
@@ -210,106 +213,71 @@ export async function executeAccountDeletionForUser(
     });
 
     if (familyAction === "inactivate_family" && familyDoc.exists) {
-      // Mirrors inactivateFamily / onAuthUserDeleted: mark inactive, remove all
-      // members, and clear activeFamilyId (sticky wasEverInFamily) for the others.
-      // The closed family keeps no name and no creator id (owner 2026-12-04, FR-50); the
-      // same batch deletes every member doc, so a retry resolves to "none" and never needs
-      // the creatorId this clears.
-      const batch = db.batch();
-      batch.update(familyRef, {
-        status: "inactive",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        name: admin.firestore.FieldValue.delete(),
-        creatorId: admin.firestore.FieldValue.delete(),
-      });
-
-      // FR-6: capture flagged children BEFORE their member docs are deleted.
-      const childExits: Array<{ childUserId: string; reason: string }> = [];
-
-      const membersSnapshot = await familyRef.collection("members").get();
-      for (const member of membersSnapshot.docs) {
-        batch.delete(member.ref);
-
-        if (member.data()?.isChild === true) {
-          childExits.push({
-            childUserId: member.id,
-            reason:
-              member.id === userId ? "member_account_deleted" : "creator_account_deleted",
-          });
-        }
-
-        if (member.id === userId) continue; // own user doc is deleted below
-        const memberUserDoc = await db.collection("users").doc(member.id).get();
-        const memberUserData = memberUserDoc.data();
-        if (memberUserData) {
-          batch.update(
-            db.collection("users").doc(member.id),
-            familyMembershipLeaveUserUpdate({
-              isRetiredGeneral: !!memberUserData.isRetiredGeneral,
-              isChild:
-                member.data()?.isChild === true || memberUserData.isChildAccount === true,
-            })
-          );
-        }
-      }
-
-      await batch.commit();
-
-      for (const exit of childExits) {
-        await writeChildMembershipRevocation(db, {
-          familyId: activeFamilyId,
-          childUserId: exit.childUserId,
+      // Mirrors inactivateFamily / onAuthUserDeleted, in the owner's order (familyClosing.ts):
+      // mark the family, end each child's consent in its own single write
+      // (REVOKED `creator_account_deleted`), then one write closes the family, removes every
+      // other member (activeFamilyId cleared, sticky wasEverInFamily), clears the mark and
+      // writes AUDIT_FAMILY_INACTIVATED. The status stays "active" until that last write, so
+      // a retry after a stop resolves to inactivate_family again and finishes. The closed
+      // family keeps no name and no creator id (owner 2026-12-04, FR-50).
+      await closeFamilyInOwnerOrder(
+        db,
+        activeFamilyId,
+        {
+          reason: "creator_account_deleted",
+          method: "delete_account",
           actorId,
           actorRole: "creator",
-          method: "delete_account",
-          reason: exit.reason,
-          clientMetadata,
-        });
-      }
-
-      await writeAuditLogTo(db, {
-        eventType: "AUDIT_FAMILY_INACTIVATED",
-        actorId,
-        subjectType: "family",
-        subjectId: activeFamilyId,
-        metadata: {
-          reason: "creator_account_deleted",
-          familyNameHash: auditValueHash(familyData?.name),
+          creatorId: userId,
         },
-        clientMetadata,
-      });
+        { shape: closeShapeForMethod("delete_account"), clientMetadata, sweepLiveTrips: false }
+      );
     } else if (familyAction === "remove_member") {
-      const memberData = memberDoc.data() ?? {};
-      const memberRole = typeof memberData.role === "string" ? memberData.role : "unknown";
-      const memberWasChild = memberData.isChild === true;
-
-      await memberRef.delete();
-
-      // Previously this branch deleted the member doc with no audit at all (FR-6).
-      await writeAuditLogTo(db, {
-        eventType: "AUDIT_FAMILY_MEMBER_REMOVED",
-        actorId,
-        subjectType: "family",
-        subjectId: activeFamilyId,
-        metadata: { removedMemberId: userId, role: memberRole, reason: "account_deleted" },
-        clientMetadata,
+      // ONE write: the member row, AUDIT_FAMILY_MEMBER_REMOVED (previously missing, FR-6),
+      // and for a child the leave update (C2: activeFamilyId goes with the consent, not later
+      // with users/{uid}) and the consent end. FR-40: child self-deletion is permitted and
+      // evidenced; the account is being deleted, so the sticky flag question is moot but the
+      // REVOKED lineage is not.
+      await exitFamilyMembershipInOneWrite(db, {
+        familyId: activeFamilyId,
+        memberId: userId,
+        requireMemberRow: true,
+        plan: ({ memberData }) => {
+          const memberRole = typeof memberData?.role === "string" ? memberData.role : "unknown";
+          const memberWasChild = memberData?.isChild === true;
+          return {
+            leaveUpdate: memberWasChild
+              ? familyMembershipLeaveUserUpdate({ isRetiredGeneral: false, isChild: true })
+              : null,
+            auditRows: [
+              {
+                eventType: "AUDIT_FAMILY_MEMBER_REMOVED",
+                actorId,
+                subjectType: "family",
+                subjectId: activeFamilyId,
+                metadata: { removedMemberId: userId, role: memberRole, reason: "account_deleted" },
+                clientMetadata,
+              },
+            ],
+            consentEnd: memberWasChild
+              ? {
+                  familyId: activeFamilyId,
+                  childUserId: userId,
+                  actorId,
+                  actorRole: memberRole,
+                  method: "delete_account",
+                  reason: "member_account_deleted",
+                  clientMetadata,
+                }
+              : null,
+          };
+        },
       });
-
-      if (memberWasChild) {
-        // FR-40: child self-deletion is permitted and evidenced; the account is being
-        // deleted, so the sticky flag question is moot but the REVOKED lineage is not.
-        await writeChildMembershipRevocation(db, {
-          familyId: activeFamilyId,
-          childUserId: userId,
-          actorId,
-          actorRole: memberRole,
-          method: "delete_account",
-          reason: "member_account_deleted",
-          clientMetadata,
-        });
-      }
     }
   }
+
+  // ---- Friend edges (both directions) + friendCount on the surviving side
+  const removedFriendEdgeCount = await removeAllFriendEdgesForUser(db, userId);
 
   // ---- Families this user created and closed earlier (inactivateFamily) keep no name and
   // no creator id either (owner 2026-12-04, FR-50). ONLY inactive ones: a still-active
@@ -465,7 +433,27 @@ export const deleteAccount = enforcedCallable(
       );
     }
 
-    await executeAccountDeletionForUser(admin.firestore(), {
+    const db = admin.firestore();
+
+    // Owner order 2026-12-05 (L27 (b)): the "deletion started" mark first, so a stop at any
+    // later step leaves a findable account. Only when the user doc exists and carries no mark
+    // yet (a repeat keeps the first time; a parent-directed mark stays as it is). Written here,
+    // not in the shared pipeline, so the sweeps that call the pipeline do not mark their own
+    // work. The mark goes away with users/{uid}.
+    const userRef = db.collection("users").doc(userId);
+    const userSnapshot = await userRef.get();
+    const userData = userSnapshot.data();
+    const alreadyMarked =
+      userData?.pendingDeletionRequestedBy != null ||
+      userData?.pendingDeletionRequestedAtMillis != null;
+    if (userSnapshot.exists && !alreadyMarked) {
+      await userRef.update({
+        pendingDeletionRequestedBy: userId,
+        pendingDeletionRequestedAtMillis: Date.now(),
+      });
+    }
+
+    await executeAccountDeletionForUser(db, {
       userId,
       actorId: userId,
       clientMetadata,

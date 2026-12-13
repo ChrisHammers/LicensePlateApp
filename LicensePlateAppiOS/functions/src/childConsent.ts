@@ -1,7 +1,8 @@
 /**
  * Child-consent record writers — COPPA F-5a (§11.1 / §11.2).
  *
- * Thin, db-parameterized wrappers over `writeAuditLogTo` that (a) build the uid-only
+ * Thin, db-parameterized wrappers over `writeAuditLogTo` (or `stageAuditLog`, inside the
+ * caller's transaction, for the REVOKED row) that (a) build the uid-only
  * metadata via `childAccountCore` and (b) enforce the no-PII invariant at runtime:
  * a consent row is retained forever (retention carve-out, G-7) and survives account
  * deletion, so a name or email here would be permanent PII. Writing one is a bug worth
@@ -12,7 +13,7 @@
  */
 
 import type * as admin from "firebase-admin";
-import { writeAuditLogTo } from "./audit";
+import { stageAuditLog, writeAuditLogTo } from "./audit";
 import type { ClientMetadata } from "./clientMetadata";
 import {
   AUDIT_CHILD_REGISTRATION_DECLARED,
@@ -55,34 +56,87 @@ export async function writeChildConsentCorrected(
   });
 }
 
+/** The fields of one REVOKED record (one child, one family, one exit path). */
+export interface ChildMembershipRevocationInput {
+  familyId: string;
+  childUserId: string;
+  actorId: string;
+  actorRole: string;
+  method: string;
+  reason: ChildConsentRevocationReason;
+  clientMetadata: ClientMetadata | null;
+}
+
 /**
- * FR-73 / v2.1 FR-53(b): the push token dies with the consent that covered it.
- *
- * An FCM token is a persistent identifier, so it is personal information. A revoked child
- * is an UNCONSENTED child again (the `isChildAccount` flag stays true; the family goes),
- * and no parental consent covers holding an identifier for them — so the routing doc is
- * deleted here, the server-side twin of the client's `clearFCMToken`. The client-side
- * eligibility guard (`PushTokenEligibilityPolicy`) stops the device re-registering, and
- * `firestore.rules` refuses an unconsented child's write if it tries; this is what removes
- * what already exists, on a device that may never come back online.
- *
- * Best-effort by design, for the same reason as the guardianship bookkeeping below: a
- * failure here must not block the REVOKED record, which is the §312.5 evidence.
+ * The read half of `writeChildMembershipRevocation`, for a caller that ends SEVERAL children
+ * in one transaction (the family close in `familyClosing.ts`): a transaction must do every
+ * read before its first write, so the reads run here and the returned function stages the
+ * writes later. Single-child callers use `writeChildMembershipRevocation`.
  */
-async function deleteChildPushRoutingDoc(
+export async function prepareChildMembershipRevocation(
   db: Firestore,
-  childUserId: string
-): Promise<void> {
-  try {
-    await db
-      .collection("users")
-      .doc(childUserId)
-      .collection("private")
-      .doc("fcm")
-      .delete();
-  } catch (error) {
-    console.error("FR-73: deleting revoked child's push token failed (non-fatal)", error);
-  }
+  transaction: admin.firestore.Transaction,
+  input: ChildMembershipRevocationInput
+): Promise<() => void> {
+  // Built before any write is staged: a PII violation stops the whole exit.
+  const metadata = assertUidOnly(
+    buildConsentRevokedMetadata({
+      familyId: input.familyId,
+      childUserId: input.childUserId,
+      actorRole: input.actorRole,
+      method: input.method,
+      reason: input.reason,
+    })
+  );
+
+  const privateRef = db.collection("users").doc(input.childUserId).collection("private");
+  const guardianshipRef = privateRef.doc("guardianship");
+  // FR-62 (C4, owner order 2026-12-05): NOT caught. A bookkeeping failure now stops the whole
+  // exit and the retry finishes it; no exit lands without its record end. The member row (or
+  // the family's `closing` mark, or the pending request) is still there, so the retry finds
+  // this child again.
+  const guardianship = await transaction.get(guardianshipRef);
+  const guardianshipData = guardianship.data();
+  const endsRecord =
+    guardianship.exists &&
+    guardianshipData?.familyId === input.familyId &&
+    guardianshipData?.endedAtMillis === undefined;
+
+  return () => {
+    // FR-62: the guardianship record is ENDED here — never deleted — because this writer
+    // is the one chokepoint every membership-end path already calls (FR-6). An ended
+    // record still authorizes the recorded guardian's §312.6 review/deletion rights; a
+    // later re-grant supersedes it wholesale (the grant transaction overwrites the doc).
+    // First end wins: the record was read in this transaction, so a second exit path
+    // racing this one sees the end and does not restamp the timestamp.
+    if (endsRecord) {
+      transaction.update(guardianshipRef, {
+        endedAtMillis: Date.now(),
+        endedReason: input.reason,
+      });
+    }
+
+    // FR-73 / v2.1 FR-53(b): the push token dies with the consent that covered it. An FCM
+    // token is a persistent identifier, so it is personal information. A revoked child is an
+    // UNCONSENTED child again (the `isChildAccount` flag stays true; the family goes), and no
+    // parental consent covers holding an identifier for them — so the routing doc is deleted
+    // here, the server-side twin of the client's `clearFCMToken`. The client-side eligibility
+    // guard (`PushTokenEligibilityPolicy`) stops the device re-registering, and
+    // `firestore.rules` refuses an unconsented child's write if it tries; this is what
+    // removes what already exists, on a device that may never come back online. In the same
+    // write as the record end, so it is no longer best-effort: it lands with the exit or not
+    // at all (a delete of a missing document succeeds).
+    transaction.delete(privateRef.doc("fcm"));
+
+    stageAuditLog(db, transaction, {
+      eventType: AUDIT_PARENTAL_CONSENT_REVOKED,
+      actorId: input.actorId,
+      subjectType: "user",
+      subjectId: input.childUserId,
+      metadata,
+      clientMetadata: input.clientMetadata,
+    });
+  };
 }
 
 /**
@@ -90,68 +144,21 @@ async function deleteChildPushRoutingDoc(
  * `member.isChild` BEFORE deleting the member doc and reports the path-specific reason
  * (§8.3). The child flag itself is never touched here — it is sticky by design.
  * `clientMetadata` is null on background paths (`onAuthUserDeleted`), which is permitted.
+ *
+ * Owner order 2026-12-05 (L27 (b)): this no longer writes on its own. It reads the
+ * guardianship record inside the caller's TRANSACTION and STAGES the record end, the push
+ * token delete and the REVOKED row there. The caller stages the member-row delete and the
+ * child's leave update in the same transaction, so the membership end, the record end, the
+ * token delete and the REVOKED row land together or not at all. Call it after the caller's
+ * own reads and before the caller's own writes (a transaction reads first).
  */
 export async function writeChildMembershipRevocation(
   db: Firestore,
-  input: {
-    familyId: string;
-    childUserId: string;
-    actorId: string;
-    actorRole: string;
-    method: string;
-    reason: ChildConsentRevocationReason;
-    clientMetadata: ClientMetadata | null;
-  }
+  transaction: admin.firestore.Transaction,
+  input: ChildMembershipRevocationInput
 ): Promise<void> {
-  // FR-62: the guardianship record is ENDED here — never deleted — because this writer
-  // is the one chokepoint every membership-end path already calls (FR-6). An ended
-  // record still authorizes the recorded guardian's §312.6 review/deletion rights; a
-  // later re-grant supersedes it wholesale (the grant transaction overwrites the doc).
-  // First end wins: a second exit path racing this one must not restamp the timestamp.
-  // Best-effort by design — a guardianship bookkeeping failure must not block the
-  // revocation record itself.
-  try {
-    const guardianshipRef = db
-      .collection("users")
-      .doc(input.childUserId)
-      .collection("private")
-      .doc("guardianship");
-    const guardianship = await guardianshipRef.get();
-    const data = guardianship.data();
-    if (
-      guardianship.exists &&
-      data?.familyId === input.familyId &&
-      data?.endedAtMillis === undefined
-    ) {
-      await guardianshipRef.update({
-        endedAtMillis: Date.now(),
-        endedReason: input.reason,
-      });
-    }
-  } catch (error) {
-    console.error("FR-62: ending guardianship record failed (non-fatal)", error);
-  }
-
-  // FR-73 / FR-53(b): same chokepoint reasoning as the guardianship end above — every
-  // membership-exit path already calls this writer, so the token cannot survive any of them.
-  await deleteChildPushRoutingDoc(db, input.childUserId);
-
-  await writeAuditLogTo(db, {
-    eventType: AUDIT_PARENTAL_CONSENT_REVOKED,
-    actorId: input.actorId,
-    subjectType: "user",
-    subjectId: input.childUserId,
-    metadata: assertUidOnly(
-      buildConsentRevokedMetadata({
-        familyId: input.familyId,
-        childUserId: input.childUserId,
-        actorRole: input.actorRole,
-        method: input.method,
-        reason: input.reason,
-      })
-    ),
-    clientMetadata: input.clientMetadata,
-  });
+  const stage = await prepareChildMembershipRevocation(db, transaction, input);
+  stage();
 }
 
 export async function writeChildRegistrationDeclared(

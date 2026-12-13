@@ -19,6 +19,7 @@
 
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { defineSecret, defineString } from "firebase-functions/params";
 import {
   AUDIT_LOG_COLLECTION,
   AUDIT_LOG_RETENTION_MONTHS,
@@ -48,6 +49,8 @@ import {
   inactiveAccountRetentionDays,
   sweepInactiveAccounts,
 } from "./inactiveAccountRetention";
+import { finishInterruptedClosingsPass } from "./interruptedClosings";
+import { sendTransactionalEmail } from "./utils/email";
 import {
   ageLocationPayloadsOnEndedTrips,
   locationPayloadAgingCutoffMillis,
@@ -55,6 +58,10 @@ import {
 } from "./locationPayloadAging";
 
 const db = admin.firestore();
+// The two e-mail secrets, declared exactly as the welcome e-mail declares them.
+const resendApiKey = defineSecret("RESEND_API_KEY");
+const welcomeEmailFrom = defineSecret("WELCOME_EMAIL_FROM");
+const alertEmailEnvLabel = defineString("WELCOME_EMAIL_ENV_LABEL", { default: "" });
 
 // Midnight Pacific (= 3 AM Eastern) — owner-chosen fixed window, 2026-08-10.
 const RETENTION_SCHEDULE = "0 0 * * *";
@@ -297,5 +304,38 @@ export const purgeExpiredAuditLogs = functions
       result,
     });
 
+    return null;
+  });
+
+/**
+ * SRS L27 (b), owner 2026-12-05: finish family closings that stopped half-way (a mark older
+ * than an hour, proved from server-only facts, finished in the owner's order), report account
+ * deletions that stopped more than a day ago (report only: never deletes), and send ONE alert
+ * e-mail (counts only) to support@roadtriproyale.com after the first failed night. Logic in
+ * `interruptedClosings.ts`. Not part of the detection-only consent check above.
+ */
+export const finishInterruptedClosings = functions
+  .runWith({
+    timeoutSeconds: RETENTION_TIMEOUT_SECONDS,
+    secrets: [resendApiKey, welcomeEmailFrom],
+  })
+  .pubsub.schedule(RETENTION_SCHEDULE)
+  .timeZone(RETENTION_TIME_ZONE)
+  .onRun(async () => {
+    const result = await finishInterruptedClosingsPass(db, {
+      nowMillis: Date.now(),
+      envLabel: alertEmailEnvLabel.value(),
+      apiKey: resendApiKey.value(),
+      from: welcomeEmailFrom.value(),
+      sendEmail: (params) => sendTransactionalEmail(params),
+    });
+    functions.logger.info("retention: interrupted closings pass", {
+      finished: result.finishedFamilyIds.length,
+      stuckFamilies: result.stuckFamilies.length,
+      unproved: result.unprovedFamilyIds.length,
+      notAttempted: result.notAttemptedFamilyIds.length,
+      stuckAccounts: result.stuckAccounts.length,
+      alert: result.alert,
+    });
     return null;
   });

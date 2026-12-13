@@ -52,7 +52,7 @@ vi.mock("firebase-admin", async () => {
 
 import type { FakeFirestore } from "./testSupport/fakeFirestore";
 import { confirmGuardianConsent, LAUNCH_CONSENT_PAYLOAD } from "./testSupport/consentTestHelpers";
-import { FakeWriteBatch } from "./testSupport/fakeFirestore";
+import { FakeTransaction, FakeWriteBatch } from "./testSupport/fakeFirestore";
 import {
   approveFamilyJoinRequest_CaptainStep,
   createFamily,
@@ -128,28 +128,41 @@ function stampOn(userId: string): unknown {
 }
 
 /**
- * Every document path `body` writes through a batch, in order.
+ * Every document path `body` writes through a batch or a transaction, in order, and the
+ * same paths grouped per write (one batch or one transaction).
  *
  * Firestore rejects a commit that carries two writes for the same document, and
  * `FakeFirestore` does not — it applies both and the outcome looks correct. So the
  * one-write-per-doc invariant has to be asserted on the operations themselves.
  */
-async function batchWritePaths(body: () => Promise<unknown>): Promise<string[]> {
-  const paths: string[] = [];
-  const proto = FakeWriteBatch.prototype as unknown as Record<string, any>;
-  const originals = { set: proto.set, update: proto.update, delete: proto.delete };
-  for (const op of ["set", "update", "delete"] as const) {
-    proto[op] = function (ref: { path: string }, ...rest: unknown[]) {
-      paths.push(ref.path);
-      return originals[op].call(this, ref, ...rest);
-    };
-  }
+async function writePathsByCommit(
+  body: () => Promise<unknown>
+): Promise<{ all: string[]; perWrite: string[][] }> {
+  const all: string[] = [];
+  const perWrite = new Map<object, string[]>();
+  const hooked = [FakeWriteBatch.prototype, FakeTransaction.prototype].map(
+    (proto) => proto as unknown as Record<string, any>
+  );
+  const originals = hooked.map((proto) => ({
+    set: proto.set,
+    update: proto.update,
+    delete: proto.delete,
+  }));
+  hooked.forEach((proto, index) => {
+    for (const op of ["set", "update", "delete"] as const) {
+      proto[op] = function (this: object, ref: { path: string }, ...rest: unknown[]) {
+        all.push(ref.path);
+        perWrite.set(this, [...(perWrite.get(this) ?? []), ref.path]);
+        return originals[index][op].call(this, ref, ...rest);
+      };
+    }
+  });
   try {
     await body();
   } finally {
-    Object.assign(proto, originals);
+    hooked.forEach((proto, index) => Object.assign(proto, originals[index]));
   }
-  return paths;
+  return { all, perWrite: [...perWrite.values()] };
 }
 
 /** Family + code + one accepted invite: a child with a live request awaiting a captain. */
@@ -474,9 +487,20 @@ describe("FR-88: every resolution clears the stamp", () => {
       originInviteId: "inv-captain",
     });
 
-    const paths = await batchWritePaths(() => run.inactivateFamily("captain", familyId));
+    // "At most once" now (owner order 2026-12-05, L27 (b)): inactivateFamily is several
+    // writes — the mark, one write per child member, then the close. The rule Firestore
+    // enforces is per write, and it holds per write. Across the whole call a user doc is
+    // written once in this fixture (no child is a member). A child who is a member AND has a
+    // live join row would be written twice, once in its own consent-end write and once in
+    // the close (the stamp clear): two separate writes, so no commit is refused.
+    const { all: paths, perWrite } = await writePathsByCommit(() =>
+      run.inactivateFamily("captain", familyId)
+    );
     const userWrites = paths.filter((path) => path.startsWith("users/"));
 
+    for (const writePaths of perWrite) {
+      expect(writePaths).toEqual([...new Set(writePaths)]);
+    }
     expect(userWrites).toEqual([...new Set(userWrites)]);
     expect(db().store.get(`families/${familyId}/pending/${requestId}`)?.status).toBe(
       "expired"

@@ -55,6 +55,7 @@ export {
   purgeAbandonedRevokedChildAccounts,
   purgeInactiveAccounts,
   ageEndedTripLocationPayloads,
+  finishInterruptedClosings,
 } from "./retention";
 export { onAuthUserDeleted } from "./auth";
 export { deleteAccount } from "./accountDeletion";

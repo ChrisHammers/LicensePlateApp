@@ -74,8 +74,10 @@ function isAuthUserNotFound(error: unknown): boolean {
  *     `pendingDeletionRequestedAtMillis`), only when no mark exists yet, so a repeat keeps the
  *     first start time. Until today only a parent's deletion of a child wrote this mark
  *     (`requestChildDataDeletionFlow`); a guest's own deletion now writes it too. The
- *     36-month sweep skips a marked account. The engine deletes `users/{uid}`, and the mark
- *     with it.
+ *     36-month sweep skips only a PARENT-directed mark (C6, 2026-12-05): a guest's own mark
+ *     does not stop it, so a stuck guest deletion is finished there at the latest, and the
+ *     nightly `finishInterruptedClosings` reports it after a day. The engine deletes
+ *     `users/{uid}`, and the mark with it.
  *  5. `executeAccountDeletionForUser`, unchanged, with actor = subject = the guest uid.
  *  6. The Firebase Auth user LAST, so a stop anywhere above stays repeatable by tapping again.
  *

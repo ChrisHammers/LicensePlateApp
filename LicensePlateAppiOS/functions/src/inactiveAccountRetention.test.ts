@@ -40,6 +40,7 @@ import type { FakeFirestore } from "./testSupport/fakeFirestore";
 import {
   INACTIVE_ACCOUNT_RETENTION_DAYS_DEFAULT,
   LAST_AUTHENTICATED_ACTIVITY_FIELD,
+  hasParentDirectedDeletionMarker,
   hasPendingDeletionMarker,
   inactiveAccountDeletionCutoffMillis,
   inactiveAccountRetentionDays,
@@ -199,6 +200,18 @@ describe("OD-3 inactivity sweep: every skip fails safe toward retention", () => 
     expect(db().store.has("users/mid-cascade")).toBe(true);
   });
 
+  it("C6: finishes a dormant account whose OWN deletion stopped half-way (self mark is no skip)", async () => {
+    seedAccount("self-stuck", STALE, {
+      pendingDeletionRequestedBy: "self-stuck",
+      pendingDeletionRequestedAtMillis: NOW - 400 * DAY,
+    });
+    const result = await sweep();
+    expect(result.skipped.pendingDeletion).toBe(0);
+    expect(result.deletedUids).toEqual(["self-stuck"]);
+    expect(db().store.has("users/self-stuck")).toBe(false);
+    expect(authDeleted).toEqual(["self-stuck"]);
+  });
+
   it("skips a dormant child whose re-admission awaits the guardian's email", async () => {
     seedAccount("kid-waiting", STALE, { isChildAccount: true });
     db().seed("families/fam-1/pending/req-1", {
@@ -258,6 +271,14 @@ describe("OD-3 inactivity sweep: the guards, directly", () => {
     expect(hasPendingDeletionMarker({ pendingDeletionRequestedBy: null })).toBe(false);
     expect(hasPendingDeletionMarker({ userName: "x" })).toBe(false);
     expect(hasPendingDeletionMarker(undefined)).toBe(false);
+  });
+
+  it("C6: only a mark naming someone else is parent-directed", () => {
+    expect(hasParentDirectedDeletionMarker({ pendingDeletionRequestedBy: "p" }, "kid")).toBe(true);
+    expect(hasParentDirectedDeletionMarker({ pendingDeletionRequestedBy: "kid" }, "kid")).toBe(false);
+    expect(hasParentDirectedDeletionMarker({ pendingDeletionRequestedAtMillis: 1 }, "kid")).toBe(false);
+    expect(hasParentDirectedDeletionMarker({ pendingDeletionRequestedBy: "" }, "kid")).toBe(false);
+    expect(hasParentDirectedDeletionMarker(undefined, "kid")).toBe(false);
   });
 });
 

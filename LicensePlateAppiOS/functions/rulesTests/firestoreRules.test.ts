@@ -235,6 +235,25 @@ describe("FR-7: users diff-guard protects isChildAccount and entitlementTags", (
     );
   });
 
+  /** L27 (b), 2026-12-05: the nightly job's alert stamp is server-controlled too. */
+  it("denies clients writing or clearing the deletion alert stamp", async () => {
+    await seed({ "users/stamped": { userName: "Adult", pendingDeletionAlertSentAtMillis: 5 } });
+    await assertFails(
+      updateDoc(doc(registered("stamped"), "users/stamped"), {
+        pendingDeletionAlertSentAtMillis: 6,
+      })
+    );
+    await assertFails(
+      setDoc(doc(registered("stamped"), "users/stamped"), { userName: "Adult_v2" })
+    );
+    await assertFails(
+      setDoc(doc(registered("fresh6"), "users/fresh6"), {
+        userName: "Fresh6",
+        pendingDeletionAlertSentAtMillis: 1,
+      })
+    );
+  });
+
   /**
    * FR-59.1 (2026-08-27): consent_requests carry the guardian's email and the hashed
    * confirmation nonce. Server-only, full stop — the GUARDIAN's own client included

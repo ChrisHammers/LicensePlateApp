@@ -25,14 +25,11 @@ export async function writeAuditLog(data: AuditLogData): Promise<void> {
 }
 
 /**
- * Same as `writeAuditLog`, but against an explicit Firestore handle so callers that are
- * unit-tested with `testSupport/fakeFirestore.ts` (child-consent lifecycle, account deletion)
- * can write audit rows without touching the real Admin SDK.
+ * The stored shape of one audit row. Shared by `writeAuditLogTo` (its own write) and
+ * `stageAuditLog` (a row that lands inside the caller's batch or transaction), so a staged
+ * row and an added row carry exactly the same fields.
  */
-export async function writeAuditLogTo(
-  db: admin.firestore.Firestore,
-  data: AuditLogData
-): Promise<void> {
+export function auditLogRow(data: AuditLogData): Record<string, unknown> {
   const auditData: Record<string, unknown> = {
     eventType: data.eventType,
     actorId: data.actorId,
@@ -53,7 +50,31 @@ export async function writeAuditLogTo(
   if (data.deviceIdHash) {
     auditData.deviceIdHash = data.deviceIdHash;
   }
-
-  await db.collection("audit_logs").add(auditData);
+  return auditData;
 }
 
+/**
+ * Same as `writeAuditLog`, but against an explicit Firestore handle so callers that are
+ * unit-tested with `testSupport/fakeFirestore.ts` (child-consent lifecycle, account deletion)
+ * can write audit rows without touching the real Admin SDK.
+ */
+export async function writeAuditLogTo(
+  db: admin.firestore.Firestore,
+  data: AuditLogData
+): Promise<void> {
+  await db.collection("audit_logs").add(auditLogRow(data));
+}
+
+/**
+ * Stages one audit row (new id) into the caller's write, so the row lands only when the
+ * state it describes lands (owner 2026-12-05: no row says "done" before it is true).
+ */
+export function stageAuditLog(
+  db: admin.firestore.Firestore,
+  writer: {
+    set(ref: admin.firestore.DocumentReference, data: Record<string, unknown>): unknown;
+  },
+  data: AuditLogData
+): void {
+  writer.set(db.collection("audit_logs").doc(), auditLogRow(data));
+}

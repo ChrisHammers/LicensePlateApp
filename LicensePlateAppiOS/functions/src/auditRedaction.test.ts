@@ -90,6 +90,9 @@ describe("audit metadata PII lint", () => {
     const hashed = files.filter((file) =>
       /familyNameHash:\s*auditValueHash\(/.test(readFileSync(join(srcDir, file), "utf8"))
     );
-    expect(hashed.sort()).toEqual(["accountDeletion.ts", "auth.ts", "family.ts"]);
+    // The three family-close paths (accountDeletion.ts, auth.ts, family.ts) write their
+    // AUDIT_FAMILY_INACTIVATED row through the one shared close in familyClosing.ts since the
+    // owner order (2026-12-05, L27 (b)); family.ts keeps its other hashed call sites.
+    expect(hashed.sort()).toEqual(["family.ts", "familyClosing.ts"]);
   });
 });

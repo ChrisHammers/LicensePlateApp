@@ -1,14 +1,21 @@
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
-import { writeAuditLog } from "./audit";
-import { auditValueHash } from "./auditRedaction";
-import { familyMembershipLeaveUserUpdate } from "./wasEverInFamilyUserUpdates";
-import { writeChildMembershipRevocation } from "./childConsent";
+import { closeFamilyInOwnerOrder, closeShapeForMethod } from "./familyClosing";
 
 const db = admin.firestore();
 
 /**
- * Handle user deletion - inactivate family if creator
+ * Handle user deletion - inactivate family if creator.
+ *
+ * Owner order 2026-12-05 (L27 (b)), one family at a time (familyClosing.ts): mark the family,
+ * end each child's consent in its own single write (REVOKED `auth_user_deleted`), then one
+ * write closes the family, removes every other member, clears the mark and writes
+ * AUDIT_FAMILY_INACTIVATED. That row no longer lands before the close it describes. A closed
+ * family keeps no name and no creator id (owner 2026-12-04, FR-50); the row hashes the name.
+ *
+ * A background trigger: no person is present and nothing retries it. A family that fails
+ * keeps its mark (status still "active") for the next finisher; the other families still
+ * close, and the trigger then reports the failure.
  */
 export const onAuthUserDeleted = functions.auth
   .user()
@@ -22,86 +29,43 @@ export const onAuthUserDeleted = functions.auth
       .where("status", "==", "active")
       .get();
 
-    const batch = db.batch();
-
-    // COPPA FR-6: flagged children whose membership this sweep ends, per family.
-    const childExits: Array<{ familyId: string; childUserId: string }> = [];
-
+    const failedFamilyIds: string[] = [];
+    let closedCount = 0;
     for (const familyDoc of familiesSnapshot.docs) {
-      const familyId = familyDoc.id;
-      const familyData = familyDoc.data();
-
-      // Mark family as inactive; a closed family keeps no name and no creator id
-      // (owner 2026-12-04, FR-50). The audit row below hashes the name from the snapshot.
-      batch.update(familyDoc.ref, {
-        status: "inactive",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        name: admin.firestore.FieldValue.delete(),
-        creatorId: admin.firestore.FieldValue.delete(),
-      });
-
-      // Get all members
-      const membersSnapshot = await db
-        .collection(`families/${familyId}/members`)
-        .get();
-
-      // Remove all members and clear activeFamilyId
-      for (const memberDoc of membersSnapshot.docs) {
-        const memberId = memberDoc.id;
-
-        if (memberDoc.data()?.isChild === true) {
-          childExits.push({ familyId, childUserId: memberId });
-        }
-
-        // Remove member
-        batch.delete(memberDoc.ref);
-
-        // Clear activeFamilyId if not retired general; sticky-flag for legacy members
-        const userDoc = await db.collection("users").doc(memberId).get();
-        const userData = userDoc.data();
-        if (userData) {
-          batch.update(
-            db.collection("users").doc(memberId),
-            familyMembershipLeaveUserUpdate({
-              isRetiredGeneral: !!userData.isRetiredGeneral,
-              isChild:
-                memberDoc.data()?.isChild === true || userData.isChildAccount === true,
-            })
-          );
-        }
+      try {
+        // COPPA FR-6: background trigger, so no clientMetadata (permitted for this path).
+        const result = await closeFamilyInOwnerOrder(
+          db,
+          familyDoc.id,
+          {
+            reason: "creator_deleted",
+            method: "auth_user_deleted",
+            actorId: userId,
+            actorRole: "system",
+            creatorId: userId,
+          },
+          {
+            shape: closeShapeForMethod("auth_user_deleted"),
+            clientMetadata: null,
+            sweepLiveTrips: false,
+          }
+        );
+        if (result.closed) closedCount += 1;
+      } catch (error) {
+        failedFamilyIds.push(familyDoc.id);
+        functions.logger.error("onAuthUserDeleted: family close stopped; the mark stays", {
+          familyId: familyDoc.id,
+          error,
+        });
       }
-
-      await writeAuditLog({
-        eventType: "AUDIT_FAMILY_INACTIVATED",
-        actorId: userId,
-        subjectType: "family",
-        subjectId: familyId,
-        metadata: {
-          reason: "creator_deleted",
-          familyNameHash: auditValueHash(familyData.name),
-        },
-      });
     }
 
-    await batch.commit();
+    console.log(`Inactivated ${closedCount} families due to creator deletion`);
 
-    // COPPA FR-6: background trigger, so no clientMetadata (permitted for this path).
-    for (const exit of childExits) {
-      await writeChildMembershipRevocation(db, {
-        familyId: exit.familyId,
-        childUserId: exit.childUserId,
-        actorId: userId,
-        actorRole: "system",
-        method: "auth_user_deleted",
-        reason: "auth_user_deleted",
-        clientMetadata: null,
-      });
+    if (failedFamilyIds.length > 0) {
+      throw new Error(
+        `onAuthUserDeleted: ${failedFamilyIds.length} family close(s) stopped; marks kept`
+      );
     }
-
-    console.log(
-      `Inactivated ${familiesSnapshot.size} families due to creator deletion`
-    );
-
     return null;
   });
-

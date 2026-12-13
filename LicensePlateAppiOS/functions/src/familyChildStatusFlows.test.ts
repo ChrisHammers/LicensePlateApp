@@ -689,7 +689,9 @@ describe("requestChildDataDeletionFlow (FR-30)", () => {
       grantedAtMillis: 1_000,
     });
 
-    await writeChildMembershipRevocation(asFirestore(db), {
+    // The writer stages into the caller's transaction (owner order 2026-12-05, L27 (b)).
+    const firestore = asFirestore(db);
+    await firestore.runTransaction((transaction) => writeChildMembershipRevocation(firestore, transaction, {
       familyId: "fam1",
       childUserId: "kid",
       actorId: "parent",
@@ -697,7 +699,7 @@ describe("requestChildDataDeletionFlow (FR-30)", () => {
       method: "remove_family_member",
       reason: "parent_removed_child",
       clientMetadata: null,
-    });
+    }));
 
     const ended = db.store.get("users/kid/private/guardianship")!;
     expect(typeof ended.endedAtMillis).toBe("number");
@@ -705,7 +707,7 @@ describe("requestChildDataDeletionFlow (FR-30)", () => {
     const firstStamp = ended.endedAtMillis;
 
     // A second exit path must not restamp — the FIRST end is the historical truth.
-    await writeChildMembershipRevocation(asFirestore(db), {
+    await firestore.runTransaction((transaction) => writeChildMembershipRevocation(firestore, transaction, {
       familyId: "fam1",
       childUserId: "kid",
       actorId: "kid",
@@ -713,7 +715,7 @@ describe("requestChildDataDeletionFlow (FR-30)", () => {
       method: "leave_family",
       reason: "member_left_family",
       clientMetadata: null,
-    });
+    }));
     const after = db.store.get("users/kid/private/guardianship")!;
     expect(after.endedAtMillis).toBe(firstStamp);
     expect(after.endedReason).toBe("parent_removed_child");

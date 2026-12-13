@@ -100,19 +100,67 @@ export class FakeFirestore {
   }
 
   /**
-   * Single-threaded stand-in for `runTransaction`. Reads see committed state; writes are
-   * queued and applied together when the callback resolves, matching Firestore's
-   * all-reads-before-writes shape. There is no contention to retry in a test, so the
-   * callback runs exactly once — which is what makes the FR-47 rate-limit counter
+   * Stand-in for `runTransaction`. Reads see committed state; writes are queued and applied
+   * together (all or nothing) when the callback resolves. A read after a write throws, as
+   * Firestore does ("all reads before all writes"). Contention is modelled: every document a
+   * transaction read (directly or through a query result) is compared at commit, and when one
+   * changed underneath it the callback runs again on fresh reads, as Firestore retries a
+   * contended transaction. That is what makes "two runners at once" assertable. A sequential
+   * test runs the callback exactly once — which keeps the FR-47 rate-limit counter
    * (`inviteRateLimit.ts`) assertable.
    */
   async runTransaction<T>(
     updateFunction: (transaction: FakeTransaction) => Promise<T>
   ): Promise<T> {
-    const transaction = new FakeTransaction(this);
-    const result = await updateFunction(transaction);
-    transaction.commit();
-    return result;
+    const MAX_ATTEMPTS = 5;
+    for (let attempt = 1; ; attempt += 1) {
+      const transaction = new FakeTransaction(this);
+      const result = await updateFunction(transaction);
+      if (transaction.readsChangedSinceRead()) {
+        if (attempt < MAX_ATTEMPTS) continue;
+        throw new Error("fake transaction: too much contention");
+      }
+      transaction.commit();
+      return result;
+    }
+  }
+
+  private commitFailures: { skip: number; message: string } | null = null;
+
+  /**
+   * Test switch: let `skip` commits through, then fail the next one (a batch commit or a
+   * transaction commit) before it applies anything. Direct `set`/`update`/`delete`/`add`
+   * calls are single writes and are not counted.
+   */
+  failNextCommit(options: { skip?: number; message?: string } = {}): void {
+    this.commitFailures = {
+      skip: options.skip ?? 0,
+      message: options.message ?? "simulated commit failure",
+    };
+  }
+
+  /** Called by every batch and transaction commit, before any write applies. */
+  consumeCommitFailure(): void {
+    if (this.commitFailures === null) return;
+    if (this.commitFailures.skip > 0) {
+      this.commitFailures.skip -= 1;
+      return;
+    }
+    const { message } = this.commitFailures;
+    this.commitFailures = null;
+    throw new Error(message);
+  }
+
+  /** Applies a commit's writes all together: if one throws, none stays applied. */
+  applyAtomically(ops: (() => void)[]): void {
+    const before = new Map(this.store);
+    try {
+      for (const op of ops) op();
+    } catch (error) {
+      this.store.clear();
+      for (const [path, data] of before) this.store.set(path, data);
+      throw error;
+    }
   }
 
   /** Seed a document (test helper — bypasses the write counter). */
@@ -368,13 +416,40 @@ export class FakeQuerySnapshot {
 
 export class FakeTransaction {
   private ops: (() => void)[] = [];
+  /** Path -> the stored data (as JSON) when this transaction read it. */
+  private readVersions = new Map<string, string>();
 
   constructor(private readonly db: FakeFirestore) {}
 
+  /** Records what the read SAW (the snapshot), not the store after the await. */
+  private recordRead(snapshot: FakeDocumentSnapshot): void {
+    if (this.readVersions.has(snapshot.ref.path)) return;
+    this.readVersions.set(snapshot.ref.path, JSON.stringify(snapshot.data() ?? null));
+  }
+
   async get(ref: FakeDocumentRef): Promise<FakeDocumentSnapshot>;
-  async get(ref: FakeQuery): Promise<FakeQuerySnapshot>;
-  async get(ref: FakeDocumentRef | FakeQuery): Promise<unknown> {
-    return ref.get();
+  async get(ref: FakeQuery | FakeCollectionRef): Promise<FakeQuerySnapshot>;
+  async get(ref: FakeDocumentRef | FakeQuery | FakeCollectionRef): Promise<unknown> {
+    if (this.ops.length > 0) {
+      throw new Error(
+        "Firestore transactions require all reads to be executed before all writes."
+      );
+    }
+    const result = await ref.get();
+    if (result instanceof FakeDocumentSnapshot) {
+      this.recordRead(result);
+    } else {
+      for (const doc of (result as FakeQuerySnapshot).docs) this.recordRead(doc);
+    }
+    return result;
+  }
+
+  /** True when a document this transaction read was written by someone else since. */
+  readsChangedSinceRead(): boolean {
+    for (const [path, version] of this.readVersions) {
+      if (JSON.stringify(this.db.store.get(path) ?? null) !== version) return true;
+    }
+    return false;
   }
 
   set(ref: FakeDocumentRef, data: Data, options?: { merge?: boolean }): FakeTransaction {
@@ -394,7 +469,8 @@ export class FakeTransaction {
 
   /** Applies the queued writes. Called by `FakeFirestore.runTransaction`. */
   commit(): void {
-    for (const op of this.ops) op();
+    this.db.consumeCommitFailure();
+    this.db.applyAtomically(this.ops);
     this.db.writeCount += this.ops.length;
     this.ops = [];
   }
@@ -425,7 +501,8 @@ export class FakeWriteBatch {
   }
 
   async commit(): Promise<void> {
-    for (const op of this.ops) op();
+    this.db.consumeCommitFailure();
+    this.db.applyAtomically(this.ops);
     this.db.writeCount += this.ops.length;
     this.ops = [];
   }

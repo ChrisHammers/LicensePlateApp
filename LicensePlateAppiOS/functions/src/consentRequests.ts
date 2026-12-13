@@ -81,7 +81,7 @@ import {
   familyMembershipGrantUserUpdate,
   familyMembershipLeaveUserUpdate,
 } from "./wasEverInFamilyUserUpdates";
-import { writeChildMembershipRevocation } from "./childConsent";
+import { exitFamilyMembershipInOneWrite } from "./familyClosing";
 import {
   consentNoticeStrings,
   resolveConsentNoticeLanguage,
@@ -1584,33 +1584,52 @@ export async function sweepExpiredConsentRequests(
       // the member — the account survives as a sticky restricted child (protections
       // were applied at flag time and `isChildAccount` never lifts here), matching
       // FR-60(c)'s refusal semantics without deleting an established account.
-      const batch = db.batch();
-      batch.delete(doc.ref);
-      batch.delete(
-        db.collection(`families/${data.familyId}/members`).doc(data.childUserId)
-      );
-      batch.update(
-        db.collection("users").doc(data.childUserId),
-        familyMembershipLeaveUserUpdate({ isRetiredGeneral: false })
-      );
-      await batch.commit();
-
+      //
+      // ONE write (owner order 2026-12-05, L27 (b)): the request delete, the member row, the
+      // leave update and the consent end land together. The pending request is the mark: if
+      // the write fails, the request stays pending and expired and the next night selects it
+      // again; read inside the write, so two runners write it once. Today's selection is
+      // kept: the member row is not required (SRS L27, check M1 — the owner's answer on that
+      // case is still open).
+      //
+      // A failure stops THIS child's write only (C4), not the night: a failed guardianship
+      // read or a failed commit lands nothing, the request stays pending, and the next night
+      // selects it again. The other lapsed requests and the purge after this sweep still run.
+      let written: boolean;
       try {
-        await writeChildMembershipRevocation(db, {
+        ({ written } = await exitFamilyMembershipInOneWrite(db, {
           familyId: data.familyId,
-          childUserId: data.childUserId,
-          actorId: "system_consent_expiry",
-          actorRole: "system",
-          method: "member_flag_consent_expiry",
-          reason: "consent_not_obtained",
-          clientMetadata: null,
-        });
+          memberId: data.childUserId,
+          requireMemberRow: false,
+          guard: async (transaction) => {
+            const request = await transaction.get(doc.ref);
+            return request.exists && request.data()?.status === CONSENT_REQUEST_STATUS.pending;
+          },
+          plan: () => ({
+            leaveUpdate: familyMembershipLeaveUserUpdate({ isRetiredGeneral: false }),
+            consentEnd: {
+              familyId: data.familyId,
+              childUserId: data.childUserId,
+              actorId: "system_consent_expiry",
+              actorRole: "system",
+              method: "member_flag_consent_expiry",
+              reason: "consent_not_obtained",
+              clientMetadata: null,
+            },
+            extraWrites: (transaction) => {
+              transaction.delete(doc.ref);
+            },
+          }),
+        }));
       } catch (error) {
-        functions.logger.error(
-          "member_flag expiry: revocation audit write failed (non-fatal)",
-          { childUserId: data.childUserId, error }
-        );
+        expired -= 1; // not expired this night: the request is still pending
+        functions.logger.error("member_flag consent expiry: the exit write failed; retried next night", {
+          childUserId: data.childUserId,
+          error,
+        });
+        continue;
       }
+      if (!written) continue;
 
       // COPPA FR-69(b): refusal-by-silence just ended this child's membership, so the
       // family that made a shared live trip lawful is no longer theirs. Same exit sweep
