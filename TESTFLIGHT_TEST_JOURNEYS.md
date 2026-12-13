@@ -1749,6 +1749,10 @@ Not run by me on a device: PT1 to PT3. The three test suites for the policy text
 
 **2026-12-12 (about 20:32 EST): the Founder lock is committed (`b924ddb9`), my notes too (`893a60fc`); the welcome e-mail (pc01) is in your tree, not committed, and its function is on dev.** Your checks now: WE2 to WE7 in the pc01 section. Your push of the website branch `welcome-email-page` is still needed for the three buttons.
 
+**2026-12-13 (about 09:20 EST): the welcome e-mail is committed (`a654688d`, WE1 to WE7 passed). The trip button is built in the worktrees, not in your tree: section pc16 below, checks ST1 to ST8, your website push first. Your two observations are read: SRS L71 (the account made after a child on a reinstalled phone lands on the child's server account; my reading: before release, your decision) and L72 (the second age question; a small fix, your timing).**
+
+**2026-12-13 (about 10:10 EST): the trip button is committed (`6cbf9245`, ST1 to ST9 passed). Next in your order: the two server changes pc02 + pc03 (friend search leaves out an account marked for deletion; the family-closing order with the nightly finisher).**
+
 Your words: "Do all the pure code changes in their own worktrees, so I can take 1 by one and test." Each change is a branch `claude/pcNN-…` in `.claude/worktrees/pcNN-…`, cut from your HEAD `ee25cc39`. None is in your working tree, none is deployed, none is pushed. You name one; I put it into your tree (and deploy to dev on your word when it has a server part); you test; you say "commit".
 
 Only two of them collide: Trip victory per game (pc10) and "game ended" once (pc12). Whichever you take second, I rebuild on top of the first and add one rule both need together: a repeat "game ended" must not count for Trip victory.
@@ -1875,6 +1879,31 @@ Look first, no deploy needed: `.claude/previews/welcome-email-preview.html` (thr
 What differs, all of it: (1) the e-mail is in Spanish or French when the app was in that language as the account was created, English otherwise; (2) every welcome e-mail has the new line and the three buttons under the signature; its text version lists the three addresses; (3) the phone stores one new value with the e-mail address on the account's private record: the app language (en, es or fr), refreshed at each profile save; never for a child session, and a value stored before an account was marked as a child is removed the next time that phone saves its profile; (4) the website gets one new page in three languages, not in the menu, the footer or the sitemap, and search engines are asked not to list it; (5) nothing about when the e-mail is sent changed.
 
 For you to judge, nothing changed: in Spanish and French the page shows the tagline twice in two wordings (the e-mail's at the top, the website's own in the footer); the French e-mail and page put a space before "!", the rest of the French website does not; the page says "Your account is ready" to any visitor.
+
+### pc16. The trip button of the welcome e-mail (L73). App, server and website. PASSED AND COMMITTED 2026-12-13 (`6cbf9245`).
+
+**2026-12-13 (about 10:10 EST): ST1 to ST9 PASSED (your words); committed on your word as `6cbf9245`. If a web address ever opens the page instead of the app again right after a change to the website file: Apple's server keeps a miss for one hour; run from Xcode once more after that (duty F22).**
+
+**2026-12-13 (about 09:20 EST): built and checked in the worktrees; your tree, dev and the website are unchanged.** Patch `.claude/patches/pc16-start-trip-link.patch` (app + e-mail, branch `claude/start-trip-link` @ `1b0a9717`); website branch `start-trip-link` @ `b4d5224`. Order: (1) you push the website branch; (2) I read the live file and Apple's copy of it; (3) on your word the patch goes into your tree and `onUserProfileSendWelcomeEmail` goes to dev; (4) you build and run from Xcode AFTER the website is live (Xcode adds the Associated Domains capability to the app id at that build; the phone asks Apple for the website's file when the app is installed); (5) the checks below.
+
+What differs, all of it. E-mail: the blue block "Open the app, start a trip, and hit the road!" is a button to `https://roadtriproyale.com/start-trip` (Spanish: `/es-419/start-trip`, French: `/fr-CA/start-trip`); same words; the plain-text e-mail shows the address under the sentence. App: that web address, and the app link `roadtrip-royale://start-trip`, open the Create Trip screen: from the home screen, from a closed app, over an open trip, on top of an open trip sheet; a home sheet that is open (Settings, Travel Log, the set-up hub, the streak sheet, the trip-limit sheet, an invite sheet) is closed first; during onboarding or quick start the link does nothing; on the age screen it waits until the answer; a guest and a child get what the Create Trip button gives them; two deliveries within two seconds open one sheet; invite, trip and family links are unchanged. Signing: one new entry (Associated Domains, `applinks:roadtriproyale.com`). Website: a new page in three languages with one button "Open RoadTrip Royale", not in the menus, not in the sitemap, not indexed, the same language cookie as every page; a new public file `/.well-known/apple-app-site-association` that names the app (team id + bundle id, public by design). Only the bare address `roadtriproyale.com` opens the app; a `www.` address shows the page.
+
+**2026-12-13 (about 09:40 EST), your words: "On the app side, if a trip is ACTIVE, I want to open the active trip, not start one they aren't allowed to open." Built so: "active" is the home list "Active Trips" (created or started, not ended; the same trips the trip limit counts). No active trip: New Trip, as before. An active trip already on screen: nothing changes. Otherwise the most recently started active trip opens. This also holds for Gold and Royale players who could still add a trip: the link opens their active trip, the Create Trip button stays where it is. The table below is rewritten for this. The website page's sentence is corrected to match ("your active trip, or a new one"), on a new website branch `start-trip-text`, your push. The e-mail part is in your tree and on dev since 09:36 EST.**
+
+| Step | Do | Expect |
+|---|---|---|
+| ST1 | Website is live (it is). On the iPhone, in Safari, type `roadtriproyale.com/start-trip`. | The page "Start a trip" with one yellow button. Tap it: iOS asks "Open in RoadTrip Royale?", then the app opens (your active trip, or New Trip when you have none). A typed address never opens the app by itself; that is iOS. |
+| ST2 | Create a NEW adult account with an inbox you can read. | The welcome e-mail's blue block is a button (it reacts to a tap). |
+| ST3 | App rebuilt and installed from your tree. NO active trip on the phone. Tap the blue button in Apple Mail. | The app opens directly on New Trip, with no web page in between. |
+| ST4 | WITH an active trip (any trip in the home list "Active Trips"), app on the home screen. Tap the button. | The app opens that trip. With several, the most recently started one. No New Trip sheet. |
+| ST5 | With an active trip, close the app (swipe it away), then tap the button. | The app starts and opens the trip. |
+| ST6 | Be inside the active trip (trip or game screen), go back to Mail, tap the button. | The app comes back exactly where you were. Nothing opens on top. |
+| ST7 | The same e-mail in the Gmail app. | Either the app opens as above, or the "Start a trip" page opens and its button opens the app. Tell me which. |
+| ST8 | Open Settings in the app, go back to Mail, tap the button. | Settings closes; then the active trip opens, or New Trip when you have none. |
+| ST9 | App in Spanish (then French), a new account; open that e-mail's button where the page shows (Gmail app, or with the app deleted). | The page is in that language. |
+
+Not checked by anyone before your checks: the web address opening the app, any real mail app, Apple's fetch of the file through Cloudflare, a link during onboarding.
+
 
 ### pc15. Founder comes from the server only: a second lock (L68). App only. In your tree, not committed.
 
