@@ -210,6 +210,25 @@ export async function syncCanonicalParticipantsFromMembers(tripSessionId: string
   );
 }
 
+/** `canonicalStatus` values after which a trip is over (iOS `TripSessionState.ended` / `.cancelled`). */
+const TERMINAL_TRIP_SESSION_STATUSES: readonly string[] = ["ended", "cancelled"];
+
+/**
+ * §3.1.1 item 41 (b): true when a client publish must NOT overwrite the stored status.
+ *
+ * A terminal stored status is never replaced by a non-terminal incoming one (anything that is
+ * not itself terminal, a missing or unknown value included). The trip owner's device
+ * republishes during play, so a device that has not yet seen a SERVER end (the FR-69 sweep's
+ * `endLiveTripSession`) would otherwise switch the trip back to live. Every other pair is a
+ * legitimate transition and is written as sent, exactly as before.
+ */
+export function keepsStoredTerminalStatus(storedStatus: unknown, incomingStatus: unknown): boolean {
+  return (
+    TERMINAL_TRIP_SESSION_STATUSES.includes(String(storedStatus ?? "")) &&
+    !TERMINAL_TRIP_SESSION_STATUSES.includes(String(incomingStatus ?? ""))
+  );
+}
+
 /**
  * Publish full session + games snapshot (owner only).
  */
@@ -293,9 +312,23 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
     parentFields.createdBy = createdByWire;
   }
 
-  batch.set(ref, parentFields, { merge: true });
-  ops += 1;
-  await commitIfNeeded();
+  // §3.1.1 item 41 (b): the status check and the session write share one transaction, so a
+  // server end (FR-69 `endLiveTripSession`) or a second publish racing this one cannot slip
+  // between the read and the write. A kept terminal status is IGNORED-AND-KEPT, not refused:
+  // every client caller of this callable swallows errors, and refusing would also drop the
+  // game writes below, which the sync queue's republish-then-hold recovery waits for.
+  const keptStoredTerminalStatus = await db.runTransaction(async (tx) => {
+    const storedSnap = await tx.get(ref);
+    const keep = keepsStoredTerminalStatus(storedSnap.data()?.canonicalStatus, session.status);
+    const fields = { ...parentFields };
+    if (keep) {
+      delete fields.canonicalStatus;
+      delete fields.canonicalEndedAt;
+      delete fields.canonicalEndedBy;
+    }
+    tx.set(ref, fields, { merge: true });
+    return keep;
+  });
 
   for (const g of games) {
     const gid = String(g.id);
@@ -358,11 +391,11 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
     actorId: userId,
     subjectType: "trip_session",
     subjectId: tripSessionId,
-    metadata: { gameCount: games.length, syncVersion },
+    metadata: { gameCount: games.length, syncVersion, keptStoredTerminalStatus },
     clientMetadata,
   });
 
-  return { success: true, syncVersion };
+  return { success: true, syncVersion, keptStoredTerminalStatus };
 });
 
 /**
