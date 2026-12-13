@@ -7,10 +7,10 @@ import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { writeAuditLog } from "./audit";
 import {
-  resolveGameplayAppendTransaction,
   runOwnerRemoveParticipantTransaction,
   type WireEventInput,
 } from "./gameplayEventResolver";
+import { appendGameplayEventPayingShownLateFindXp } from "./refusedLateFindXp";
 import { mergeFairnessAckSeconds } from "./fairnessWatermarkMerge";
 import { clientMetadataWrite, normalizeClientMetadata } from "./clientMetadata";
 import { enforcedCallable } from "./callableOptions";
@@ -449,7 +449,8 @@ export const appendTripActivityEvent = enforcedCallable(async (data, context) =>
     clientMetadata,
   };
 
-  const result = await resolveGameplayAppendTransaction(db, tripSessionId, userId, wire);
+  // §3.1.1 item 27: a find refused as too late still gets the XP the phone showed for it.
+  const result = await appendGameplayEventPayingShownLateFindXp(db, tripSessionId, userId, wire);
 
   return {
     success: true,

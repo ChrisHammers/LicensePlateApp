@@ -420,6 +420,42 @@ function appendFindBonuses(input: {
   }
 }
 
+/**
+ * §3.1.1 item 27, cases 1 and 2 (owner ruling 2026-11-16): the find XP the device already showed
+ * for a `region_found` the resolver refuses as too late (`replay outside game window`,
+ * `replay horizon expired`). Exactly what the device shows at tap time and what a late
+ * competitive rejection pays — base + lifetime-unique + first-of-day — never the +5 First Finder
+ * (the device shows that only after the server confirms the find).
+ *
+ * Shown means stamped by the device's tap path: that path writes `xpDayKey` on every find it
+ * records and credits, so a find without a well-formed device day was never shown and is paid
+ * nothing. The day key is the DEVICE's, never a server fallback (OD-16).
+ *
+ * The base award keeps its `acceptedRegionFindCount: 1`, like a late competitive rejection: the
+ * device counted the find at tap time (`ProgressionLocalEngine`), and once the event id is stamped
+ * the device stops counting it locally, so the server count must carry it or the shown count drops.
+ * The game itself is untouched.
+ */
+export function shownFindXpComponentsForRefusedLateFind(input: {
+  uid: string;
+  sessionId: string;
+  payload: Record<string, unknown> | null | undefined;
+}): ProgressionComponentGrant[] {
+  const payload = stringifyPayload(input.payload);
+  const dayKey = normalizeXpDayKey(payload[PK.xpDayKey]);
+  if (!dayKey) return [];
+  const components: ProgressionComponentGrant[] = [];
+  appendFindBonuses({
+    uid: input.uid,
+    sessionId: input.sessionId,
+    payload,
+    includeFirstFinder: false,
+    dayKey,
+    components,
+  });
+  return components;
+}
+
 function replayAllDiscoveries(
   activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
 ): DiscoveryRow[] {
