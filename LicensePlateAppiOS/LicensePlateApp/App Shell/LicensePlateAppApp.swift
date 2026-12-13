@@ -128,7 +128,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                      open url: URL,
                      options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
         Task { @MainActor in
-            DeepLinkHandler.shared.destination = DeepLinkHandler.shared.handleURL(url)
+            let destination = DeepLinkHandler.shared.handleURL(url)
+            // A start-trip link refused as a repeat delivery of the same tap must not
+            // wipe the destination the first delivery set.
+            if destination == nil, DeepLinkHandler.startTripLinkSource(for: url) != nil { return }
+            DeepLinkHandler.shared.destination = destination
         }
         return true
     }
@@ -236,10 +240,18 @@ struct LicensePlateAppApp: App {
                     XpGainToastWindowHost.shared.install(service: XpGainToastService.shared)
                 }
                 .onOpenURL { url in
+                    // Custom-scheme links and, in a SwiftUI app, universal links
+                    // (https://roadtriproyale.com/start-trip) both arrive here.
                     Task { @MainActor in
-                        if let dest = DeepLinkHandler.shared.handleURL(url) {
-                            DeepLinkHandler.shared.destination = dest
-                        }
+                        DeepLinkHandler.shared.open(url)
+                    }
+                }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    // Belt and braces for universal links delivered as a browsing-web
+                    // activity; a repeat delivery of the same tap is ignored by the handler.
+                    guard let url = activity.webpageURL else { return }
+                    Task { @MainActor in
+                        DeepLinkHandler.shared.open(url)
                     }
                 }
         }

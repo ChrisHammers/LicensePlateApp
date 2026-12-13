@@ -19,6 +19,23 @@ enum DeepLinkDestination: Hashable, Identifiable {
     case familyHome(familyId: String)
     /// Open an existing trip session (plate-found / trip-ended pushes).
     case tripSession(tripSessionId: String)
+    /// The welcome e-mail's button (`roadtrip-royale://start-trip` or
+    /// `https://roadtriproyale.com[/es-419|/fr-CA]/start-trip`): the player's active trip,
+    /// or the Create Trip sheet when there is none (`DeepLinkHandler.startTripTarget`).
+    /// Not a RootView sheet: ContentView opens the trip or presents its own Create Trip
+    /// sheet, as the home screen does.
+    case startTrip
+
+    /// True for the destinations RootView presents in its `.sheet(item:)`. The trip
+    /// session and start-trip routes are handled by ContentView instead.
+    var presentsAsRootSheet: Bool {
+        switch self {
+        case .friendInvite, .familyInvite, .tripInvite, .familyPendingApprovals, .familyHome:
+            return true
+        case .tripSession, .startTrip:
+            return false
+        }
+    }
 
     var id: String {
         switch self {
@@ -34,8 +51,29 @@ enum DeepLinkDestination: Hashable, Identifiable {
             return "family-home-\(familyId)"
         case .tripSession(let tripSessionId):
             return "trip-session-\(tripSessionId)"
+        case .startTrip:
+            return "start-trip"
         }
     }
+}
+
+/// Which link form carried a start-trip request.
+enum StartTripLinkSource: String, Equatable {
+    /// `roadtrip-royale://start-trip`
+    case appLink = "app_link"
+    /// `https://roadtriproyale.com/start-trip` (and the es-419 / fr-CA paths): a universal link.
+    case webLink = "web_link"
+}
+
+/// What a start-trip link opens. Owner 2026-12-13: "if a trip is ACTIVE, I want to open
+/// the active trip, not start one they aren't allowed to open."
+enum StartTripLinkTarget: Equatable {
+    /// The player has no active trip: the Create Trip sheet.
+    case createTrip
+    /// The app already shows one of the player's active trips: it stays as it is.
+    case stayInTrip
+    /// Open this active trip (the most recently started one).
+    case openTrip(UUID)
 }
 
 @MainActor
@@ -49,9 +87,124 @@ class DeepLinkHandler: ObservableObject {
     func clearDestination() {
         destination = nil
     }
-    
+
+    // MARK: - Start trip
+
+    /// The one web host whose start-trip paths the app claims (Associated Domains
+    /// `applinks:roadtriproyale.com`). `www.` and every other host are refused.
+    static let startTripWebHost = "roadtriproyale.com"
+    /// English, Spanish (Latin America) and French (Canadian) pages of the same link.
+    static let startTripWebPaths: Set<String> = ["/start-trip", "/es-419/start-trip", "/fr-CA/start-trip"]
+    /// One tap can reach the app more than once (`onOpenURL`, `onContinueUserActivity`,
+    /// the app delegate). A second start-trip delivery inside this window is the same tap
+    /// and is ignored, so the sheet never opens twice or reopens after the user closed it.
+    static let startTripDuplicateWindow: TimeInterval = 2
+
+    private var lastStartTripDeliveryAt: Date?
+
+    /// Pure parse: is `url` a start-trip link, and which form? Query and fragment are ignored.
+    static func startTripLinkSource(for url: URL) -> StartTripLinkSource? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased() else {
+            return nil
+        }
+        let path = components.path
+        let trimmedPath = (path.count > 1 && path.hasSuffix("/")) ? String(path.dropLast()) : path
+        switch scheme {
+        case "roadtrip-royale":
+            // `roadtrip-royale://start-trip[/]` (host form) or `roadtrip-royale:/start-trip[/]` (path form).
+            let host = components.host ?? ""
+            if host == "start-trip", path.isEmpty || path == "/" {
+                return .appLink
+            }
+            if host.isEmpty, trimmedPath == "/start-trip" {
+                return .appLink
+            }
+            return nil
+        case "https":
+            guard components.host?.lowercased() == startTripWebHost,
+                  components.port == nil,
+                  components.user == nil,
+                  components.password == nil,
+                  startTripWebPaths.contains(trimmedPath) else {
+                return nil
+            }
+            return .webLink
+        default:
+            return nil
+        }
+    }
+
+    /// Pure: a start-trip delivery at `now` repeats one made at `lastDeliveredAt`.
+    static func isDuplicateStartTripDelivery(at now: Date, lastDeliveredAt: Date?) -> Bool {
+        guard let lastDeliveredAt else { return false }
+        let elapsed = now.timeIntervalSince(lastDeliveredAt)
+        return elapsed >= 0 && elapsed < startTripDuplicateWindow
+    }
+
+    /// Quick start ends by opening the trip it just created and onboarding is the first
+    /// run, so a start-trip link that is pending while either is on screen is dropped
+    /// rather than put the Create Trip sheet over that trip afterwards. Splash, forced
+    /// update and the main screen (including its session-start age screen) keep it
+    /// pending: ContentView consumes it when the home screen appears.
+    static func dropsPendingStartTrip(on rootView: AppCoordinator.RootView) -> Bool {
+        switch rootView {
+        case .quickStart, .legacyOnboarding:
+            return true
+        case .splash, .forceUpdate, .main:
+            return false
+        }
+    }
+
+    /// Pure rule for what a start-trip link opens. "Active" is the home screen's Active
+    /// Trips list: every trip of the player that is created or started and not ended, the
+    /// same trips the active-trip limit counts (`TripEntitlementGate`).
+    /// - Parameters:
+    ///   - activeSessionIdsNewestFirst: that list in its own order, most recently started first.
+    ///   - shownSessionIds: the trips whose screens the navigation stack shows right now.
+    static func startTripTarget(
+        activeSessionIdsNewestFirst: [UUID],
+        shownSessionIds: [UUID]
+    ) -> StartTripLinkTarget {
+        guard let newest = activeSessionIdsNewestFirst.first else { return .createTrip }
+        if shownSessionIds.contains(where: { activeSessionIdsNewestFirst.contains($0) }) {
+            return .stayInTrip
+        }
+        return .openTrip(newest)
+    }
+
+    func dropPendingStartTripIfNeeded(rootView: AppCoordinator.RootView) {
+        guard destination == .startTrip, Self.dropsPendingStartTrip(on: rootView) else { return }
+        destination = nil
+    }
+
+    /// Test seam: forget the last start-trip delivery.
+    func resetStartTripDeliveryHistory() {
+        lastStartTripDeliveryAt = nil
+    }
+
+    /// Single delivery point for `onOpenURL` and `onContinueUserActivity`: sets the
+    /// destination only for a recognised link.
+    func open(_ url: URL) {
+        if let destination = handleURL(url) {
+            self.destination = destination
+        }
+    }
+
     /// Parse a deep link URL
     func handleURL(_ url: URL) -> DeepLinkDestination? {
+        if Self.startTripLinkSource(for: url) != nil {
+            let now = Date()
+            guard !Self.isDuplicateStartTripDelivery(at: now, lastDeliveredAt: lastStartTripDeliveryAt) else {
+                return nil
+            }
+            lastStartTripDeliveryAt = now
+            // The link form is not sent: `source` is not an allowed deep-link analytics
+            // key (AnalyticsService `deepLinkAllowedParamKeys`).
+            AnalyticsService.shared.log(.deepLinkOpened(type: "start_trip", params: [:]))
+            return .startTrip
+        }
+
         guard url.scheme == "roadtrip-royale" else {
             return nil
         }

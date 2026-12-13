@@ -40,7 +40,7 @@ vi.mock("firebase-admin", async () => {
 
 import type { FakeFirestore } from "./testSupport/fakeFirestore";
 import { onUserProfileSendWelcomeEmail } from "./welcomeEmail";
-import { WELCOME_EMAIL_STRINGS } from "./welcomeEmailStrings";
+import { WELCOME_EMAIL_START_TRIP_URLS, WELCOME_EMAIL_STRINGS } from "./welcomeEmailStrings";
 
 type Data = Record<string, unknown>;
 
@@ -119,5 +119,24 @@ describe("onUserProfileSendWelcomeEmail — the app's language", () => {
     );
     expect(holder.sentEmails).toHaveLength(1);
     expect(holder.sentEmails[0].subject).toBe(WELCOME_EMAIL_STRINGS.es.subject);
+  });
+});
+
+describe("onUserProfileSendWelcomeEmail — the start-trip button (L73)", () => {
+  it.each([
+    ["es", "https://roadtriproyale.com/es-419/start-trip"],
+    ["fr", "https://roadtriproyale.com/fr-CA/start-trip"],
+    ["en", "https://roadtriproyale.com/start-trip"],
+    [undefined, "https://roadtriproyale.com/start-trip"],
+  ] as const)("contact language %s sends the button to %s", async (language, url) => {
+    db().seed("users/u1", { userName: "FrenchGuy", firstName: "Frenchy" });
+    const contact: Data = { email: "u1@example.test" };
+    if (language !== undefined) contact.language = language;
+    await runTrigger("u1", null, contact);
+    expect(holder.sentEmails).toHaveLength(1);
+    const sent = holder.sentEmails[0];
+    expect(Object.values(WELCOME_EMAIL_START_TRIP_URLS)).toContain(url);
+    expect([...String(sent.html).matchAll(/href="([^"]*start-trip[^"]*)"/g)].map((m) => m[1])).toEqual([url]);
+    expect(String(sent.text).split("\n")).toContain(url);
   });
 });

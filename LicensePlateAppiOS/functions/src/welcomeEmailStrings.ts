@@ -60,6 +60,18 @@ export const WELCOME_EMAIL_PAGE_LINKS: readonly WelcomeEmailPageLink[] = [
   { language: "fr", htmlLang: "fr-CA", label: "Français", url: WELCOME_EMAIL_PAGE_URL_FR },
 ];
 
+/**
+ * L73: the address of the "Open the app, start a trip" button, one per e-mail language.
+ * A universal link: on a phone with the app it opens the app on the Create Trip screen;
+ * anywhere else the website's page there offers a button to roadtrip-royale://start-trip.
+ * The same address for every player: no query string, no "#", no user data.
+ */
+export const WELCOME_EMAIL_START_TRIP_URLS: Readonly<Record<WelcomeEmailLanguage, string>> = {
+  en: "https://roadtriproyale.com/start-trip",
+  es: "https://roadtriproyale.com/es-419/start-trip",
+  fr: "https://roadtriproyale.com/fr-CA/start-trip",
+};
+
 /** One "How it works" row: the app's onboarding card title and its line. */
 export interface WelcomeEmailFeature {
   /** Decorative only; hidden from screen readers and left out of the text part. */
@@ -85,6 +97,7 @@ export interface WelcomeEmailStrings {
   lede: string;
   featuresHeading: string;
   features: readonly WelcomeEmailFeature[];
+  /** The text of the start-trip button (WELCOME_EMAIL_START_TRIP_URLS), also its accessible name. */
   callToAction: string;
   safety: { title: string; body: string };
   signOff: string;

@@ -20,6 +20,16 @@ final class MainCoordinator: ObservableObject {
     }
 
     @Published var path: [MainRoute] = []
+
+    /// The trips whose screens (trip or game) the navigation stack shows right now.
+    var shownSessionIds: [UUID] {
+        path.map { route in
+            switch route {
+            case .session(let sessionId): return sessionId
+            case .game(let sessionId, _): return sessionId
+            }
+        }
+    }
     @Published var pendingPostEndSummarySessionId: UUID?
     @Published var pendingQuickSoloGameplay: QuickSoloLaunchIntent?
 

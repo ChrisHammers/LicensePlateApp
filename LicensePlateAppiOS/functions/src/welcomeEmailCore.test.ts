@@ -19,6 +19,7 @@ import {
   WELCOME_EMAIL_PAGE_URL_EN,
   WELCOME_EMAIL_PAGE_URL_ES,
   WELCOME_EMAIL_PAGE_URL_FR,
+  WELCOME_EMAIL_START_TRIP_URLS,
   WELCOME_EMAIL_STRINGS,
   type WelcomeEmailLanguage,
 } from "./welcomeEmailStrings";
@@ -200,7 +201,7 @@ describe("buildWelcomeEmailContent — app icon and e-mail safety (L59)", () => 
     }
   });
 
-  it("has no script, no web font, and links only to the home page and the three welcome pages", () => {
+  it("has no script, no web font, and links only to start-trip, the home page and the three welcome pages", () => {
     for (const language of WELCOME_EMAIL_LANGUAGES) {
       const { html, text } = buildWelcomeEmailContent({ userName: "Alex" }, null, language);
       expect(html).not.toMatch(/<script/i);
@@ -209,6 +210,7 @@ describe("buildWelcomeEmailContent — app icon and e-mail safety (L59)", () => 
       expect(html).toContain("@media (prefers-color-scheme: dark)");
       const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
       expect(hrefs).toEqual([
+        WELCOME_EMAIL_START_TRIP_URLS[language],
         "https://roadtriproyale.com/welcome-email",
         "https://roadtriproyale.com/es-419/welcome-email",
         "https://roadtriproyale.com/fr-CA/welcome-email",
@@ -445,8 +447,8 @@ describe("welcome e-mail — the app's language and the language buttons", () =>
     const buttonTables = html.match(/<table\b[^>]*display:inline-block[^>]*>/g) ?? [];
     expect(buttonTables).toHaveLength(3);
     expect(html).toContain(".rtr-button { border-color:#5999CC !important; }");
-    // The call to action stays a solid block and is not a link.
-    expect(html).toMatch(/<td align="center" style="background:#2E70A3;[^"]*">Open the app, start a trip, and hit the road!<\/td>/);
+    // The call to action stays a solid blue block (L73: now the start-trip button).
+    expect(html).toMatch(/<td align="center" bgcolor="#2E70A3" style="background:#2E70A3;[^"]*"><a href="https:\/\/roadtriproyale\.com\/start-trip"[^>]*>Open the app, start a trip, and hit the road!<\/a><\/td>/);
   });
 
   it("lists the three addresses in the text part, one per line, each with its language name", () => {
@@ -473,5 +475,84 @@ describe("welcome e-mail — the app's language and the language buttons", () =>
     expect(WELCOME_EMAIL_STRINGS.fr.pageLinksLeadIn).toBe(
       "Lisez ce message de bienvenue sur notre site Web\u00A0:"
     );
+  });
+});
+
+// L73 (owner, 2026-12-13): the solid blue "Open the app, start a trip" block is a button to
+// the website's start-trip address in the e-mail's language (a universal link to the app's
+// Create Trip screen).
+describe("welcome e-mail — the start-trip button (L73)", () => {
+  const expected: Record<WelcomeEmailLanguage, string> = {
+    en: "https://roadtriproyale.com/start-trip",
+    es: "https://roadtriproyale.com/es-419/start-trip",
+    fr: "https://roadtriproyale.com/fr-CA/start-trip",
+  };
+
+  it("pins the three start-trip addresses, one per e-mail language", () => {
+    expect(WELCOME_EMAIL_START_TRIP_URLS).toEqual(expected);
+  });
+
+  it("links the call-to-action sentence to the address of the e-mail's language, exactly once", () => {
+    for (const language of WELCOME_EMAIL_LANGUAGES) {
+      const strings = WELCOME_EMAIL_STRINGS[language];
+      const { html } = buildWelcomeEmailContent({ userName: "Alex" }, null, language);
+      const anchors = [...html.matchAll(/<a\b[^>]*href="([^"]*start-trip[^"]*)"[^>]*>([^<]*)<\/a>/g)];
+      expect(anchors, language).toHaveLength(1);
+      expect(anchors[0][1]).toBe(expected[language]);
+      // The link's text, and so its accessible name, is the sentence, unchanged.
+      expect(anchors[0][2]).toBe(escapeForTest(strings.callToAction));
+      expect(html.match(/start-trip/g)).toHaveLength(1);
+    }
+  });
+
+  it("draws a solid blue button: the cell carries the blue, the padded block link is the tap area", () => {
+    for (const language of WELCOME_EMAIL_LANGUAGES) {
+      const { html } = buildWelcomeEmailContent({}, null, language);
+      const anchor = html.match(/<a\b[^>]*href="[^"]*start-trip"[^>]*>/)?.[0] ?? "";
+      const cell = html.slice(0, html.indexOf(anchor)).match(/<td\b[^>]*>$/)?.[0] ?? "";
+      expect(cell).toContain('bgcolor="#2E70A3"');
+      // Outlook for Windows ignores padding on a link: the cell carries it there.
+      expect(cell).toContain("mso-padding-alt:18px 16px");
+      expect(cell).toContain("background:#2E70A3;");
+      expect(cell).toContain("border-radius:14px;");
+      expect(anchor).toContain("display:block;");
+      expect(anchor).toContain("padding:18px 16px;");
+      expect(anchor).toContain("color:#FFFFFF;");
+      expect(anchor).toContain("text-decoration:none;");
+      expect(anchor).not.toContain("nowrap");
+      // No dark-mode rule recolours it: it carries no class.
+      expect(anchor).not.toContain("class=");
+      expect(cell).not.toContain("class=");
+    }
+  });
+
+  it("puts the address on its own line under the sentence in the text part", () => {
+    for (const language of WELCOME_EMAIL_LANGUAGES) {
+      const strings = WELCOME_EMAIL_STRINGS[language];
+      const lines = buildWelcomeEmailContent({ userName: "Alex" }, null, language).text.split("\n");
+      const at = lines.indexOf(strings.callToAction);
+      expect(at, language).toBeGreaterThan(0);
+      expect(lines[at + 1]).toBe(expected[language]);
+      expect(lines.filter((line) => line.includes("start-trip"))).toHaveLength(1);
+    }
+  });
+
+  it("carries nothing about the player in the address", () => {
+    const profile = {
+      firstName: "Frenchy",
+      userName: "FrenchGuy",
+      email: "frenchguy@example.test",
+    };
+    for (const language of WELCOME_EMAIL_LANGUAGES) {
+      const { html, text } = buildWelcomeEmailContent(profile, "DEV", language);
+      const urls = [
+        ...[...html.matchAll(/href="([^"]*start-trip[^"]*)"/g)].map((m) => m[1]),
+        ...(text.match(/https?:\/\/\S*start-trip\S*/g) ?? []),
+      ];
+      expect(urls).toEqual([expected[language], expected[language]]);
+      for (const url of urls) {
+        expect(url).not.toMatch(/frenchy|frenchguy|example|@|\?|#|DEV/i);
+      }
+    }
   });
 });

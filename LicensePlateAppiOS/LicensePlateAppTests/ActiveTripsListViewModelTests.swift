@@ -70,6 +70,36 @@ struct ActiveTripsListViewModelTests {
         #expect(viewModel.items[0].session.name == "Active One")
     }
 
+    /// The start-trip link opens `items.first` (DeepLinkHandler.startTripTarget): the list
+    /// must put the most recently started trip first whatever order the store returns.
+    @Test func loadPutsTheMostRecentlyStartedTripFirst() async throws {
+        let older = TripSession(
+            id: UUID(), name: "Older", status: .active, createdAt: Date(timeIntervalSince1970: 1_000),
+            createdBy: "user1", startedAt: Date(timeIntervalSince1970: 1_000),
+            participants: [TripParticipant(userId: "user1", role: .owner, joinedAt: Date())]
+        )
+        let newest = TripSession(
+            id: UUID(), name: "Newest", status: .active, createdAt: Date(timeIntervalSince1970: 2_000),
+            createdBy: "user1", startedAt: Date(timeIntervalSince1970: 9_000),
+            participants: [TripParticipant(userId: "user1", role: .owner, joinedAt: Date())]
+        )
+        let sessionRepo = MockTripSessionRepository()
+        sessionRepo.seed(older)
+        sessionRepo.seed(newest)
+
+        let viewModel = ActiveTripsListViewModel(
+            tripSessionRepository: sessionRepo,
+            tripActivityEventRepository: MockTripActivityEventRepository(),
+            gameInstanceRepository: MockGameInstanceRepository(),
+            lifecycleService: MockTripSessionLifecycleService(),
+            participationService: MockTripParticipationService()
+        )
+
+        viewModel.load(userId: "user1")
+
+        #expect(viewModel.items.map(\.session.name) == ["Newest", "Older"])
+    }
+
     @Test func deleteSessionsWhenLifecycleThrowsSetsErrorMessageAndPendingState() async throws {
         let session = makeSession(name: "To Delete")
         let sessionRepo = MockTripSessionRepository()

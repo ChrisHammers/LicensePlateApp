@@ -40,11 +40,13 @@ struct RootView: View {
                       authService.currentUser != nil else {
                     return nil
                 }
-                // Trip session opens via MainCoordinator in ContentView (not a sheet).
-                if case .tripSession = deepLinkHandler.destination {
+                // Trip session opens via MainCoordinator and start-trip opens ContentView's
+                // Create Trip sheet — neither is a RootView sheet.
+                guard let destination = deepLinkHandler.destination,
+                      destination.presentsAsRootSheet else {
                     return nil
                 }
-                return deepLinkHandler.destination
+                return destination
             },
             set: { deepLinkHandler.destination = $0 }
         )
@@ -96,6 +98,14 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: appCoordinator.rootView)
+        // A start-trip link pending while quick start / onboarding is on screen is dropped
+        // (`DeepLinkHandler.dropsPendingStartTrip`); otherwise it waits for ContentView.
+        .onChange(of: appCoordinator.rootView) { _, newRootView in
+            deepLinkHandler.dropPendingStartTripIfNeeded(rootView: newRootView)
+        }
+        .onChange(of: deepLinkHandler.destination) { _, _ in
+            deepLinkHandler.dropPendingStartTripIfNeeded(rootView: appCoordinator.rootView)
+        }
         .onChange(of: authService.currentUser?.firebaseUID ?? authService.currentUser?.id) { _, newUserId in
             // 2026-12-10: the launch pass below named the current player to the entitlement
             // rule only once. A guest who became an Anonymous Account later in the same run
@@ -385,7 +395,7 @@ struct RootView: View {
                             .environmentObject(authService)
                     }
                 }
-            case .tripSession:
+            case .tripSession, .startTrip:
                 EmptyView()
             }
         }

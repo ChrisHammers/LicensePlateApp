@@ -301,8 +301,8 @@ struct ContentView: View {
     /// Second half of home lifecycle modifiers.
     private var homeTripRecapLifecycleObservers: some View {
         homeTripRecapLifecycleCore
-            .onChange(of: deepLinkHandler.destination) { _, destination in
-                handleDeepLinkDestinationChange(destination)
+            .onChange(of: deepLinkHandler.destination) { previous, destination in
+                handleDeepLinkDestinationChange(destination, previous: previous)
             }
             .onChange(of: hasLoggedFirstFind) { _, _ in
                 refreshDeferredSetupBanner()
@@ -423,8 +423,16 @@ struct ContentView: View {
     /// Deep links present from RootView (invite sheets) or navigate via MainCoordinator
     /// (trip session). Competing ContentView sheets block RootView presentation, so dismiss
     /// them first; when a sheet was up, republish the destination so `.sheet(item:)` retries.
-    private func handleDeepLinkDestinationChange(_ destination: DeepLinkDestination?) {
+    private func handleDeepLinkDestinationChange(
+        _ destination: DeepLinkDestination?,
+        previous: DeepLinkDestination? = nil
+    ) {
         guard let destination else { return }
+
+        if case .startTrip = destination {
+            handleStartTripDeepLink(previous: previous)
+            return
+        }
 
         let dismissedCompetingSheet = dismissCompetingHomeSheetsIfNeeded()
 
@@ -470,6 +478,60 @@ struct ContentView: View {
         }
     }
 
+    /// Start-trip link. With an active trip the link opens that trip, or leaves the app
+    /// where it is when an active trip is already on screen (the rule is
+    /// `DeepLinkHandler.startTripTarget`; this only routes). With no active trip it opens
+    /// the same Create Trip sheet as the home screen's button: an open Create Trip sheet
+    /// stays as it is; another home sheet (or a RootView deep-link sheet, which `previous`
+    /// names) is dismissed first and the link is republished once the dismissal has had
+    /// time to finish.
+    private func handleStartTripDeepLink(previous: DeepLinkDestination?) {
+        // With no current player (identity not settled yet on a cold start, or a sign-out
+        // or account deletion in progress) the trip list is not scoped to anyone, so nothing
+        // is decided: the link stays pending. `handleCurrentUserIdChange` picks it up when
+        // a player is there; the sign-out purge clears it.
+        guard currentUserId != nil else { return }
+        activeTripsListViewModel.load(userId: currentUserId)
+        let target = DeepLinkHandler.startTripTarget(
+            activeSessionIdsNewestFirst: activeTripsListViewModel.items.map(\.session.id),
+            shownSessionIds: mainCoordinator.shownSessionIds
+        )
+        switch target {
+        case .stayInTrip:
+            deepLinkHandler.clearDestination()
+            return
+        case .openTrip(let sessionId):
+            // As the trip link does: close a competing home sheet, then push the trip.
+            dismissCompetingHomeSheetsIfNeeded()
+            deepLinkHandler.clearDestination()
+            mainCoordinator.openSession(sessionId)
+            return
+        case .createTrip:
+            break
+        }
+        if isShowingCreateSheet {
+            deepLinkHandler.clearDestination()
+            return
+        }
+        let dismissedCompetingSheet = dismissCompetingHomeSheetsIfNeeded()
+        let rootSheetWasUp = previous?.presentsAsRootSheet == true
+        if dismissedCompetingSheet || rootSheetWasUp {
+            republishDeepLinkAfterDismissingHomeSheets(.startTrip)
+            return
+        }
+        deepLinkHandler.clearDestination()
+        isShowingCreateSheet = true
+    }
+
+    /// Cold start: a link that launched the app was set before this screen existed, so
+    /// `.onChange(of: destination)` never saw it. Only start-trip is consumed here. It is
+    /// republished after the short delay rather than presented inside this appear pass,
+    /// so the sheet is not raised while the home screen is still fading in.
+    private func consumePendingStartTripIfNeeded() {
+        guard deepLinkHandler.destination == .startTrip else { return }
+        republishDeepLinkAfterDismissingHomeSheets(.startTrip)
+    }
+
     private func handleTripSessionDeepLink(_ destination: DeepLinkDestination) {
         guard case .tripSession(let tripSessionId) = destination else { return }
         guard let sessionId = UUID(uuidString: tripSessionId) else { return }
@@ -485,6 +547,10 @@ struct ContentView: View {
             activeFamilyId: authService.currentUser?.activeFamilyId
         )
         activeTripsListViewModel.load(userId: newUserId)
+        // A start-trip link that arrived while no player was current is decided now.
+        if newUserId != nil {
+            consumePendingStartTripIfNeeded()
+        }
         // The launch pass runs before auth has necessarily settled; this is the edge where a
         // newly-resolved identity gets its live trips listened to. Listeners capture the
         // identity they were started for (FR-69 eviction attribution), so the previous
@@ -607,6 +673,7 @@ struct ContentView: View {
         }
         refreshDeferredSetupBanner()
         refreshChildFamilyPrompt()
+        consumePendingStartTripIfNeeded()
     }
 
     private func handleCreateSheetVisibilityChange(_ isShowing: Bool) {

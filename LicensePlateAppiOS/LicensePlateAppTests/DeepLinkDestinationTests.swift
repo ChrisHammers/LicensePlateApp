@@ -110,6 +110,215 @@ final class DeepLinkDestinationTests: XCTestCase {
         XCTAssertEqual(home, .familyHome(familyId: "fam-1"))
     }
 
+    // MARK: - Start trip (L73)
+
+    private func startTripSource(_ string: String) -> StartTripLinkSource? {
+        DeepLinkHandler.startTripLinkSource(for: URL(string: string)!)
+    }
+
+    func testStartTripIdIsStableAndUnique() {
+        XCTAssertEqual(DeepLinkDestination.startTrip.id, "start-trip")
+        let others: [DeepLinkDestination] = [
+            .friendInvite(inviteId: "start-trip"),
+            .familyInvite(inviteId: "start", familyId: "trip"),
+            .tripInvite(inviteId: "start-trip"),
+            .familyPendingApprovals(familyId: "start-trip"),
+            .familyHome(familyId: "start-trip"),
+            .tripSession(tripSessionId: "start-trip")
+        ]
+        for other in others {
+            XCTAssertNotEqual(other.id, DeepLinkDestination.startTrip.id, "\(other)")
+        }
+    }
+
+    func testStartTripIsNotARootSheet() {
+        XCTAssertFalse(DeepLinkDestination.startTrip.presentsAsRootSheet)
+        XCTAssertFalse(DeepLinkDestination.tripSession(tripSessionId: "x").presentsAsRootSheet)
+        XCTAssertTrue(DeepLinkDestination.friendInvite(inviteId: "x").presentsAsRootSheet)
+        XCTAssertTrue(DeepLinkDestination.familyInvite(inviteId: "x", familyId: "y").presentsAsRootSheet)
+        XCTAssertTrue(DeepLinkDestination.tripInvite(inviteId: "x").presentsAsRootSheet)
+        XCTAssertTrue(DeepLinkDestination.familyPendingApprovals(familyId: "x").presentsAsRootSheet)
+        XCTAssertTrue(DeepLinkDestination.familyHome(familyId: "x").presentsAsRootSheet)
+    }
+
+    func testStartTripAcceptsAppLinkForms() {
+        XCTAssertEqual(startTripSource("roadtrip-royale://start-trip"), .appLink)
+        XCTAssertEqual(startTripSource("roadtrip-royale://start-trip/"), .appLink)
+        XCTAssertEqual(startTripSource("roadtrip-royale:/start-trip"), .appLink)
+        XCTAssertEqual(startTripSource("roadtrip-royale:/start-trip/"), .appLink)
+        XCTAssertEqual(startTripSource("roadtrip-royale://start-trip?x=1#y"), .appLink)
+    }
+
+    func testStartTripAcceptsWebLinkForms() {
+        for path in ["/start-trip", "/es-419/start-trip", "/fr-CA/start-trip"] {
+            XCTAssertEqual(startTripSource("https://roadtriproyale.com\(path)"), .webLink, path)
+            XCTAssertEqual(startTripSource("https://roadtriproyale.com\(path)/"), .webLink, path)
+            XCTAssertEqual(startTripSource("https://roadtriproyale.com\(path)?utm=mail#top"), .webLink, path)
+            XCTAssertEqual(startTripSource("https://RoadTripRoyale.COM\(path)"), .webLink, path)
+        }
+    }
+
+    func testStartTripRejectsOtherLinks() {
+        let rejected = [
+            "http://roadtriproyale.com/start-trip",
+            "https://www.roadtriproyale.com/start-trip",
+            "https://roadtriproyale.com.example.org/start-trip",
+            "https://example.org/start-trip",
+            "https://evilroadtriproyale.com/start-trip",
+            "https://roadtriproyale.com:8443/start-trip",
+            "https://user@roadtriproyale.com/start-trip",
+            "https://roadtriproyale.com/",
+            "https://roadtriproyale.com",
+            "https://roadtriproyale.com/start-trip/extra",
+            "https://roadtriproyale.com/start-trip//",
+            "https://roadtriproyale.com/de/start-trip",
+            "https://roadtriproyale.com/fr-ca/start-trip",
+            "https://roadtriproyale.com/es-419/fr-CA/start-trip",
+            "https://roadtriproyale.com/start-trips",
+            "https://roadtriproyale.com/es-419",
+            "roadtrip-royale://start-trip/extra",
+            "roadtrip-royale://trip/new",
+            "roadtrip-royale://start",
+            "otherapp://start-trip",
+            "mailto:start-trip@roadtriproyale.com"
+        ]
+        for string in rejected {
+            XCTAssertNil(startTripSource(string), string)
+        }
+    }
+
+    func testHandleURLMapsStartTripLinksAndIgnoresRepeatDelivery() {
+        let handler = DeepLinkHandler.shared
+        handler.resetStartTripDeliveryHistory()
+        defer { handler.resetStartTripDeliveryHistory() }
+
+        XCTAssertEqual(handler.handleURL(URL(string: "roadtrip-royale://start-trip")!), .startTrip)
+        // The same tap delivered again (onOpenURL + onContinueUserActivity) is ignored.
+        XCTAssertNil(handler.handleURL(URL(string: "https://roadtriproyale.com/start-trip")!))
+
+        handler.resetStartTripDeliveryHistory()
+        XCTAssertEqual(handler.handleURL(URL(string: "https://roadtriproyale.com/fr-CA/start-trip")!), .startTrip)
+        handler.resetStartTripDeliveryHistory()
+        XCTAssertNil(handler.handleURL(URL(string: "https://www.roadtriproyale.com/start-trip")!))
+    }
+
+    // Owner 2026-12-13: "if a trip is ACTIVE, I want to open the active trip, not start
+    // one they aren't allowed to open."
+
+    func testStartTripTargetWithNoActiveTripIsCreateTrip() {
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [], shownSessionIds: []),
+            .createTrip
+        )
+        // A trip screen that is not an active trip changes nothing.
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [], shownSessionIds: [UUID()]),
+            .createTrip
+        )
+    }
+
+    func testStartTripTargetOpensTheMostRecentlyStartedActiveTrip() {
+        let newest = UUID()
+        let older = UUID()
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [newest, older], shownSessionIds: []),
+            .openTrip(newest)
+        )
+        // Another (not active) trip on screen: the active trip is still opened.
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [newest], shownSessionIds: [UUID()]),
+            .openTrip(newest)
+        )
+    }
+
+    func testStartTripTargetStaysWhenAnActiveTripIsAlreadyOnScreen() {
+        let newest = UUID()
+        let older = UUID()
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [newest], shownSessionIds: [newest]),
+            .stayInTrip
+        )
+        // Any active trip on screen counts, not only the newest.
+        XCTAssertEqual(
+            DeepLinkHandler.startTripTarget(activeSessionIdsNewestFirst: [newest, older], shownSessionIds: [older]),
+            .stayInTrip
+        )
+    }
+
+    func testMainCoordinatorShownSessionIdsCoverTripAndGameScreens() {
+        let coordinator = MainCoordinator()
+        XCTAssertEqual(coordinator.shownSessionIds, [])
+        let trip = UUID()
+        let gameTrip = UUID()
+        coordinator.path = [.session(trip), .game(sessionId: gameTrip, gameId: UUID())]
+        XCTAssertEqual(coordinator.shownSessionIds, [trip, gameTrip])
+    }
+
+    func testStartTripDuplicateWindow() {
+        let first = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(DeepLinkHandler.isDuplicateStartTripDelivery(at: first, lastDeliveredAt: nil))
+        XCTAssertTrue(DeepLinkHandler.isDuplicateStartTripDelivery(at: first, lastDeliveredAt: first))
+        XCTAssertTrue(DeepLinkHandler.isDuplicateStartTripDelivery(
+            at: first.addingTimeInterval(DeepLinkHandler.startTripDuplicateWindow - 0.01),
+            lastDeliveredAt: first
+        ))
+        XCTAssertFalse(DeepLinkHandler.isDuplicateStartTripDelivery(
+            at: first.addingTimeInterval(DeepLinkHandler.startTripDuplicateWindow),
+            lastDeliveredAt: first
+        ))
+        // A clock that moved backwards never suppresses a link.
+        XCTAssertFalse(DeepLinkHandler.isDuplicateStartTripDelivery(
+            at: first.addingTimeInterval(-5),
+            lastDeliveredAt: first
+        ))
+    }
+
+    func testPendingStartTripDroppedOnlyDuringQuickStartAndOnboarding() {
+        XCTAssertTrue(DeepLinkHandler.dropsPendingStartTrip(on: .quickStart))
+        XCTAssertTrue(DeepLinkHandler.dropsPendingStartTrip(on: .legacyOnboarding))
+        XCTAssertFalse(DeepLinkHandler.dropsPendingStartTrip(on: .splash))
+        XCTAssertFalse(DeepLinkHandler.dropsPendingStartTrip(on: .forceUpdate))
+        XCTAssertFalse(DeepLinkHandler.dropsPendingStartTrip(on: .main))
+    }
+
+    func testDropPendingStartTripLeavesOtherDestinations() {
+        let handler = DeepLinkHandler.shared
+        defer { handler.clearDestination() }
+
+        handler.destination = .startTrip
+        handler.dropPendingStartTripIfNeeded(rootView: .main)
+        XCTAssertEqual(handler.destination, .startTrip)
+        handler.dropPendingStartTripIfNeeded(rootView: .quickStart)
+        XCTAssertNil(handler.destination)
+
+        handler.destination = .familyHome(familyId: "fam-1")
+        handler.dropPendingStartTripIfNeeded(rootView: .legacyOnboarding)
+        XCTAssertEqual(handler.destination, .familyHome(familyId: "fam-1"))
+    }
+
+    func testExistingRoutesUnchangedByStartTrip() {
+        let handler = DeepLinkHandler.shared
+        XCTAssertEqual(
+            handler.handleURL(URL(string: "roadtrip-royale://invite/friend?inviteId=a")!),
+            .friendInvite(inviteId: "a")
+        )
+        XCTAssertEqual(
+            handler.handleURL(URL(string: "roadtrip-royale:/invite/family?inviteId=a&familyId=b")!),
+            .familyInvite(inviteId: "a", familyId: "b")
+        )
+        XCTAssertEqual(
+            handler.handleURL(URL(string: "roadtrip-royale://invite/trip?inviteId=t")!),
+            .tripInvite(inviteId: "t")
+        )
+        // `trip/new` keeps its existing meaning: a trip-session route with id "new".
+        XCTAssertEqual(
+            handler.handleURL(URL(string: "roadtrip-royale://trip/new")!),
+            .tripSession(tripSessionId: "new")
+        )
+        XCTAssertNil(handler.handleURL(URL(string: "https://roadtriproyale.com/trip/abc")!))
+        XCTAssertNil(handler.handleURL(URL(string: "https://roadtriproyale.com/family/fam-1")!))
+    }
+
     func testNotificationUserInfoIgnoresUnknownType() {
         let userInfo: [AnyHashable: Any] = [
             "type": "milestone",

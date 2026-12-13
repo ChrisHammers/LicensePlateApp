@@ -2,6 +2,7 @@ import {
   resolveWelcomeEmailLanguage,
   WELCOME_EMAIL_ICON_URL,
   WELCOME_EMAIL_PAGE_LINKS,
+  WELCOME_EMAIL_START_TRIP_URLS,
   welcomeEmailStrings,
   type WelcomeEmailLanguage,
 } from "./welcomeEmailStrings";
@@ -96,7 +97,8 @@ export function applyWelcomeEmailSubjectLabel(
  * license-plate badge. E-mail-client safe: table layout, inline CSS (one <style> block only
  * adds the dark-mode colours for clients that honour prefers-color-scheme), no script,
  * no web font, no tracking pixel; the only image is the public app icon and the links are
- * the website's home page and the three language copies of this e-mail
+ * the start-trip button (L73, WELCOME_EMAIL_START_TRIP_URLS, the e-mail's language), the
+ * website's home page and the three language copies of this e-mail
  * (WELCOME_EMAIL_PAGE_LINKS), none carrying user data. The plain-text part carries the same
  * sentences and addresses.
  *
@@ -125,6 +127,14 @@ export function buildWelcomeEmailContent(
     : escapeHtml(strings.greeting.anonymous);
 
   const subject = applyWelcomeEmailSubjectLabel(strings.subject, envLabel);
+  // L73: the solid blue "Open the app, start a trip" block is a button to the start-trip
+  // address of the e-mail's language. The table cell carries the blue so it still reads as a
+  // button where a client ignores padding on a link (Outlook for Windows reads the cell's
+  // mso-padding-alt instead, which no other client reads); the padded block <a> is the whole tap
+  // area (about 60 px tall), wraps on a narrow screen, and its accessible name is the
+  // sentence. White on #2E70A3 is 5.3:1, and no dark-mode rule touches it (it has no
+  // rtr-link class), so it is the same blue button in light and dark.
+  const startTripUrl = WELCOME_EMAIL_START_TRIP_URLS[resolvedLanguage];
 
   const text = [
     greeting,
@@ -137,6 +147,7 @@ export function buildWelcomeEmailContent(
     ...strings.features.map((feature) => `- ${feature.title}: ${feature.body}`),
     "",
     strings.callToAction,
+    startTripUrl,
     "",
     strings.safety.title,
     strings.safety.body,
@@ -170,8 +181,8 @@ export function buildWelcomeEmailContent(
                     </tr>`
     )
     .join("\n                    ");
-  // The language buttons: small outlined pills, unlike the solid blue "Open the app" block
-  // (which is not a link). Each is its own one-cell table shown inline-block, so they sit in
+  // The language buttons: small outlined pills, unlike the solid blue start-trip button
+  // above them. Each is its own one-cell table shown inline-block, so they sit in
   // one row where there is room and wrap on a narrow screen (clients that ignore
   // inline-block stack them); the padded <a> is the whole tap area, as in the consent
   // e-mail's button.
@@ -239,7 +250,7 @@ export function buildWelcomeEmailContent(
                 </table>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:14px 0 18px;">
                   <tr>
-                    <td align="center" style="background:#2E70A3;border-radius:14px;padding:18px 16px;font-family:${font};font-size:18px;line-height:1.35;font-weight:700;color:#FFFFFF;">${e(strings.callToAction)}</td>
+                    <td align="center" bgcolor="#2E70A3" style="background:#2E70A3;border-radius:14px;mso-padding-alt:18px 16px;"><a href="${startTripUrl}" style="display:block;padding:18px 16px;border-radius:14px;font-family:${font};font-size:18px;line-height:1.35;font-weight:700;color:#FFFFFF;text-decoration:none;">${e(strings.callToAction)}</a></td>
                   </tr>
                 </table>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px;">
