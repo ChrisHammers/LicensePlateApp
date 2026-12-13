@@ -1743,6 +1743,10 @@ Not run by me on a device: PT1 to PT3. The three test suites for the policy text
 
 **2026-12-12 (about 17:50 EST): your results, and what is in your tree now.** LT1 to LT4 passed: committed `363761fd` (the trip and game screens at large text are after release, item L64). SO1 to SO3 and SO6 passed, SO4 showed the warning, SO5 stands on the code and its unit test: committed `7cdc5eab`. AB1 to AB6 passed; the buttons then moved to the bottom right on your word: committed `3e6cbe21`. I looked at the move in rendered pictures of the real list, not on a phone: AB7 below is one look after your next build. **In your tree now, not committed: pc05** (the guest whose session is gone; checks SG1 to SG4 below, with the note added there). Nothing is deployed, nothing is pushed.
 
+**2026-12-12 (about 18:55 EST): what is in your tree now, and what is built beside it.** In your tree, not committed: **pc05** (the guest whose session is gone; you have not tested it; your choice between keeping it and dropping it is open, see the note in its section) and **the Founder lock** (pc15 below; nothing to see on a phone). Built in worktrees, not in your tree, not deployed, not pushed: **the welcome e-mail in the app's language with three language buttons** and **the website page `/welcome-email`** (see the note in the pc01 section).
+
+**2026-12-12 (about 20:17 EST): pc05 is out of your tree, on your word; it is an after-release item now, and so is the small e-mail fix.** In your tree, not committed: only **the Founder lock** (pc15 below; nothing to see on a phone; "commit" when you want it) and my notes in the SRS, this file and `MANUAL_DUTIES.md`. Still built beside your tree and waiting for your words: the welcome e-mail in the app's language with the three language buttons, and its website page (pc01).
+
 Your words: "Do all the pure code changes in their own worktrees, so I can take 1 by one and test." Each change is a branch `claude/pcNN-…` in `.claude/worktrees/pcNN-…`, cut from your HEAD `ee25cc39`. None is in your working tree, none is deployed, none is pushed. You name one; I put it into your tree (and deploy to dev on your word when it has a server part); you test; you say "commit".
 
 Only two of them collide: Trip victory per game (pc10) and "game ended" once (pc12). Whichever you take second, I rebuild on top of the first and add one rule both need together: a repeat "game ended" must not count for Trip victory.
@@ -1789,6 +1793,8 @@ Know before you look: three actions warn first, and only when something is not u
 
 ### pc05. The guest whose session is gone (S1). App only. THE SENTENCE NEEDS YOUR APPROVAL.
 
+**2026-12-12 (about 20:17 EST): TAKEN OUT OF YOUR TREE ON YOUR WORD. AFTER RELEASE. NOTHING HERE IS TO BE TESTED NOW.** Your words: "Take 5 out and but keep for after release." The work is kept on branch `claude/pc05-guest-session-gone` and in `.claude/patches/pc05-guest-session-gone.v2-in-his-tree.patch`. The small e-mail fix is after release too (SRS item L70). SG1 to SG4 below wait until then; everything below this line is kept as the record.
+
 English: "The copy of your account on our servers can't be reached from this device, so only what is on this device is deleted; if an account is not used for 36 months, we delete it, and this includes guest accounts."
 
 Spanish: "La copia de tu cuenta en nuestros servidores no es accesible desde este dispositivo, así que solo se elimina lo que hay en este dispositivo; si una cuenta pasa 36 meses sin usarse, la eliminamos, y esto incluye las cuentas de invitado."
@@ -1825,6 +1831,23 @@ One more rare case, read from the code and not run: a registered e-mail account 
 
 What I saw on my simulator with this build: an ordinary guest's Profile card and Delete Account screen are as before. I could not reach the session-gone state: after I cleared the simulator's keychain the app came back as a brand-new guest. The earlier line "I know no way to reach the session-gone state by hand" stands for a phone, except for SG4, which is read from the code and not run.
 
+**Added 2026-12-12 (about 18:55 EST): the three kinds of guest, as you asked before testing.**
+
+| | Local Account | Ordinary guest | Guest with no sign-in left |
+|---|---|---|---|
+| Account on our server | None | Yes, with no e-mail and no password | Yes, the same one as before |
+| The phone's key to it (the sign-in) | Not needed | Stored on the phone | Lost; cannot be got back |
+| Profile shows | "Local Account" | "Anonymous Account" | "Anonymous Account" (looks the same) |
+| Play uploads | No, phone only | Yes | No |
+| Delete Account today | Wipes the phone | The server deletes the account, then the phone is wiped | Error, nothing deleted, every time |
+| Delete Account with pc05 | Same | Same | Wipes the phone and shows the approved sentence |
+
+How a guest loses the sign-in: only when a server ends a sign-in. Either the guest's own (for example our 36-month clean-up of an unused guest, and the player opens the app again later), or a real account's sign-in on a phone that still holds an old guest from before that sign-in. Read from the code, not run: most of the time the app notices while in use and resets to a fresh Local Account by itself; the guest is stuck when the app notices during start-up.
+
+The registered-or-guest decision with no sign-in rests on the e-mail stored in the phone's own copy of the player. That copy can lose the e-mail (a failed read at start-up, and three more ways); a registered player created on this phone whose sign-in is then ended by a server would get this card by mistake. The small fix (not built): the phone keeps the sign-in's own e-mail and a reload never erases it. Your choice, open: keep pc05 with that fix (recommended), or drop pc05 (then that stuck guest keeps the refusal and must reinstall; the fix is then not needed).
+
+**Added 2026-12-12 (about 20:05 EST): is this case ever reached, and what is there to test.** Almost never. (1) Our 36-month clean-up removes an unused guest and the player opens the app afterwards: earliest three years after release. (2) You delete or disable a guest by hand in the Firebase console. (3) A phone had a guest, the player signed in to a real account, and that sign-in is later ended from outside (password reset, account deleted on another phone); after a restart the old guest shows again, and that player just signs in again. Firebase's own automatic removal of old guests is not switched on in dev or production (read 2026-12-12). There is nothing of the new case to test on a phone. If pc05 stays, your checks are SG2 and SG3 only (the same as your GD checks). My recommendation changed: by your rule (legal or complete breakage only) pc05 is an after-release item; take it out of your tree, the branch and the patches stay. Your choice is open.
+
 ### pc01. Welcome e-mail with the app icon (L59). Server only.
 
 Look first, no deploy needed: `.claude/previews/welcome-email-preview.html` (three languages, light and dark). Know before you look: the e-mail still goes out in English to everyone, because the server does not know the user's app language when it sends. The greeting is now "Hi <name>!". The footer line and the link to the website are new. The icon file on the website is about 1.2 MB for a small picture.
@@ -1834,6 +1857,24 @@ Look first, no deploy needed: `.claude/previews/welcome-email-preview.html` (thr
 | WE1 | Open the preview file. | Icon, the yellow WELCOME plate, four rows, the blue block, the safety note, in three languages. |
 | WE2 | After a dev deploy of `onUserProfileSendWelcomeEmail` (your word): create a NEW adult account with an inbox you can read. | One e-mail "[DEV] Welcome to RoadTrip Royale!" with the icon and "Hi <your username>!", in English. |
 | WE3 | The same e-mail in your mail app in dark mode. | Readable. |
+| WE4 | Added 2026-12-12. Phone or app in Spanish (then once in French); create a NEW adult account with an inbox you can read. | The welcome e-mail is in Spanish (French), subject included. The language at the moment the account is created counts; the e-mail is sent once. |
+| WE5 | Added 2026-12-12. In any welcome e-mail, under the signature. | The line "Read this welcome on our website:" and three outlined buttons English, Español, Français, each easy to tap; the grey footer line under them. |
+| WE6 | Added 2026-12-12. Tap each button. | Before your website push: a page-not-found. After it: the welcome text in that language at roadtriproyale.com/welcome-email, /es-419/welcome-email, /fr-CA/welcome-email, with no name on it. |
+| WE7 | Added 2026-12-12. In dev, the new account's record `users/<id>/private/contact`. | A field `language` with en, es or fr next to the e-mail. A child account has no such field. |
+
+**Added 2026-12-12 (about 18:55 EST): the e-mail now follows the app's language and has language buttons; this section's first lines are overtaken.** It is no longer "server only" and no longer "English to everyone". Three parts, none in your tree: the server and the phone part on branch `claude/pc01-welcome-email` (tip `a437e5ad`), the website page on the website branch `welcome-email-page` (tip `d76275e`, not pushed). To test you need, each on your word: the patch in your tree (server files and three phone files), a dev deploy of `onUserProfileSendWelcomeEmail`, your app build, and your push of the website branch (until then the buttons open a page-not-found). Look first, no deploy needed: `.claude/previews/welcome-email-preview.html`.
+
+What differs, all of it: (1) the e-mail is in Spanish or French when the app was in that language as the account was created, English otherwise; (2) every welcome e-mail has the new line and the three buttons under the signature; its text version lists the three addresses; (3) the phone stores one new value with the e-mail address on the account's private record: the app language (en, es or fr), refreshed at each profile save; never for a child session, and a value stored before an account was marked as a child is removed the next time that phone saves its profile; (4) the website gets one new page in three languages, not in the menu, the footer or the sitemap, and search engines are asked not to list it; (5) nothing about when the e-mail is sent changed.
+
+For you to judge, nothing changed: in Spanish and French the page shows the tagline twice in two wordings (the e-mail's at the top, the website's own in the footer); the French e-mail and page put a space before "!", the rest of the French website does not; the page says "Your account is ready" to any visitor.
+
+### pc15. Founder comes from the server only: a second lock (L68). App only. In your tree, not committed.
+
+Your words: "So the founder issue is that the app allows the Purchase side to say "I have a founder" and the app will believe it? If so then yes, fix that." One line in the app now throws away a "founder" that comes from the purchase side; the test that asked for it passes (it was red since August). Nothing to see on a phone: the purchase side never sends that name today. It gets its own commit on your word.
+
+**Added 2026-12-12 (about 20:25 EST): the consented child's tag is in the same lock, on your word** ("yes do the consented child as well"). The app now also throws away the consented child's tag when it comes from the purchase side. A consented child is not touched: that child gets the tag from our server at the parent's consent, as before. Nothing to see on a phone. Two new tests pass; 63 of 63 in the related suites. "Commit" covers both names together (three files).
+
+**2026-12-12 (about 20:30 EST): committed on your word, `b924ddb9` (Founder and the consented child's tag, three files). Not pushed.**
 
 ### pc04. An ended trip cannot be switched back to live (item 41 b). Server only.
 
