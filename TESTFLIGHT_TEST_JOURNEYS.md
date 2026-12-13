@@ -1957,16 +1957,21 @@ pc02 alone shows nothing on a phone. Together they need a FULL dev deploy of fun
 | FC4 | A new adult signs up; search for that username from another adult. | Found, as before. |
 | FC5 | The morning after the deploy I read the log. | "retention: interrupted closings pass" with nothing stuck and no index error; no e-mail. |
 
-### pc09. The server pays find XP it refuses today as too late (item 27). Server only.
+### pc09. The server pays find XP it refuses today as too late (item 27). Server only. PASSED AND COMMITTED 2026-12-13 (`0bf9c8d4`); on dev since 13:37 EST.
 
-Know before you look: the find still does not count in the game; nobody else sees it. It is added to your own find count on the server, because otherwise the count your phone shows would drop by one. The trip's XP list on the phone keeps showing that find as pending; the total is right. Deploy `appendTripActivityEvent` to dev first (your word).
+**2026-12-13 (about 13:00 EST): placed in your tree on your word (five server files). NOT deployed: say "deploy" and I put the one function `appendTripActivityEvent` on dev. The checks below, run before the deploy, show today's code (a baseline): there LX3 loses the late find's XP.**
+
+Two DIFFERENT users. B is the Driver (B makes the trip and invites A). A is the passenger whose XP you watch. Only the Driver can end a game, so B ends it.
+
+Know before you look: the late find still does not count in the game and nobody else sees it. The server pays A what A's phone showed at the tap (the find, plus the new-plate and first-find-of-the-day bonuses when they applied; never First Finder) and adds one to A's own find count. That count can complete a count achievement the phone already showed. A plate found only this way stays on A's States & Provinces card.
 
 | Check | Do | Expect |
 |---|---|---|
-| LX1 | Two phones in one game. A in airplane mode; note A's XP. B ends the game. On A, still offline, tap a plate you never found before. | A shows the find XP at once. |
-| LX2 | Airplane mode off on A, let it sync. | A's total stays the same; no drop, no second toast. |
-| LX3 | Delete and reinstall on A, or sign out and in. | The same total; the late find's XP is still there. |
-| LX4 | B's phone. | B does not see the find; the game's results are unchanged. |
+| LX1 | B (Driver) and A in one game. Put A in airplane mode; note A's XP total. On B: End Game. On A, still offline, tap a plate A never found before. | A shows the find XP at once (the phone does not know the game ended). |
+| LX2 | Airplane mode off on A; let it sync (a minute). | A's total does NOT DROP and the late finds get no second toast. It can RISE: the end-of-game and end-of-trip bonuses arrive with this sync (corrected 2026-12-13; the first wording said "stays the same", which was wrong). |
+| LX3 | Only AFTER A has synced (nothing pending): note A's total, then delete and reinstall the app (or sign out and in) and sign in again. This only proves the XP is on the server. It can be skipped when I read the server total and it equals what A's phone shows. | The same total; the late find's XP is still there. (Before the deploy this is where it drops.) |
+| LX4 | B's phone: the game's results and plate list. | B does not see A's late find; results unchanged. |
+
 
 ### pc10. Trip victory is decided per game (L32). Server, plus one test in the app.
 
