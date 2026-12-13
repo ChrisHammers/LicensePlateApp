@@ -67,6 +67,8 @@ import {
   onUserProfileSearchIndexSync,
   searchUsers,
 } from "./userSearch";
+import { clearAllSearchIndexesForUser } from "./userSearchIndex";
+import { searchIndexHintsForUser } from "./userResidueCleanup";
 import {
   USER_SEARCH_RATE_LIMITED_MESSAGE,
   INVITE_RATE_LIMITED_REASON,
@@ -322,6 +324,152 @@ describe("FR-11: index syncers exclude children (contact trigger)", () => {
     });
 
     expect(indexRows()).toEqual(["user_lookup_email/grown@example.com"]);
+  });
+});
+
+/**
+ * P1 (owner 2026-12-06, "Agree with recommendation."): an account that carries a deletion
+ * mark (`pendingDeletionRequestedBy` / `pendingDeletionRequestedAtMillis`) is not put into
+ * friend search. The hole: every write to a marked `users/{uid}` (the mark itself, or a later
+ * stamp) runs this trigger, and Firestore does not promise the order of trigger runs, so a
+ * late run for a registered adult could write `usernames/{name}` again after the deletion had
+ * already cleared it — a row that names a deleted account.
+ */
+describe("P1: a deletion mark keeps an account out of friend search", () => {
+  const adult = {
+    userName: "Grown",
+    userNameLower: "grown",
+    isRegistered: true,
+    email: "grown@example.com",
+  };
+  const marked = {
+    ...adult,
+    pendingDeletionRequestedBy: "adult",
+    pendingDeletionRequestedAtMillis: 1_765_000_000_000,
+  };
+
+  it("a late run for the mark write does not re-create rows the deletion already cleared", async () => {
+    // The deletion has cleared the rows; the user doc still exists (stuck or mid-cascade).
+    db().seed("users/adult", marked);
+    expect(indexRows()).toEqual([]);
+
+    await fireProfileWrite("adult", adult, marked);
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("a late run after users/{uid} is already gone writes nothing at all", async () => {
+    // The event still carries the marked document, but the account no longer exists.
+    await fireProfileWrite("adult", adult, marked);
+
+    expect(indexRows()).toEqual([]);
+    expect(db().store.get("users/adult")).toBeUndefined();
+  });
+
+  it("a later write to a marked account (e.g. a stamp) removes rows that are still there", async () => {
+    db().seed("users/adult", marked);
+    db().seed("usernames/grown", { userId: "adult" });
+    db().seed("user_lookup_email/grown@example.com", { userId: "adult" });
+
+    await fireProfileWrite("adult", marked, { ...marked, someServerStamp: 2 });
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("real shape (e-mail only in private/contact): the mark write removes the username row, the e-mail row waits for the deletion's clear or the contact delete", async () => {
+    // Firestore rules forbid `email` on users/{uid} and the app strips it on save, so in the
+    // real shape the trigger's generic path has no key for the e-mail lookup row. Pinned as
+    // decided for P1: the row stays until the deletion's own index clear or the contact
+    // trigger (fired when the cascade deletes private/contact) removes it.
+    const { email: _email, ...adultNoEmail } = adult;
+    const { email: _markedEmail, ...markedNoEmail } = marked;
+    db().seed("users/adult", markedNoEmail);
+    db().seed("users/adult/private/contact", {
+      email: "grown@example.com",
+      emailLower: "grown@example.com",
+    });
+    db().seed("usernames/grown", { userId: "adult" });
+    db().seed("user_lookup_email/grown@example.com", { userId: "adult" });
+
+    await fireProfileWrite("adult", adultNoEmail, markedNoEmail);
+
+    expect(indexRows()).toEqual(["user_lookup_email/grown@example.com"]);
+
+    // The cascade deletes private/contact: the contact trigger removes the e-mail row.
+    await fireContactWrite(
+      "adult",
+      { email: "grown@example.com", emailLower: "grown@example.com" },
+      null
+    );
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("real shape (e-mail only in private/contact): the deletion's own index clear removes both rows", async () => {
+    // The other way the e-mail row goes: deleteAccount resolves the hints (the e-mail from
+    // private/contact, since users/{uid} carries none) and clears both indexes, before the
+    // cascade deletes private/contact. Same pair, same arguments as accountDeletion.ts.
+    const { email: _markedEmail, ...markedNoEmail } = marked;
+    db().seed("users/adult", markedNoEmail);
+    db().seed("users/adult/private/contact", {
+      email: "grown@example.com",
+      emailLower: "grown@example.com",
+    });
+    db().seed("usernames/grown", { userId: "adult" });
+    db().seed("user_lookup_email/grown@example.com", { userId: "adult" });
+
+    const userData = (db().store.get("users/adult") ?? {}) as Record<string, unknown>;
+    expect(userData.email).toBeUndefined();
+    const hints = await searchIndexHintsForUser(db() as never, "adult", userData);
+    await clearAllSearchIndexesForUser("adult", hints);
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("the mark write deletes a usernames row of the same name owned by ANOTHER account (no owner check, as the deletion's clear does)", async () => {
+    // Usernames are not unique; the other account stays findable through the
+    // userNameLower fallback scan. Pinned so a change here is deliberate.
+    db().seed("users/adult", marked);
+    db().seed("users/other", { userName: "Grown", userNameLower: "grown", isRegistered: true });
+    db().seed("usernames/grown", { userId: "other" });
+
+    await fireProfileWrite("adult", adult, marked);
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("leaves rows owned by SOMEONE ELSE alone (e-mail lookup checks the owner)", async () => {
+    db().seed("users/adult", marked);
+    db().seed("user_lookup_email/grown@example.com", { userId: "someone-else" });
+
+    await fireProfileWrite("adult", adult, marked);
+
+    expect(indexRows()).toEqual(["user_lookup_email/grown@example.com"]);
+  });
+
+  it("the contact trigger does not create an e-mail lookup row for a marked account", async () => {
+    db().seed("users/adult", marked);
+
+    await fireContactWrite("adult", null, {
+      email: "grown@example.com",
+      emailLower: "grown@example.com",
+    });
+
+    expect(indexRows()).toEqual([]);
+  });
+
+  it("regression: an unmarked adult is indexed as before (rows and userNameLower stamp)", async () => {
+    const fresh = { userName: "Grown", isRegistered: true, email: "grown@example.com" };
+    db().seed("users/adult", fresh);
+
+    await fireProfileWrite("adult", null, fresh);
+
+    expect(indexRows()).toEqual([
+      "user_lookup_email/grown@example.com",
+      "usernames/grown",
+    ]);
+    expect(db().store.get("usernames/grown")).toMatchObject({ userId: "adult" });
+    expect(db().store.get("users/adult")).toMatchObject({ userNameLower: "grown" });
   });
 });
 

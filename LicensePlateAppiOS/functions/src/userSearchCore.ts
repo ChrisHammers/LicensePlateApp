@@ -1,4 +1,5 @@
 import { auditValueHash } from "./auditRedaction";
+import { hasPendingDeletionMarker } from "./accountDeletionCore";
 import { isChildAccountUserData } from "./childAccountCore";
 
 // N3 (owner 2026-11-18, "Delete it"): there is no phone modality — no enabled sign-in
@@ -27,11 +28,21 @@ export function isRegisteredForSearch(
  * the syncers create nothing and remove whatever is there. This is the backstop behind the
  * FR-4 flag-set purge: if the purge fails or is skipped, the next `users/{uid}` write
  * still strips the entries. Provisional children (FR-27) never get any to begin with.
+ *
+ * P1 (owner 2026-12-06, "Agree with recommendation."): an account that carries a deletion
+ * mark (`hasPendingDeletionMarker`) is treated the same way. Any write to a marked
+ * `users/{uid}` (the mark itself, or a later stamp) runs `onUserProfileSearchIndexSync`;
+ * without this, a late run could write the `usernames` row again after the deletion cleared
+ * it, leaving a row that names a deleted account. With it, those runs only delete rows.
  */
 export function isSearchIndexEligible(
   data: Record<string, unknown> | undefined | null
 ): boolean {
-  return isRegisteredForSearch(data) && !isChildAccountUserData(data);
+  return (
+    isRegisteredForSearch(data) &&
+    !isChildAccountUserData(data) &&
+    !hasPendingDeletionMarker(data)
+  );
 }
 
 /**

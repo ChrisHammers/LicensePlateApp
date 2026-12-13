@@ -56,3 +56,27 @@ export function otherFriendUserId(
   if (userB === deletedUserId) return userA;
   return null;
 }
+
+/**
+ * FR-63(b)'s deletion-intent marker, written by `requestChildDataDeletionFlow` before it
+ * ends membership, and (since 2026-12-05) by `runGuestAccountDeletion` before a guest's own
+ * deletion starts; mirrored in `firestore.rules`' server-controlled key guard. Its presence
+ * means a deletion is already mid-cascade for this account: a PARENT-DIRECTED one
+ * (`pendingDeletionRequestedBy` = the parent) or a guest's OWN one (= the account's own uid).
+ * Lives here (Firebase-free) so `userSearchCore.ts` can use it (P1); re-exported from
+ * `inactiveAccountRetention.ts`.
+ */
+export const PENDING_DELETION_MARKER_FIELDS: readonly string[] = [
+  "pendingDeletionRequestedBy",
+  "pendingDeletionRequestedAtMillis",
+];
+
+/** True when a deletion (parent-directed, or a guest's own) is already in flight for this account. */
+export function hasPendingDeletionMarker(
+  data: Record<string, unknown> | undefined | null
+): boolean {
+  if (!data) return false;
+  return PENDING_DELETION_MARKER_FIELDS.some(
+    (field) => data[field] !== undefined && data[field] !== null
+  );
+}

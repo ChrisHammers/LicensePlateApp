@@ -41,6 +41,7 @@
 
 import * as admin from "firebase-admin";
 import { executeAccountDeletionForUser } from "./accountDeletion";
+import { hasPendingDeletionMarker } from "./accountDeletionCore";
 import {
   ProvisionalChildCleanupDeps,
   hasLiveJoinRequest,
@@ -48,6 +49,13 @@ import {
 } from "./provisionalChildAccounts";
 
 type Firestore = admin.firestore.Firestore;
+
+// P1 (2026-12-11): the deletion marker moved to the Firebase-free `accountDeletionCore.ts`
+// so friend search (`userSearchCore.ts`) can read it; re-exported for the existing importers.
+export {
+  PENDING_DELETION_MARKER_FIELDS,
+  hasPendingDeletionMarker,
+} from "./accountDeletionCore";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -59,18 +67,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * it is missing, at profile set-up (`stampMissingLastSignInDate` below).
  */
 export const LAST_AUTHENTICATED_ACTIVITY_FIELD = "lastDateLoggedIn";
-
-/**
- * FR-63(b)'s deletion-intent marker, written by `requestChildDataDeletionFlow` before it
- * ends membership, and (since 2026-12-05) by `runGuestAccountDeletion` before a guest's own
- * deletion starts; mirrored in `firestore.rules`' server-controlled key guard. Its presence
- * means a deletion is already mid-cascade for this account: a PARENT-DIRECTED one
- * (`pendingDeletionRequestedBy` = the parent) or a guest's OWN one (= the account's own uid).
- */
-export const PENDING_DELETION_MARKER_FIELDS: readonly string[] = [
-  "pendingDeletionRequestedBy",
-  "pendingDeletionRequestedAtMillis",
-];
 
 /** OD-3 (owner, 2026-08-30): 36 months, implemented as days for millis math. */
 export const INACTIVE_ACCOUNT_RETENTION_DAYS_DEFAULT = 1095;
@@ -166,16 +162,6 @@ export async function stampMissingLastSignInDate(
     tx.update(ref, { [LAST_AUTHENTICATED_ACTIVITY_FIELD]: stampValue });
     return "stamped";
   });
-}
-
-/** True when a deletion (parent-directed, or a guest's own) is already in flight for this account. */
-export function hasPendingDeletionMarker(
-  data: Record<string, unknown> | undefined | null
-): boolean {
-  if (!data) return false;
-  return PENDING_DELETION_MARKER_FIELDS.some(
-    (field) => data[field] !== undefined && data[field] !== null
-  );
 }
 
 export interface InactiveAccountSweepResult {

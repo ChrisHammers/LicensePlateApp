@@ -223,6 +223,33 @@ describe("userSearchCore", () => {
       expect(isSearchIndexEligible({ isChildAccount: false })).toBe(true);
     });
 
+    // P1 (owner 2026-12-06): an account whose deletion has started is never indexed.
+    it("P1: a registered adult with a deletion mark is not eligible", () => {
+      const adult = { userName: "Grown", isRegistered: true };
+      expect(isSearchIndexEligible(adult)).toBe(true);
+      expect(
+        isSearchIndexEligible({ ...adult, pendingDeletionRequestedBy: "adult" })
+      ).toBe(false);
+      expect(
+        isSearchIndexEligible({ ...adult, pendingDeletionRequestedAtMillis: 1 })
+      ).toBe(false);
+      expect(
+        isSearchIndexEligible({
+          ...adult,
+          pendingDeletionRequestedBy: "adult",
+          pendingDeletionRequestedAtMillis: 1,
+        })
+      ).toBe(false);
+      // A null value is no mark (same reading as hasPendingDeletionMarker).
+      expect(
+        isSearchIndexEligible({
+          ...adult,
+          pendingDeletionRequestedBy: null,
+          pendingDeletionRequestedAtMillis: null,
+        })
+      ).toBe(true);
+    });
+
     /**
      * FR-85 (F-42) / FR-70 / FR-11 pin. FR-85 grants a consented child the `.signedUp`
      * capability through `users/{uid}.entitlementTags`, deliberately NOT by writing
