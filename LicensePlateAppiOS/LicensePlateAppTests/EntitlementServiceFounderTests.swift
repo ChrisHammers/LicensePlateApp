@@ -30,8 +30,11 @@ struct EntitlementServiceFounderTests {
 
         let userRepo = UserRepository.shared
         userRepo.ingestEntitlementTags(userId: "user1", tags: ["founder"])
+        defer { userRepo.clearEntitlementTags(for: "user1") }
 
         let bridge = MockRevenueCatBridge(tier: .gold, tags: ["founder", "lifetime"])
+        // EntitlementService holds the bridge weakly: keep the mock alive for the test.
+        defer { withExtendedLifetime(bridge) {} }
         let entitlementService = EntitlementService(
             familyRepository: .shared,
             userRepository: userRepo,
@@ -64,7 +67,15 @@ struct EntitlementServiceFounderTests {
         context.insert(user)
         try context.save()
 
+        // UserRepository.shared is process-wide: the test above leaves a Firestore
+        // "founder" tag for "user1". Start from "no Firestore tags read".
+        UserRepository.shared.clearEntitlementTags(for: "user1")
+        defer { UserRepository.shared.clearEntitlementTags(for: "user1") }
+
         let bridge = MockRevenueCatBridge(tier: .gold, tags: ["founder"])
+        // EntitlementService holds the bridge weakly: keep the mock alive for the test,
+        // so the assertion really covers a RevenueCat "founder" tag.
+        defer { withExtendedLifetime(bridge) {} }
         let entitlementService = EntitlementService(
             familyRepository: .shared,
             userRepository: UserRepository.shared,
@@ -98,8 +109,10 @@ struct EntitlementServiceFounderTests {
 
         let userRepo = UserRepository.shared
         userRepo.ingestEntitlementTags(userId: "peerUser", tags: ["founder"])
+        defer { userRepo.clearEntitlementTags(for: "peerUser") }
 
         let bridge = MockRevenueCatBridge(tier: .royale, tags: ["lifetime"])
+        defer { withExtendedLifetime(bridge) {} }
         let entitlementService = EntitlementService(
             familyRepository: .shared,
             userRepository: userRepo,

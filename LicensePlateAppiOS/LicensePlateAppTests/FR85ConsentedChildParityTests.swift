@@ -141,6 +141,73 @@ struct FR85ConsentedChildParityTests {
         #expect(UserRepository.parseEntitlementTags(from: forged).isEmpty)
     }
 
+    /// The second lock (owner 2026-12-12): the purchase side can never give the tag.
+    /// `EntitlementService` drops it from the bridge's tags, whatever the bridge's own
+    /// filter lets through.
+    @Test func thePurchaseSideCannotGiveTheTag() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
+        let container = try ModelContainer(for: schema, configurations: config)
+        let context = ModelContext(container)
+
+        let guest = AppUser(id: "guest1", userName: "Guest", firebaseUID: "guest1")
+        context.insert(guest)
+        try context.save()
+
+        let userRepo = UserRepository()
+        userRepo.setModelContext(context)
+
+        let bridge = MockRevenueCatBridge(tier: .guest, tags: [tag, "lifetime"])
+        // EntitlementService holds the bridge weakly: keep the mock alive for the test.
+        defer { withExtendedLifetime(bridge) {} }
+        let service = EntitlementService(
+            userRepository: userRepo,
+            revenueCatBridge: bridge,
+            accountStateProvider: StaticAccountStateProvider(.firebaseAnonymous)
+        )
+        service.setModelContext(context)
+        service.setCurrentUserId("guest1")
+
+        let resolved = service.entitlementState(for: guest)
+        // The bridge was heard: its ordinary tag came through.
+        #expect(resolved.hasTag("lifetime"))
+        // Its claim on the server-only tag did not.
+        #expect(resolved.hasTag(tag) == false)
+        #expect(resolved.effectiveTier == .guest)
+    }
+
+    /// The lock removes the name from the purchase side only: the server's own tag still
+    /// counts while a purchase bridge is present.
+    @Test func theServerTagStillCountsBesideThePurchaseSide() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
+        let container = try ModelContainer(for: schema, configurations: config)
+        let context = ModelContext(container)
+
+        let child = AppUser(id: "kid2", userName: "Kid", firebaseUID: "kid2")
+        context.insert(child)
+        try context.save()
+
+        let userRepo = UserRepository()
+        userRepo.setModelContext(context)
+        userRepo.ingestEntitlementTags(userId: "kid2", tags: [tag])
+
+        let bridge = MockRevenueCatBridge(tier: .guest, tags: [tag, "lifetime"])
+        defer { withExtendedLifetime(bridge) {} }
+        let service = EntitlementService(
+            userRepository: userRepo,
+            revenueCatBridge: bridge,
+            accountStateProvider: StaticAccountStateProvider(.firebaseAnonymous)
+        )
+        service.setModelContext(context)
+        service.setCurrentUserId("kid2")
+
+        let resolved = service.entitlementState(for: child)
+        #expect(resolved.hasTag(tag))
+        #expect(resolved.userTier == .guest)
+        #expect(resolved.effectiveTier == .signedUp)
+    }
+
     @Test func aConsentedChildResolvesSignedUpEndToEndFromTheIngestedDocument() async throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let schema = Schema(versionedSchema: CurrentSchema.self)

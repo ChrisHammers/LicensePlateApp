@@ -50,6 +50,15 @@ final class EntitlementService: ObservableObject {
 
     // MARK: - Entitlement State
     
+    /// Tags only the server may give: Founder, and the consented child's tag
+    /// (`EntitlementState.signedUpEquivalentTag`, written at the parent's consent). A tag
+    /// with one of these names that comes from the purchase side
+    /// (`RevenueCatEntitlementBridge`) is ignored.
+    private static let serverOnlyTags: Set<String> = [
+        "founder",
+        EntitlementState.signedUpEquivalentTag,
+    ]
+
     /// Build entitlement state for a user (uses cached family and creator when available; merges RevenueCat tier/tags for current user)
     func entitlementState(for user: AppUser) -> EntitlementState {
         let tier = userTier(for: user)
@@ -72,7 +81,14 @@ final class EntitlementService: ObservableObject {
         
         var tags = userRepository.entitlementTags(for: user.firebaseUID ?? user.id)
         if isCurrentUser(user), let bridge = revenueCatBridge {
-            tags.formUnion(bridge.currentTags)
+            // Founder is given by the server only (owner 2026-06-27; confirmed 2026-12-12:
+            // "the app allows the Purchase side to say "I have a founder" and the app will
+            // believe it? If so then yes, fix that."). The bridge's own filter already drops
+            // the name; this is the second lock, so a later change to that filter cannot
+            // hand Founder out. The consented child's tag is locked the same way (owner
+            // 2026-12-12: "yes do the consented child as well"): it comes from the server's
+            // user record only, never from a purchase.
+            tags.formUnion(bridge.currentTags.subtracting(Self.serverOnlyTags))
         }
         
         return EntitlementState(
