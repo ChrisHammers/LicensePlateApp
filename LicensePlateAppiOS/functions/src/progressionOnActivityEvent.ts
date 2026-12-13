@@ -93,6 +93,8 @@ export const onActivityEventUpdateUserProgression = functions.firestore
       memberUserIds,
       sessionId,
       eventTimestampSeconds: eventTimestampSeconds(data),
+      // L32 (pc10): the handled event's own commit time decides which event plans Trip victory.
+      eventId,
       gameDocs: gamesSnap.docs,
       activityEventDocs: eventsSnap.docs,
     });

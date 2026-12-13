@@ -984,6 +984,15 @@ export async function resolveGameplayAppendTransaction(
       return { success: true, resolution: "accepted", appliedEventId: event.id };
     }
 
+    if (kind === KIND_GAME_ENDED) {
+      // SRS L32 (pc10): record on the end event itself how many people were trip members when
+      // the server accepted it, read in this same transaction. "Trip victory" at trip end needs
+      // a Competitive game that had two or more members at its own end, and the members of that
+      // moment are not stored anywhere else. Server-owned key: a client value is stripped above.
+      normalizeAndWrite({ ...incomingPayload, [PK.membersAtGameEnd]: String(memSnap.size) });
+      return { success: true, resolution: "passthrough", appliedEventId: event.id };
+    }
+
     normalizeAndWrite(incomingPayload);
     return { success: true, resolution: "passthrough", appliedEventId: event.id };
   });

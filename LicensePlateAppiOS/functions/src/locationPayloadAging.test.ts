@@ -98,6 +98,16 @@ function seedFindEvent(sessionId: string, eventId: string): void {
   });
 }
 
+/** A `game_ended` carrying the server's `membersAtGameEnd` stamp (SRS L32, pc10). */
+function seedGameEndedEvent(sessionId: string, eventId: string): void {
+  db().seed(`trip_sessions/${sessionId}/activity_events/${eventId}`, {
+    sessionId,
+    kind: "game_ended",
+    actorId: "player-1",
+    payload: { gameInstanceId: "game-1", membersAtGameEnd: "2" },
+  });
+}
+
 function payloadAt(path: string): Record<string, unknown> {
   return (db().store.get(path) as { payload: Record<string, unknown> }).payload;
 }
@@ -131,13 +141,16 @@ describe("OD-3 location aging: the strip case", () => {
     // an FR-28h competitive outcome; losing `xpDayKey` would break XP day idempotence.
     seedSession("old-trip", OLD);
     seedFindEvent("old-trip", "evt-1");
+    seedGameEndedEvent("old-trip", "evt-ge");
 
     await age();
 
     const payload = payloadAt("trip_sessions/old-trip/activity_events/evt-1");
+    const gameEnded = payloadAt("trip_sessions/old-trip/activity_events/evt-ge");
     for (const key of SERVER_STAMPED_PAYLOAD_KEYS) {
-      expect(payload[key]).toBeDefined();
+      expect(payload[key] ?? gameEnded[key], key).toBeDefined();
     }
+    expect(gameEnded).toEqual({ gameInstanceId: "game-1", membersAtGameEnd: "2" });
     expect(payload.lateReplay).toBe("true");
     expect(payload.serverCommittedAt).toBe("1680400000");
     expect(payload.regionId).toBe("CA");

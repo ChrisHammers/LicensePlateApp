@@ -152,6 +152,61 @@ struct ProgressionLocalEngineTests {
         #expect(components.count == 4)
     }
 
+    /// SRS L32 (pc10): "Trip victory" is decided on the server, from the `membersAtGameEnd` stamp
+    /// on each Competitive game's `game_ended`. The phone mints nothing for it whatever the stamp
+    /// says (one member or two), so it never shows a Trip victory the server could withhold and a
+    /// shown number never goes down (OD-17). The phone's pending XP is the same in both cases.
+    @Test func gameEndStampDoesNotMakeThePhoneMintTripVictory() {
+        let find = TripActivityEvent(
+            id: "rf1",
+            sessionId: sessionId,
+            kind: .regionFound,
+            timestamp: Date(timeIntervalSince1970: 1),
+            actorId: "u1",
+            payload: [
+                TripActivityEventPayloadKey.gameInstanceId: gameId.uuidString,
+                TripActivityEventPayloadKey.regionId: "US-CA",
+                TripActivityEventPayloadKey.participantId: "u1",
+                TripActivityEventPayloadKey.inputMethod: "list",
+            ]
+        )
+        let tripEnded = TripActivityEvent(
+            id: "te1",
+            sessionId: sessionId,
+            kind: .tripEnded,
+            timestamp: Date(timeIntervalSince1970: 3),
+            actorId: "u1"
+        )
+        let expectedPending = rewards.xp.baseDiscoveryXp + rewards.xp.gameEndedBonusXp + rewards.xp.tripEndedBonusXp
+        for membersAtGameEnd in ["1", "2"] {
+            let gameEnded = TripActivityEvent(
+                id: "ge1",
+                sessionId: sessionId,
+                kind: .gameEnded,
+                timestamp: Date(timeIntervalSince1970: 2),
+                actorId: "u1",
+                payload: [
+                    TripActivityEventPayloadKey.gameInstanceId: gameId.uuidString,
+                    TripActivityEventPayloadKey.membersAtGameEnd: membersAtGameEnd,
+                ]
+            )
+            let pending = ProgressionLocalEngine.pendingDeltaForSession(
+                sortedSessionEvents: [find, gameEnded, tripEnded],
+                rosterUserIds: ["u1", "u2"],
+                subjectUserId: "u1",
+                serverAppliedEventIds: [],
+                rewards: rewards
+            )
+            #expect(pending.totalXp == expectedPending, "membersAtGameEnd=\(membersAtGameEnd)")
+
+            let reasons = [gameEnded, tripEnded].flatMap {
+                ProgressionLocalEngine.completionComponents(for: $0, rosterUserIds: ["u1", "u2"], rewards: rewards)
+            }.map(\.reason)
+            #expect(!reasons.contains(.tripCompetitiveFirstPlace), "membersAtGameEnd=\(membersAtGameEnd)")
+            #expect(Set(reasons.map(\.rawValue)) == [XpReasonCode.gameEnded.rawValue, XpReasonCode.tripEnded.rawValue])
+        }
+    }
+
     @Test func sameScopedRefindDoesNotAddPendingAgain() {
         let found1 = TripActivityEvent(
             id: "rf1",

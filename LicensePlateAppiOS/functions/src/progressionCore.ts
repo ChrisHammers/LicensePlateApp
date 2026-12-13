@@ -469,11 +469,111 @@ function replayAllDiscoveries(
   return allDiscoveries;
 }
 
-function tripHasCompetitiveGame(gameDocs: admin.firestore.QueryDocumentSnapshot[]): boolean {
-  return gameDocs.some((g) => {
-    const mode = parseCommonConfigGameMode(g.data().commonConfigDataBase64 as string | undefined);
-    return mode === "competitive";
+/**
+ * SRS L32 (pc10, owner 2026-12-11): whether a `game_ended` payload says the server counted two or
+ * more trip members when it accepted that end (`membersAtGameEnd`, server-stamped). An end without
+ * the stamp counts as fewer than two; there is no fallback (the app is not released).
+ */
+export function gameEndHadTwoOrMoreMembers(payload: Record<string, string>): boolean {
+  const count = Number.parseInt(payload[PK.membersAtGameEnd] ?? "", 10);
+  return Number.isFinite(count) && count >= 2;
+}
+
+/**
+ * The `game_ended` documents of Competitive games whose server stamp counted two or more trip
+ * members (SRS L32, pc10).
+ */
+function qualifyingCompetitiveGameEnds(
+  gameDocs: admin.firestore.QueryDocumentSnapshot[],
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
+): admin.firestore.QueryDocumentSnapshot[] {
+  const competitiveGameIds = new Set(
+    gameDocs
+      .filter(
+        (g) =>
+          parseCommonConfigGameMode(g.data().commonConfigDataBase64 as string | undefined) ===
+          "competitive"
+      )
+      .map((g) => g.id)
+  );
+  if (competitiveGameIds.size === 0) return [];
+  return activityEventDocs.filter((doc) => {
+    const data = doc.data();
+    if (data.kind !== KIND_GAME_ENDED) return false;
+    const payload = stringifyPayload(data.payload as Record<string, unknown> | undefined);
+    return (
+      competitiveGameIds.has(payload[PK.gameInstanceId] ?? "") && gameEndHadTwoOrMoreMembers(payload)
+    );
   });
+}
+
+/**
+ * Order in which Firestore COMMITTED two event documents (`createTime`, then the document id so
+ * equal times still give one order). Event `timestamp`s are not used: they say when a thing
+ * happened, not when the server stored it. A document without `createTime` sorts last.
+ */
+function committedBefore(
+  a: admin.firestore.QueryDocumentSnapshot,
+  b: admin.firestore.QueryDocumentSnapshot
+): boolean {
+  const ta = a.createTime;
+  const tb = b.createTime;
+  const sa = ta ? ta.seconds : Number.POSITIVE_INFINITY;
+  const sb = tb ? tb.seconds : Number.POSITIVE_INFINITY;
+  if (sa !== sb) return sa < sb;
+  const na = ta ? ta.nanoseconds : 0;
+  const nb = tb ? tb.nanoseconds : 0;
+  if (na !== nb) return na < nb;
+  return a.id < b.id;
+}
+
+/**
+ * SRS L32 (pc10, owner 2026-12-11): "Trip victory" needs at least one Competitive game of the
+ * trip that had two or more trip members at ITS OWN end — read from that game's `game_ended`
+ * stamp, not from the members when the trip ends. So a game that is Competitive and played
+ * alone never leads to "Trip victory", even when someone joins the trip later.
+ *
+ * With `tripEndDoc` (the trip end being handled), only game ends COMMITTED before it count: a
+ * game end committed after it decides "Trip victory" itself (`isLateGameEndThatDecidesTripVictory`),
+ * so exactly one event decides, never two with different reads of the finds.
+ * LIMIT: that holds while the trip has ONE `trip_ended`. The resolver accepts more than one (any
+ * member may send it; there is no already-ended check), and a second `trip_ended` counts every
+ * qualifying game end committed before IT, so it can decide again. Not changed here; on the
+ * later list.
+ */
+export function tripHasCompetitiveGameWithTwoMembersAtItsEnd(
+  gameDocs: admin.firestore.QueryDocumentSnapshot[],
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[],
+  tripEndDoc?: admin.firestore.QueryDocumentSnapshot
+): boolean {
+  return qualifyingCompetitiveGameEnds(gameDocs, activityEventDocs).some(
+    (ge) => !tripEndDoc || committedBefore(ge, tripEndDoc)
+  );
+}
+
+/**
+ * SRS L32 (pc10): whether this `game_ended` (already known to qualify) is the one event that
+ * decides "Trip victory" because it was COMMITTED after the trip end, so the trip end did not
+ * count it. It decides only when no qualifying game end was committed before the trip end (the
+ * trip end decided then) and no other qualifying game end was committed between the trip end and
+ * it (that one decided). In the ordinary End Trip flow the game end commits before the trip end,
+ * so the trip end stays the only decider. Unknown document: no decision here (fails closed).
+ */
+function isLateGameEndThatDecidesTripVictory(
+  gameEndDoc: admin.firestore.QueryDocumentSnapshot | undefined,
+  gameDocs: admin.firestore.QueryDocumentSnapshot[],
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
+): boolean {
+  if (!gameEndDoc) return false;
+  let tripEndDoc: admin.firestore.QueryDocumentSnapshot | undefined;
+  for (const doc of activityEventDocs) {
+    if (doc.data().kind !== KIND_TRIP_ENDED) continue;
+    if (!tripEndDoc || committedBefore(doc, tripEndDoc)) tripEndDoc = doc;
+  }
+  if (!tripEndDoc || !committedBefore(tripEndDoc, gameEndDoc)) return false;
+  return !qualifyingCompetitiveGameEnds(gameDocs, activityEventDocs).some(
+    (ge) => ge.id !== gameEndDoc.id && committedBefore(ge, gameEndDoc)
+  );
 }
 
 /**
@@ -486,8 +586,10 @@ export function outcomeEligibleDiscoveries(rows: DiscoveryRow[]): DiscoveryRow[]
 }
 
 /**
- * SRS L32 (owner, 2026-12-05): a Competitive game pays a placement, a win and "Trip victory"
- * only when at least two people are trip members when the server handles the end event.
+ * SRS L32 (owner, 2026-12-05): a Competitive game pays a placement and a win only when at least
+ * two people are trip members when the server handles the end event. ("Trip victory" reads the
+ * same fact from the game's own `game_ended` stamp since pc10: see
+ * `tripHasCompetitiveGameWithTwoMembersAtItsEnd`.)
  * No plate condition: a member who found nothing still counts and still gets a place.
  * KNOWN POTENTIAL CHEAT, accepted for now, to investigate later: a second account that joins
  * the trip and finds nothing turns the win bonus back on.
@@ -532,6 +634,44 @@ function tripLevelContributions(input: {
 }
 
 /**
+ * "Trip victory" (+25) for rank 1 of the whole trip. The caller has already checked that a
+ * Competitive game qualifies. Who plans it: the trip end, from the game ends committed before
+ * it; a `game_ended` committed after the trip end is the ONLY planner for that game (the trip end
+ * did not count it). The scope key (one per user and trip) only stops the SAME user being paid
+ * twice (a second delivery); what stops two DIFFERENT users each being paid from two different
+ * reads of the finds is the commit-order rule (`committedBefore`), not the scope key.
+ */
+function appendTripVictory(
+  input: {
+    memberUserIds: string[];
+    sessionId: string;
+    gameDocs: admin.firestore.QueryDocumentSnapshot[];
+    activityEventDocs: admin.firestore.QueryDocumentSnapshot[];
+  },
+  push: (uid: string, components: ProgressionComponentGrant[]) => void
+): void {
+  // FR-28h: a trip whose competitive finds were ALL late replays has no frozen result
+  // to award. Without this every participant ties at zero and everyone takes first.
+  if (outcomeEligibleDiscoveries(replayAllDiscoveries(input.activityEventDocs)).length === 0) {
+    return;
+  }
+  const merged = tripLevelContributions({
+    memberUserIds: input.memberUserIds,
+    gameDocs: input.gameDocs,
+    activityEventDocs: input.activityEventDocs,
+  });
+  for (const uid of participantsAtRank(merged, 1)) {
+    push(uid, [
+      {
+        scopeKey: tripCompetitiveFirstScopeKey(uid, input.sessionId),
+        amount: XP_AMOUNTS.tripCompetitiveFirstPlaceBonusXp,
+        reason: XP_GRANT_REASON.TRIP_COMPETITIVE_FIRST,
+      },
+    ]);
+  }
+}
+
+/**
  * Planned component grants for one activity event (caller filters already-applied scopes).
  */
 export function previewProgressionComponentsForActivityEvent(input: {
@@ -541,6 +681,12 @@ export function previewProgressionComponentsForActivityEvent(input: {
   memberUserIds: string[];
   sessionId: string;
   eventTimestampSeconds?: number;
+  /**
+   * Id of the event document being handled, found in `activityEventDocs` for its commit time
+   * (L32 Trip victory, pc10). Without it a trip end counts every game end and a game end never
+   * plans "Trip victory".
+   */
+  eventId?: string;
   gameDocs: admin.firestore.QueryDocumentSnapshot[];
   activityEventDocs: admin.firestore.QueryDocumentSnapshot[];
 }): Record<string, ProgressionComponentGrant[]> {
@@ -636,6 +782,23 @@ export function previewProgressionComponentsForActivityEvent(input: {
     if (mode !== "competitive") {
       return out;
     }
+    // L32 (pc10): when this end was COMMITTED after the trip end (an upload retried out of
+    // order), the trip end did not count it, and this end alone decides "Trip victory", with the
+    // same scope key the trip end uses. A game end committed before the trip end never plans it
+    // here: the trip end does, so one event decides, never two with different reads. That holds
+    // while the trip has ONE `trip_ended`: a second one (accepted from any member, no
+    // already-ended check) counts every qualifying game end committed before it and can decide
+    // again. Not changed here; on the later list.
+    if (
+      gameEndHadTwoOrMoreMembers(payload) &&
+      isLateGameEndThatDecidesTripVictory(
+        input.activityEventDocs.find((d) => d.id === input.eventId),
+        input.gameDocs,
+        input.activityEventDocs
+      )
+    ) {
+      appendTripVictory(input, push);
+    }
     // L32: a player alone keeps "game ended" (above) and their find XP; no placement, no win.
     if (!hasCompetitiveOpponentAtEnd(input.memberUserIds)) {
       return out;
@@ -720,28 +883,17 @@ export function previewProgressionComponentsForActivityEvent(input: {
       ]);
     }
 
+    // L32 (pc10, owner 2026-12-11): "Trip victory" needs a Competitive game that had two or
+    // more trip members at its own end; the members when the trip ends no longer decide it.
+    // Only game ends committed before this trip end count (a later one decides by itself).
     if (
-      tripHasCompetitiveGame(input.gameDocs) &&
-      // L32: "Trip victory" needs at least two trip members when the trip end is handled.
-      hasCompetitiveOpponentAtEnd(input.memberUserIds) &&
-      // FR-28h: a trip whose competitive finds were ALL late replays has no frozen result
-      // to award. Without this every participant ties at zero and everyone takes first.
-      outcomeEligibleDiscoveries(replayAllDiscoveries(input.activityEventDocs)).length > 0
+      tripHasCompetitiveGameWithTwoMembersAtItsEnd(
+        input.gameDocs,
+        input.activityEventDocs,
+        input.activityEventDocs.find((d) => d.id === input.eventId)
+      )
     ) {
-      const merged = tripLevelContributions({
-        memberUserIds: input.memberUserIds,
-        gameDocs: input.gameDocs,
-        activityEventDocs: input.activityEventDocs,
-      });
-      for (const uid of participantsAtRank(merged, 1)) {
-        push(uid, [
-          {
-            scopeKey: tripCompetitiveFirstScopeKey(uid, sessionId),
-            amount: XP_AMOUNTS.tripCompetitiveFirstPlaceBonusXp,
-            reason: XP_GRANT_REASON.TRIP_COMPETITIVE_FIRST,
-          },
-        ]);
-      }
+      appendTripVictory(input, push);
     }
     return out;
   }
@@ -762,6 +914,7 @@ export function previewProgressionDeltasForActivityEvent(input: {
   activityEventDocs: admin.firestore.QueryDocumentSnapshot[];
   sessionId?: string;
   eventTimestampSeconds?: number;
+  eventId?: string;
 }): Record<string, ProgressionUserDelta> {
   const componentsByUser = previewProgressionComponentsForActivityEvent({
     ...input,

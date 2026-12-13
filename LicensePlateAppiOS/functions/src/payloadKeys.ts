@@ -72,6 +72,12 @@ export const PK = {
    * stripped before evaluation, because this flag is what freezes competitive outcomes.
    */
   lateReplay: "lateReplay",
+  /**
+   * SRS L32 (pc10): server-stamped on a `game_ended` — how many people were trip members when
+   * the server accepted the end. SERVER-SET ONLY: "Trip victory" reads it at trip end to know
+   * whether a Competitive game had two or more members at its own end.
+   */
+  membersAtGameEnd: "membersAtGameEnd",
   /** `region_found` only. Written by `LocationData.payloadFields()`, ~110 m coarse. */
   locationLatitude: "locationLatitude",
   locationLongitude: "locationLongitude",
@@ -118,7 +124,11 @@ export const LOCATION_PAYLOAD_KEYS: readonly string[] = [
  * cohort FR-28h serves) compares stripped-incoming against stamped-stored, mismatches, and
  * throws `already-exists`, which the client files as a permanent verdict.
  */
-export const SERVER_STAMPED_PAYLOAD_KEYS: readonly string[] = [PK.lateReplay, PK.serverCommittedAt];
+export const SERVER_STAMPED_PAYLOAD_KEYS: readonly string[] = [
+  PK.lateReplay,
+  PK.serverCommittedAt,
+  PK.membersAtGameEnd,
+];
 
 /* ------------------------------------------------------------------ *
  * FR-76 allowlist

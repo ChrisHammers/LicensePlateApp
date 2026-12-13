@@ -52,6 +52,11 @@ enum TripActivityEventPayloadKey {
     /// any client-supplied value. Read by competitive outcome derivation to freeze results
     /// at trip end.
     static let lateReplay = "lateReplay"
+    /// SRS L32 (pc10): `game_ended` only. How many people were trip members when the server
+    /// accepted the end. SERVER-STAMPED ONLY — the client never writes it, and the server strips
+    /// any client-supplied value. The server reads it to decide "Trip victory"; the phone never
+    /// pays anything from it (placement and Trip victory are server-decided, OD-17).
+    static let membersAtGameEnd = "membersAtGameEnd"
     /// Server `discovery_rejected`: `region_found` id removed by `server_rejected_superseded_by_earlier_timestamp`.
     static let supersededRegionFoundEventId = "supersededRegionFoundEventId"
     /// `participant_left`: `voluntary` | `kicked`
