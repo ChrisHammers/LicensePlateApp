@@ -1973,17 +1973,48 @@ Know before you look: the late find still does not count in the game and nobody 
 | LX4 | B's phone: the game's results and plate list. | B does not see A's late find; results unchanged. |
 
 
-### pc10. Trip victory is decided per game (L32). Server, plus one test in the app.
+### pc10. Trip victory is decided per game (L32), and a trip the server ends closes its open games first (L81). Server, plus one line and one test in the app. PASSED AND COMMITTED 2026-12-13 (`ca4affd9` Trip victory, `0ae69d62` server end); on dev since 17:00 EST.
 
-Know before you look: a Competitive game played alone never leads to Trip victory, even if someone joins later. If two played and one leaves before the trip ends, Trip victory is still paid. A game ended on dev before the deploy does not count: start a new trip. Deploy `appendTripActivityEvent` and `onActivityEventUpdateUserProgression` together (your word).
+**2026-12-13 (about 15:00 EST): placed in your tree on your word (nine files). NOT deployed: say "deploy" and I put the two functions `appendTripActivityEvent` and `onActivityEventUpdateUserProgression` on dev in one command. Run before the deploy, TV2 shows today's fault (A gets +25).**
+
+What Trip victory is: +25 XP at the end of a trip for the player with the most points over the whole trip, when the trip had a game that is Competitive. The fault today: the server looks only at who is in the trip when it ends, so a Competitive game played and ended alone still pays the +25 once a second person has joined. The fix: the server notes how many people were in the trip when each game ended; the +25 is paid only if at least one Competitive game ended with two or more people.
+
+Two DIFFERENT users. A is the Driver in every check (only the Driver can end a game or a trip). B is the second player. Start NEW trips after the deploy: a game ended before it does not count.
 
 | Check | Do | Expect |
 |---|---|---|
-| TV1 | A alone: a new trip, a game that is Competitive, find a plate, end the game. | Find XP and "+50 Game ended", no placement. |
-| TV2 | Invite B to that trip; a Collaborative game, both find a plate; end the game; A ends the trip. | No "Trip victory" on either phone. (Before: A got +25.) |
-| TV3 | A new trip with A and B; a game that is Competitive where A finds more; end the game. | A gets the placement and a win; B gets its place. |
-| TV4 | B leaves the trip; A ends the trip. | A gets "Trip victory" +25. |
-| TV5 | Through all of it. | No XP total and no GAMES WON number goes down; no "Trip victory" shows and then disappears. |
+| TV1 | A alone: a new trip, a game that is Competitive, find a plate, End Game. | Find XP and "+50 Game ended". No placement, no win. |
+| TV2 | THE FAULT. Same trip: invite B, B joins. Add a Collaborative game, both find a plate, A ends that game. A ends the trip. | No "Trip victory" on either phone. (Today: A gets +25.) The recap can still show A as "Rank #1": that row is a label, not the +25. |
+| TV3 | A new trip with A and B from the start. A game that is Competitive; A finds more plates than B; A ends the game. | A: first place +25 and one more win. B: second place +10. |
+| TV4 | Same trip as TV3: B leaves the trip (Trip Settings, Leave Trip). Then A ends the trip. | A gets "Trip victory" +25. (Today: nobody gets it.) B, who left, gets nothing at the trip end, as today. |
+| TV5 | Through all of it. | No XP total and no GAMES WON number goes down; no "Trip victory" line shows and then disappears. |
+
+Who gets the +25, case by case (read from the code and run on the local emulator):
+
+| Situation | Today | With the change |
+|---|---|---|
+| A alone the whole trip | nobody | nobody |
+| A ends a Competitive game alone; B joins later; trip ends with both | A | nobody |
+| A and B in a Competitive game at its end; trip ends with both | the trip's first (both if tied) | the same |
+| The same, B leaves before the trip ends, A is ahead or tied | nobody | A |
+| The same, B leaves, B was ahead | nobody | nobody |
+| A Competitive game still open when B joins; A presses End Trip | the trip's first | the same (End Trip ends the game with two people in the trip) |
+| Only Collaborative games | nobody | nobody |
+| The server ends the trip by itself with a Competitive game still open (row corrected 2026-12-13 17:05 EST, fix L81) | the trip's first | the game is closed first, as End Trip does: +50 each, the places, and the +25 to the trip's first. If the trip ended because the Driver's account was deleted: the Driver is not paid; a Driver who was first means nobody gets first place or the +25; the others keep their own places |
+
+**2026-12-13 (about 17:05 EST): ON DEV.** Full functions deploy at 17:00 EST from your tree, with the server-end fix (L81) on top. Your TV1 to TV5 run before the deploy showed the old rule (TV2 paid A, TV4 paid nobody). Please repeat TV1 to TV5 on NEW trips. No phone rebuild is needed: the app part is one constant and one test.
+
+The server-end fix (L81), two more checks. A is the Driver, B a second user, a NEW trip each time. A's account is deleted in each check, so use a throwaway account for A.
+
+| Check | Do | Expect |
+|---|---|---|
+| SE1 | A starts a trip with a game that is Competitive; B joins. A finds 1 plate, B finds 2. Both phones in sync. Do NOT end the game or the trip. On A: Settings, Delete Account. | B's trip ends. B gets "+50 Game ended", first place +25 and one more win, the trip-end XP, and "Trip victory" +25. B's total does not go down afterwards. |
+| SE2 | The same, but A finds 2 plates and B finds 1. Then A deletes the account. | B gets "+50 Game ended" and second place +10, and the trip-end XP. No first place and no "Trip victory" for anyone. |
+
+Not in these checks (run by me on the local emulator and in unit tests only): the family rule ending a trip. It needs three accounts: A is the Driver of a live trip with B, and a family manager who is NOT B marks A as under 13; the server then ends A's trip because B is not in A's family. There A keeps the account and is paid like B. Say so if you want the steps.
+
+**2026-12-13 (about 17:45 EST): TV1 to TV5 (repeated after the deploy) and SE1, SE2 PASS; two commits on your word.** Seen by you in SE1 / SE2 and marked for later (L86): B still sees the deleted account as a Friend.
+
 
 ### pc12. The server accepts "game ended" only once (L32). Server only.
 
