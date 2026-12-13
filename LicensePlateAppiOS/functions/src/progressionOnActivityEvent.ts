@@ -11,6 +11,7 @@ import {
   KIND_GAME_ENDED,
   KIND_GAME_COMPLETED,
   KIND_TRIP_ENDED,
+  payableMemberIds,
   previewProgressionComponentsForActivityEvent,
 } from "./progressionCore";
 import {
@@ -100,7 +101,8 @@ export const onActivityEventUpdateUserProgression = functions.firestore
     });
 
     const deltaKeys = Object.keys(componentsByUser).sort();
-    const uids = deltaKeys.filter((uid) => memberUserIds.includes(uid));
+    // Placeholder rows of deleted accounts count and rank above, but are never paid.
+    const uids = payableMemberIds(deltaKeys, memberUserIds);
 
     if (uids.length === 0) {
       return;

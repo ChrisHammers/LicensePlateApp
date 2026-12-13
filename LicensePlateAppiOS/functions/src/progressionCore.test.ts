@@ -20,7 +20,9 @@ import {
   KIND_GAME_ENDED,
   KIND_GAME_COMPLETED,
   KIND_TRIP_ENDED,
+  payableMemberIds,
 } from "./progressionCore";
+import { deletedUserTombstoneIdFor } from "./accountDeletionDeidentifyCore";
 import { XP_GRANT_REASON } from "./xpGrantLedgerCore";
 
 function mockTs(seconds: number): admin.firestore.Timestamp {
@@ -985,5 +987,188 @@ describe("progressionCore — pc10 Trip victory is decided per game", () => {
       "not-in-the-log"
     );
     expect(tripVictoryWinners(unknown)).toEqual([]);
+  });
+});
+
+/**
+ * 2026-12-13 (owner: "the server closing it should give points to the first place"): when the
+ * server ends a live trip (`endLiveTripSession`) it writes `game-ended-<gameId>` for each open
+ * game and the `trip-ended-…` event in ONE batch, so they share one commit time. The document id
+ * decides the order, and the trip end must be the one that decides "Trip victory".
+ */
+describe("progressionCore — server trip end writes game ends in the same batch", () => {
+  const g1 = "g1";
+
+  function find(id: string, seconds: number, participantId: string, regionId: string) {
+    return mockEventDoc(
+      id,
+      KIND_REGION_FOUND,
+      seconds,
+      {
+        [PK.gameInstanceId]: g1,
+        [PK.regionId]: regionId,
+        [PK.participantId]: participantId,
+        [PK.inputMethod]: "list",
+      },
+      participantId
+    );
+  }
+
+  function winners(components: Record<string, { reason: string }[]>, reason: string): string[] {
+    return Object.entries(components)
+      .filter(([, list]) => list.some((c) => c.reason === reason))
+      .map(([uid]) => uid)
+      .sort();
+  }
+
+  it("same createTime: the trip end pays Trip victory and the game end is not a late decider", () => {
+    const gameDocs = [mockGameDoc(g1, "competitive")];
+    // Both written by one batch, committed at t=50.
+    const ge = mockGameEndedDoc("game-ended-g1", 50, g1, 2, "u1", 50);
+    const te = mockEventDoc(
+      "trip-ended-child_flag_set-u1",
+      KIND_TRIP_ENDED,
+      50,
+      { reason: "child_flag_set" },
+      "u1",
+      50
+    );
+    const events = [
+      find("f1", 1, "u1", "US-CA"),
+      find("f2", 2, "u1", "US-NV"),
+      find("f3", 3, "u2", "US-OR"),
+      te,
+      ge,
+    ];
+    const members = ["u1", "u2"];
+
+    const atTripEnd = previewProgressionComponentsForActivityEvent({
+      kind: KIND_TRIP_ENDED,
+      actorId: "u1",
+      payload: { reason: "child_flag_set" },
+      memberUserIds: members,
+      sessionId: "trip-server-end",
+      eventId: te.id,
+      gameDocs,
+      activityEventDocs: events,
+    });
+    expect(winners(atTripEnd, XP_GRANT_REASON.TRIP_COMPETITIVE_FIRST)).toEqual(["u1"]);
+
+    const atGameEnd = previewProgressionComponentsForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: "u1",
+      payload: ge.data().payload,
+      memberUserIds: members,
+      sessionId: "trip-server-end",
+      eventId: ge.id,
+      gameDocs,
+      activityEventDocs: events,
+    });
+    expect(winners(atGameEnd, XP_GRANT_REASON.TRIP_COMPETITIVE_FIRST)).toEqual([]);
+    // The game end still pays its own rulings: +50 to each member and the placements.
+    expect(winners(atGameEnd, XP_GRANT_REASON.GAME_ENDED)).toEqual(["u1", "u2"]);
+    expect(winners(atGameEnd, XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE)).toEqual(["u1"]);
+    expect(winners(atGameEnd, XP_GRANT_REASON.COMPETITIVE_SECOND_PLACE)).toEqual(["u2"]);
+  });
+});
+
+/**
+ * 2026-12-13: a deleted account's placeholder row (`deleted-user-<hash>`) still counts as a
+ * trip member and keeps its rank, but the XP trigger never pays it (`payableMemberIds`).
+ */
+describe("progressionCore — payableMemberIds", () => {
+  const placeholder = deletedUserTombstoneIdFor("deleted-driver-uid");
+
+  it("leaves out placeholder ids and ids that are not members; keeps real members", () => {
+    expect(placeholder.startsWith("deleted-user-")).toBe(true);
+    expect(
+      payableMemberIds([placeholder, "u1", "u2", "not-a-member"], [placeholder, "u1", "u2"])
+    ).toEqual(["u1", "u2"]);
+    expect(payableMemberIds([placeholder], [placeholder])).toEqual([]);
+  });
+
+  it("a placeholder ranked first: nobody is paid first place, the others keep their places", () => {
+    const gid = "g-tomb";
+    const gameDocs = [mockGameDoc(gid, "competitive")];
+    const f = (id: string, s: number, who: string, region: string) =>
+      mockEventDoc(
+        id,
+        KIND_REGION_FOUND,
+        s,
+        {
+          [PK.gameInstanceId]: gid,
+          [PK.regionId]: region,
+          [PK.participantId]: who,
+          [PK.inputMethod]: "list",
+        },
+        who
+      );
+    const ge = mockGameEndedDoc("game-ended-g-tomb", 10, gid, 3, placeholder, 10);
+    const members = [placeholder, "u1", "u2"].sort();
+    const components = previewProgressionComponentsForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: placeholder,
+      payload: ge.data().payload,
+      memberUserIds: members,
+      sessionId: "trip-tomb",
+      eventId: ge.id,
+      gameDocs,
+      activityEventDocs: [
+        f("f1", 1, placeholder, "US-CA"),
+        f("f2", 2, placeholder, "US-NV"),
+        f("f3", 3, placeholder, "US-TX"),
+        f("f4", 4, "u1", "US-OR"),
+        f("f5", 5, "u1", "US-WA"),
+        f("f6", 6, "u2", "US-ID"),
+        ge,
+      ],
+    });
+    // Ranking includes the placeholder: it is planned first, u1 second, u2 third.
+    const reasons = (uid: string) => (components[uid] ?? []).map((c) => c.reason);
+    expect(reasons(placeholder)).toContain(XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE);
+    expect(reasons("u1")).toContain(XP_GRANT_REASON.COMPETITIVE_SECOND_PLACE);
+    expect(reasons("u2")).toContain(XP_GRANT_REASON.COMPETITIVE_THIRD_PLACE);
+
+    const paid = payableMemberIds(Object.keys(components).sort(), members);
+    expect(paid).toEqual(["u1", "u2"]);
+    const paidFirst = paid.filter((uid) =>
+      reasons(uid).includes(XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE)
+    );
+    expect(paidFirst).toEqual([]);
+    expect(reasons("u1")).not.toContain(XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE);
+    expect(reasons("u2")).not.toContain(XP_GRANT_REASON.COMPETITIVE_SECOND_PLACE);
+  });
+
+  it("the placeholder still counts as a member: one real member and a placeholder still get placements", () => {
+    const gid = "g-two";
+    const gameDocs = [mockGameDoc(gid, "competitive")];
+    const find = mockEventDoc(
+      "f1",
+      KIND_REGION_FOUND,
+      1,
+      {
+        [PK.gameInstanceId]: gid,
+        [PK.regionId]: "US-CA",
+        [PK.participantId]: "u1",
+        [PK.inputMethod]: "list",
+      },
+      "u1"
+    );
+    const ge = mockGameEndedDoc("game-ended-g-two", 10, gid, 2, placeholder, 10);
+    const members = [placeholder, "u1"].sort();
+    const components = previewProgressionComponentsForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: placeholder,
+      payload: ge.data().payload,
+      memberUserIds: members,
+      sessionId: "trip-two",
+      eventId: ge.id,
+      gameDocs,
+      activityEventDocs: [find, ge],
+    });
+    expect((components.u1 ?? []).map((c) => c.reason)).toContain(
+      XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE
+    );
+    expect(payableMemberIds(Object.keys(components), members)).toEqual(["u1"]);
   });
 });

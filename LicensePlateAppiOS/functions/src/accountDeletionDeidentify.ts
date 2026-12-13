@@ -312,6 +312,19 @@ export async function deidentifyUserResidue(
       // fires exactly once; survivors get the normal remote-end + recap flow.
       // The write set itself lives in `tripRosterWrites.ts` — FR-69's sweeps end
       // orphaned live trips for their own reason and must not fork a second copy.
+      //
+      // Game rulings (2026-12-13): the trip end also writes a `game_ended` for every game
+      // still open, so those games pay +50, placements and "Trip victory" as if the Driver
+      // had ended them. Order of operations, on purpose: they run INSIDE this trip end, so
+      // AFTER the member row above became the placeholder row and AFTER the user's own XP
+      // documents were deleted (`executeAccountDeletionForUser` deletes user_progression
+      // before calling this function), and BEFORE the session and its events are
+      // de-identified below and before `users/{uid}` and the sign-in are deleted. Not run
+      // earlier: the XP trigger is asynchronous and reads the members when IT runs, so a
+      // game end written while the real member row still existed could be processed after
+      // the deletion and re-create `user_progression/{uid}` of the deleted account. Here the
+      // trigger sees only the placeholder id, which counts and ranks but is never paid
+      // (`payableMemberIds`, progressionCore.ts); `actorId` is the placeholder id too.
       if (
         String(sessionData.createdBy ?? "") === userId &&
         isLiveTripSessionData(sessionData)

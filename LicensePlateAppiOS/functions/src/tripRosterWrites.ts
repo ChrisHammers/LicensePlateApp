@@ -8,7 +8,8 @@
  *    (the owner kick).
  * FR-69 needs both from a third caller, so they are extracted here rather than forked: the
  * deletion sweep now calls `endLiveTripSession`, and the wire shape of a server-authored
- * `trip_ended` / `participant_left` event is defined in exactly one place.
+ * `trip_ended` / `participant_left` event (and, since 2026-12-13, of the `game_ended` the server
+ * writes for a game still open when it ends the trip) is defined in exactly one place.
  *
  * Db-parameterized (`fakeFirestore.ts`), like every other flow module. Both writes are
  * idempotent through DETERMINISTIC event ids: the caller owns the id, a re-run overwrites
@@ -17,7 +18,7 @@
  */
 
 import * as admin from "firebase-admin";
-import { KIND_PARTICIPANT_LEFT, KIND_TRIP_ENDED, PK } from "./payloadKeys";
+import { KIND_GAME_ENDED, KIND_PARTICIPANT_LEFT, KIND_TRIP_ENDED, PK } from "./payloadKeys";
 import { filterCanonicalParticipantsRemoveUser } from "./gameplayEventResolver";
 
 type Firestore = admin.firestore.Firestore;
@@ -93,19 +94,54 @@ export function isLiveTripSessionData(
 
 export interface EndLiveTripSessionInput {
   tripSessionId: string;
-  /** Stamped as `canonicalEndedBy` and as the event's `actorId`. */
+  /** Stamped as `canonicalEndedBy` and as the events' `actorId`. */
   endedBy: string;
   /** `payload.reason` on the emitted `trip_ended` event. */
   reason: string;
-  /** Deterministic `activity_events` doc id — re-runs overwrite, never duplicate. */
+  /**
+   * Deterministic `activity_events` doc id — re-runs overwrite, never duplicate. MUST start
+   * with `trip-ended-` (`TRIP_ENDED_EVENT_ID_PREFIX`); anything else is refused, see below.
+   */
   eventId: string;
 }
+
+/** Required prefix of the `trip_ended` event id `endLiveTripSession` writes. */
+export const TRIP_ENDED_EVENT_ID_PREFIX = "trip-ended-";
+
+/**
+ * Id of the `game_ended` event `endLiveTripSession` writes for a game still open when the server
+ * ends the trip: one per game, so a re-run overwrites the same document.
+ */
+export function serverGameEndedEventId(gameDocId: string): string {
+  return `game-ended-${gameDocId}`;
+}
+
+/** Same member limit the resolver uses when it stamps `membersAtGameEnd` on a game end. */
+const MEMBERS_AT_GAME_END_READ_LIMIT = 64;
 
 /**
  * End a live trip server-side: the session doc goes terminal, a canonical `trip_ended`
  * event is appended (so survivors get the normal remote-end + recap flow, and the
  * lifetime-stats one-shot runs), and any game still marked open gets an end stamp so
  * recaps read coherently.
+ *
+ * Game rulings (owner 2026-12-13, "the server closing it should give points to the first
+ * place"): every game that has no `game_ended` event yet (OPEN means no such event, not "no
+ * `endedAt`") gets one, `game-ended-<gameDocId>`, actor `endedBy`, stamped with
+ * `membersAtGameEnd` = the member count read here (limit 64, as the resolver reads it). The
+ * XP trigger then pays it like a game end a phone sent: +50 to each member and, in a
+ * Competitive game with two or more members, the placements; and the trip end that follows can
+ * pay "Trip victory" (SRS L32, pc10).
+ *
+ * COMMIT ORDER: the game ends, the session end and the `trip_ended` are ONE batch, so they share
+ * one commit time, and pc10's `committedBefore` (progressionCore.ts) falls through to the
+ * document id. "game-ended-…" sorts before "trip-ended-…", so the trip end counts these game
+ * ends and none of them is a late decider of "Trip victory". That is why an `eventId` that does
+ * not start with `trip-ended-` is refused: it could sort before a game end and change who
+ * decides.
+ *
+ * The reads (games, members, all events with no filter, as the XP trigger reads them) happen
+ * before the batch, outside a transaction, as the games read always did.
  *
  * Callers gate liveness themselves (`isLiveTripSessionData`) — they have already read the
  * session document to decide there is anything to do.
@@ -114,10 +150,59 @@ export async function endLiveTripSession(
   db: Firestore,
   input: EndLiveTripSessionInput
 ): Promise<void> {
+  if (!input.eventId.startsWith(TRIP_ENDED_EVENT_ID_PREFIX)) {
+    throw new Error(
+      `endLiveTripSession: eventId must start with "${TRIP_ENDED_EVENT_ID_PREFIX}" ` +
+        `(it must sort after the "game-ended-" events of the same batch), got "${input.eventId}"`
+    );
+  }
   const sessionRef = db.collection("trip_sessions").doc(input.tripSessionId);
-  const gamesSnapshot = await sessionRef.collection("games").get();
+  const [gamesSnapshot, membersSnapshot, eventsSnapshot] = await Promise.all([
+    sessionRef.collection("games").get(),
+    sessionRef.collection("members").limit(MEMBERS_AT_GAME_END_READ_LIMIT).get(),
+    sessionRef.collection("activity_events").get(),
+  ]);
+
+  const gameIdsWithGameEnded = new Set<string>();
+  for (const eventDoc of eventsSnapshot.docs) {
+    const data = eventDoc.data();
+    if (data.kind !== KIND_GAME_ENDED) continue;
+    const payload = (data.payload ?? {}) as Record<string, unknown>;
+    const gameId = payload[PK.gameInstanceId];
+    if (gameId !== undefined && gameId !== null) gameIdsWithGameEnded.add(String(gameId));
+  }
+  const membersAtGameEnd = String(membersSnapshot.size);
 
   const batch = db.batch();
+  for (const gameDoc of gamesSnapshot.docs) {
+    if (!gameIdsWithGameEnded.has(gameDoc.id)) {
+      batch.set(
+        sessionRef.collection("activity_events").doc(serverGameEndedEventId(gameDoc.id)),
+        {
+          sessionId: input.tripSessionId,
+          kind: KIND_GAME_ENDED,
+          timestamp: admin.firestore.FieldValue.serverTimestamp(),
+          actorId: input.endedBy,
+          payload: {
+            [PK.gameInstanceId]: gameDoc.id,
+            [PK.membersAtGameEnd]: membersAtGameEnd,
+          },
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    if (!gameDoc.data().endedAt) {
+      batch.set(
+        gameDoc.ref,
+        {
+          endedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+  }
   batch.set(
     sessionRef,
     {
@@ -141,18 +226,6 @@ export async function endLiveTripSession(
     },
     { merge: true }
   );
-  for (const gameDoc of gamesSnapshot.docs) {
-    if (!gameDoc.data().endedAt) {
-      batch.set(
-        gameDoc.ref,
-        {
-          endedAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
-    }
-  }
   await batch.commit();
 }
 

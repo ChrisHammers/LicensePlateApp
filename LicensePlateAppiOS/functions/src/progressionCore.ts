@@ -21,6 +21,7 @@ import {
 } from "./progressionXpAmounts";
 import { XP_GRANT_REASON, type XpGrantReason } from "./xpGrantLedgerCore";
 import { normalizeXpDayKey, utcDayKeyFromUnixSeconds } from "./xpDayKey";
+import { isDeletedUserTombstoneId } from "./accountDeletionDeidentifyCore";
 
 export {
   XP_PER_ACCEPTED_REGION_FOUND,
@@ -511,6 +512,13 @@ function qualifyingCompetitiveGameEnds(
  * Order in which Firestore COMMITTED two event documents (`createTime`, then the document id so
  * equal times still give one order). Event `timestamp`s are not used: they say when a thing
  * happened, not when the server stored it. A document without `createTime` sorts last.
+ *
+ * The document-id tie-break is load-bearing for a trip the SERVER ends (`endLiveTripSession`,
+ * tripRosterWrites.ts): it writes `game-ended-<gameId>` for each open game and the
+ * `trip-ended-…` event in ONE batch, so they share one commit time, and "game-ended-…" sorting
+ * before "trip-ended-…" is what makes the trip end count those game ends (none of them is then a
+ * late decider of "Trip victory"). `endLiveTripSession` refuses an event id without the
+ * `trip-ended-` prefix for this reason.
  */
 function committedBefore(
   a: admin.firestore.QueryDocumentSnapshot,
@@ -596,6 +604,26 @@ export function outcomeEligibleDiscoveries(rows: DiscoveryRow[]): DiscoveryRow[]
  */
 export function hasCompetitiveOpponentAtEnd(memberUserIds: string[]): boolean {
   return new Set(memberUserIds.filter((id) => id.length > 0)).size >= 2;
+}
+
+/**
+ * Who the XP trigger may PAY for one event: ids that are trip members and have planned
+ * components, minus deleted-user placeholder ids (`deleted-user-<hash>`, account deletion). A
+ * placeholder row has no account behind it; paying it would create
+ * `user_progression/deleted-user-<hash>` (it did at a deletion trip end, and the server's
+ * `game_ended` for open games, 2026-12-13, would add to that).
+ *
+ * Only PAYOUTS are withheld. The member list used to COUNT and RANK (`memberUserIds` into
+ * `previewProgressionComponentsForActivityEvent`) keeps the placeholder: it still counts as a
+ * member and keeps its rank, so a placeholder in first place means nobody is paid first place
+ * and the others are not moved up.
+ */
+export function payableMemberIds(
+  plannedUserIds: readonly string[],
+  memberUserIds: readonly string[]
+): string[] {
+  const members = new Set(memberUserIds);
+  return plannedUserIds.filter((uid) => members.has(uid) && !isDeletedUserTombstoneId(uid));
 }
 
 function tripLevelContributions(input: {
