@@ -1927,7 +1927,9 @@ Your words: "So the founder issue is that the app allows the Purchase side to sa
 
 **2026-12-12 (about 20:30 EST): committed on your word, `b924ddb9` (Founder and the consented child's tag, three files). Not pushed.**
 
-### pc04. An ended trip cannot be switched back to live (item 41 b). Server only.
+### pc04. An ended trip cannot be switched back to live (item 41 b). Server only. IN YOUR TREE, not committed, NOT ON DEV YET.
+
+**2026-12-13 (about 12:25 EST): placed in your tree on your word (two server files). NOT deployed: the checks below, run now, show today's code (a baseline, as you did for the family closing). Say "deploy" and I put the one function `publishTripCanonicalState` on dev; then repeat ET1 to ET3. The phone should behave exactly as before in all three; the case the fix protects (the server ends a trip while the Driver's phone still thinks it is live) cannot be made by hand and rests on the server tests and seven checks against a real database on the local emulator.**
 
 The case it protects is very hard to produce by hand, so the fix rests on server tests. On a phone you can only check that nothing else changed. Deploy `publishTripCanonicalState` to dev first (your word).
 
@@ -1937,9 +1939,13 @@ The case it protects is very hard to produce by hand, so the fix rests on server
 | ET2 | A quick solo trip: find a plate, end it. | As today. |
 | ET3 | Cancel another trip. | As today. |
 
-### pc02 and pc03. Friend search leaves out an account marked for deletion (P1), and the family-closing order with the nightly finisher (L27 b). Server only. pc03 needs pc02.
+### pc02 and pc03. Friend search leaves out an account marked for deletion (P1), and the family-closing order with the nightly finisher (L27 b). Server only. PASSED AND COMMITTED 2026-12-13 (`4fe3bde2`, `15b5ba6b`); FC5 is mine on 2026-12-14.
+
+**2026-12-13 (about 12:25 EST): FC1 to FC4 PASSED on the new code (your words); committed on your word as two commits. FC5 (the nightly job's log) is read by me tomorrow morning.**
 
 **2026-12-13 (about 11:55 EST): you ran FC1 to FC4 and they worked, but the two changes were NOT in your tree and NOT on dev at that time, so that run used today's code. Repeat FC1 to FC4 after "move it in and deploy".**
+
+**2026-12-13 (about 12:05 EST): IN YOUR TREE (not committed) AND ON DEV, on your word. Full dev deploy done 12:05 EST (functions + rules; the new nightly job `finishInterruptedClosings` exists). Your earlier run is the baseline with the old code. Now repeat FC1 to FC4 on the new code; the phone screens should look the same as before. FC5 is mine tomorrow morning (the nightly job runs at 03:00 EST).**
 
 pc02 alone shows nothing on a phone. Together they need a FULL dev deploy of functions plus rules (your word; I read the worklog tail for another session's dev deploy first). New nightly job `finishInterruptedClosings`. Know before you look: Delete Account now writes a "deletion started" mark on the account first; a family whose close stopped is finished by the nightly job without a second tap; one e-mail with counts only goes to support@roadtriproyale.com after the first failed night.
 
