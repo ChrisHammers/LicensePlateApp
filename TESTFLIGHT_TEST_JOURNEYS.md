@@ -1919,7 +1919,7 @@ What differs, all of it. E-mail: the blue block "Open the app, start a trip, and
 Not checked by anyone before your checks: the web address opening the app, any real mail app, Apple's fetch of the file through Cloudflare, a link during onboarding.
 
 
-### pc15. Founder comes from the server only: a second lock (L68). App only. In your tree, not committed.
+### pc15. Founder comes from the server only: a second lock (L68). App only. COMMITTED 2026-12-12 (`b924ddb9`).
 
 Your words: "So the founder issue is that the app allows the Purchase side to say "I have a founder" and the app will believe it? If so then yes, fix that." One line in the app now throws away a "founder" that comes from the purchase side; the test that asked for it passes (it was red since August). Nothing to see on a phone: the purchase side never sends that name today. It gets its own commit on your word.
 
@@ -2016,15 +2016,39 @@ Not in these checks (run by me on the local emulator and in unit tests only): th
 **2026-12-13 (about 17:45 EST): TV1 to TV5 (repeated after the deploy) and SE1, SE2 PASS; two commits on your word.** Seen by you in SE1 / SE2 and marked for later (L86): B still sees the deleted account as a Friend.
 
 
-### pc12. The server accepts "game ended" only once (L32). Server only.
+### pc12. Only the first "game ended" of a game pays a place, a win or Trip victory (L32). Server only. PASSED AND COMMITTED 2026-12-14 (`23a91d47`); on dev since 17:05 EST. GE1, GE3, GE4 passed; GE2 struck.
 
-Know before you look: the first "game ended" that reaches the server decides that game's end XP. If it arrives while the Driver is alone, a later one cannot pay a place or a win. After Reset Game, the second round's end pays no place and no win. Who may end a game is unchanged. Deploy the same two functions as pc10, together (your word).
+**2026-12-13 (about 18:12 EST): rebuilt on today's code and placed in your tree on your word (five server files). NOT deployed: say "deploy" and I put the one function `onActivityEventUpdateUserProgression` on dev. This section replaces the text of 2026-12-11, which described the older version (it said the server accepts "game ended" only once and named two functions).**
+
+Know before you look: the server still accepts and stores every "game ended", with no error on any phone. Of several ends of the same game, the one that reaches the server FIRST decides the places, the win and Trip victory. A later end pays none of them. The +50 is paid once per player and game, as today. (Reset Game, named here on 2026-12-13, is removed on your word; a new round is Add Game, which makes a new game with its own end.)
+
+A is the Driver, B a second user. New trips after the deploy.
 
 | Check | Do | Expect |
 |---|---|---|
-| GE1 | A as Driver and B: a game that is Competitive, both find a plate, A presses End, then A ends the trip. | Each gets "+50 Game ended" once and one placement; nothing appears a second time. |
-| GE2 | A ends a game that is Competitive alone; B then joins; A ends the trip. | No first place and no win for that game on A; no second place on B. |
-| GE3 | A offline ends a game; the same account ends it on a second device; both come online. | Both settle with no error; +50 once. |
+| GE1 | The normal case. A and B, a game that is Competitive, A finds more plates than B. A: End Game, then End Trip. | Each gets "+50 Game ended" once and one place (A first +25 and one more win, B second +10). A gets "Trip victory" +25 once. Nothing appears a second time. |
+| GE2 | (struck 2026-12-14: this check used Reset Game, which is being removed. With the new app build it cannot be done. The case is covered by the local database check and the unit tests.) | |
+| GE3 | Only if the same account can be open on both phones in one trip: phone 2 in airplane mode; phone 1: End Game; phone 2 (game still open there): End Game, airplane mode off. | Both phones settle with no error; "+50 Game ended" counted once. |
+| GE4 | Through all of it. | No XP total goes down; no place or win shows and then disappears. |
+
+(2026-12-14 (about 00:15 EST): the paragraph on GE2 and Reset Game is overtaken: Reset Game is removed, see the section "Reset Game and Remove this game are removed". On the phones, pc12 now shows only as GE1, GE3 and GE4: nothing paid twice, nothing dropping.)
+
+### Reset Game and "Remove this game" are hidden (L63). App only. PASSED AND COMMITTED 2026-12-14 (`053f3b79`); RG1 to RG6 passed.
+
+**2026-12-14 (about 01:22 EST): the hide-only version, on your word ("we should just hide the buttons, but leave the code"). Five app files, 28 lines in and 10 out. The large removal of 00:15 EST is out of your tree and kept on its own branch for later. Nothing on the server changes; no deploy. A commit of its own, on your word.**
+
+What is hidden: the block "Game actions" at the bottom of Game settings (game screen, gear at the top right), with Reset Game and Remove this game. Their code and tests stay. What you still see: Game info (with End Game), Game Settings, Voice. On an ended game the sentence under Status is now "This game has ended."
+
+| Check | Do | Expect |
+|---|---|---|
+| RG1 | You are the Driver, a game is running. Game screen, gear. | Three blocks: Game info, Game Settings, Voice. No "Game actions", no Reset Game, no Remove this game. End Game is there. |
+| RG2 | End the game (End Game there, or END on the game screen). Open the gear again. | Status: Ended, and under it "This game has ended." Nothing about a reset. |
+| RG3 | Back on the trip screen: Add Game. | A new game is added and runs; the ended game stays in the list. As before. |
+| RG4 | A second player in the trip opens the gear of a running game. | The same three blocks; End Game is greyed for them, as before. |
+| RG5 | The Driver ends the trip. On ANOTHER player's phone: open one of the trip's games, gear. (Corrected 2026-12-14: the Driver cannot do this, the trip screen closes at End Trip.) | "This trip has ended." under the status. No reset or remove wording anywhere. |
+| RG6 | The phone in Spanish or French, an ended game, gear. | "Este juego terminó." / "Ce jeu est terminé." |
+
+What a Driver can no longer do: empty a game's board (single plates can still be removed one by one), and take a game off a trip. A game added by mistake stays in the list; if it was never started it has to be started and ended before Add Game is offered again.
 
 ### pc11. The two region achievements count different states (L29). App and server.
 
