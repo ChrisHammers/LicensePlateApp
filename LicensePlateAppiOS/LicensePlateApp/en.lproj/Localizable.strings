@@ -1769,6 +1769,9 @@
 "Start the trip from trip settings before starting this game." = "Start the trip from trip settings before starting this game.";
 "This game is complete. Reset it from Game actions to play again." = "This game is complete. Reset it from Game actions to play again.";
 "This game has ended. Reset it from Game actions to play again." = "This game has ended. Reset it from Game actions to play again.";
+"This game is complete." = "This game is complete.";
+"This game has ended." = "This game has ended.";
+"This trip has ended." = "This trip has ended.";
 "Enable United States to configure US territories and Washington, DC. Enable Canada for Canadian territories." = "Enable United States to configure US territories and Washington, DC. Enable Canada for Canadian territories.";
 "Include US Territories" = "Include US Territories";
 "Puerto Rico, Guam, US Virgin Islands, American Samoa, Northern Mariana Islands" = "Puerto Rico, Guam, US Virgin Islands, American Samoa, Northern Mariana Islands";

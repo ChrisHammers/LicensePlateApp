@@ -1740,6 +1740,9 @@
 "Start the trip from trip settings before starting this game." = "Démarrez le voyage depuis les réglages du voyage avant de lancer ce jeu.";
 "This game is complete. Reset it from Game actions to play again." = "Ce jeu est complété. Réinitialisez-le depuis Actions du jeu pour rejouer.";
 "This game has ended. Reset it from Game actions to play again." = "Ce jeu est terminé. Réinitialisez-le depuis Actions du jeu pour rejouer.";
+"This game is complete." = "Ce jeu est complété.";
+"This game has ended." = "Ce jeu est terminé.";
+"This trip has ended." = "Ce trajet est terminé.";
 "Enable United States to configure US territories and Washington, DC. Enable Canada for Canadian territories." = "Activez les États-Unis pour configurer les territoires américains et Washington, DC. Activez le Canada pour les territoires canadiens.";
 "Include US Territories" = "Inclure les territoires américains";
 "Puerto Rico, Guam, US Virgin Islands, American Samoa, Northern Mariana Islands" = "Porto Rico, Guam, îles Vierges des États-Unis, Samoa américaines, îles Mariannes du Nord";

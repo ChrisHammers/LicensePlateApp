@@ -35,6 +35,14 @@ struct GameSettingsView: View {
             case .gameActions: return "Game actions".localized
             }
         }
+
+        /// "Game actions" (Reset Game, Remove this game) is HIDDEN on the owner's word of 2026-12-14
+        /// (SRS L63): an ended game stays ended, and Reset emptied only the Driver's own board while the
+        /// server kept the finds, the XP and the end. The code behind the two buttons is kept and nothing
+        /// else reaches it. The full removal is kept on branch `claude/remove-game-actions.full-removal`.
+        static var visibleSections: [SettingsSection] {
+            allCases.filter { $0 != .gameActions }
+        }
     }
 
     private var dateFormatter: DateFormatter {
@@ -55,7 +63,7 @@ struct GameSettingsView: View {
         NavigationStack {
             AppBackgroundView {
                 List {
-                    ForEach(SettingsSection.allCases, id: \.id) { section in
+                    ForEach(SettingsSection.visibleSections, id: \.id) { section in
                         Section {
                             VStack {
                                 switch section {
@@ -142,15 +150,15 @@ struct GameSettingsView: View {
 
             if viewModel.currentSession.status == .ended || viewModel.currentSession.status == .cancelled {
                 Text(viewModel.currentSession.status == .cancelled
-                    ? "This trip was cancelled; game actions are unavailable.".localized
-                    : "This trip has ended; game actions are unavailable.".localized
+                    ? "This trip was cancelled.".localized
+                    : "This trip has ended.".localized
                 )
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
                 .padding(.vertical, 8)
                 .accessibilityLabel(viewModel.currentSession.status == .cancelled
-                    ? "This trip was cancelled; game actions are unavailable.".localized
-                    : "This trip has ended; game actions are unavailable.".localized
+                    ? "This trip was cancelled.".localized
+                    : "This trip has ended.".localized
                 )
             } else if !viewModel.isTripContainerActive {
                 Text("Start the trip from trip settings before starting this game.".localized)
@@ -220,17 +228,18 @@ struct GameSettingsView: View {
             } else {
                 Text(
                     viewModel.game.commonConfig.lifecycleState == .completed
-                        ? "This game is complete. Reset it from Game actions to play again.".localized
-                        : "This game has ended. Reset it from Game actions to play again.".localized
+                        ? "This game is complete.".localized
+                        : "This game has ended.".localized
                 )
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
                 .padding(.vertical, 4)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(
                     viewModel.game.commonConfig.lifecycleState == .completed
-                        ? "This game is complete. Reset it from Game actions to play again.".localized
-                        : "This game has ended. Reset it from Game actions to play again.".localized
+                        ? "This game is complete.".localized
+                        : "This game has ended.".localized
                 )
             }
         }
