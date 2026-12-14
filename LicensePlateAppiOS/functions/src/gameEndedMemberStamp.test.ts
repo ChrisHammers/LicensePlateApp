@@ -113,4 +113,33 @@ describe("pc10 — the server stamps the members on each game end", () => {
     expect(retry.success).toBe(true);
     expect(storedPayload()[PK.membersAtGameEnd]).toBe("2");
   });
+
+  // pc12 locks: the resolver still accepts and stores a LATER end of an already-ended game,
+  // exactly as before; only the XP trigger treats it as a later end (progressionCore.ts,
+  // `isLaterGameEndOfItsGame`). No new payload key is stamped.
+  it("pc12 R1: a second device's end of an already-ended game is accepted and stored with its stamp", async () => {
+    seedTrip(["u1", "u2"]);
+    await endGame("u1", { [PK.gameInstanceId]: GAME }, "ge-1");
+    const second = await endGame("u1", { [PK.gameInstanceId]: GAME }, "ge-2");
+    expect(second).toEqual({ success: true, resolution: "passthrough", appliedEventId: "ge-2" });
+    expect(storedPayload("ge-2")).toEqual({ [PK.gameInstanceId]: GAME, [PK.membersAtGameEnd]: "2" });
+  });
+
+  it("pc12 R2: another member's later end is a success, never an error", async () => {
+    seedTrip(["u1", "u2"]);
+    await endGame("u1", { [PK.gameInstanceId]: GAME }, "ge-1");
+    const later = await endGame("u2", { [PK.gameInstanceId]: GAME }, "ge-2");
+    expect(later).toEqual({ success: true, resolution: "passthrough", appliedEventId: "ge-2" });
+    expect(storedPayload("ge-2")[PK.membersAtGameEnd]).toBe("2");
+  });
+
+  it("pc12 R3: a retry of that later end with the same id stays idempotent", async () => {
+    seedTrip(["u1", "u2"]);
+    await endGame("u1", { [PK.gameInstanceId]: GAME }, "ge-1");
+    await endGame("u2", { [PK.gameInstanceId]: GAME }, "ge-2");
+    const before = JSON.stringify(db.store.get(`trip_sessions/${SESSION}/activity_events/ge-2`));
+    const retry = await endGame("u2", { [PK.gameInstanceId]: GAME }, "ge-2");
+    expect(retry.success).toBe(true);
+    expect(JSON.stringify(db.store.get(`trip_sessions/${SESSION}/activity_events/ge-2`))).toBe(before);
+  });
 });

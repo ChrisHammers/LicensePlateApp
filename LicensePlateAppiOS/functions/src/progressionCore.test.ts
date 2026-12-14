@@ -21,6 +21,7 @@ import {
   KIND_GAME_COMPLETED,
   KIND_TRIP_ENDED,
   payableMemberIds,
+  isLaterGameEndOfItsGame,
 } from "./progressionCore";
 import { deletedUserTombstoneIdFor } from "./accountDeletionDeidentifyCore";
 import { XP_GRANT_REASON } from "./xpGrantLedgerCore";
@@ -1170,5 +1171,353 @@ describe("progressionCore — payableMemberIds", () => {
       XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE
     );
     expect(payableMemberIds(Object.keys(components), members)).toEqual(["u1"]);
+  });
+});
+
+/**
+ * pc12 (owner 2026-12-13, "game ended can be counted more than once"): the server stores every
+ * accepted `game_ended`, but of one game's ends only the EARLIEST by commit order
+ * (`committedBefore`: createTime, then document id) decides the outcome. A later end keeps only
+ * the +50 "game ended" component (its scope key pays that once per user and game, so it adds
+ * nothing for a member already paid), and plans no placement, no win and no "Trip victory".
+ */
+describe("pc12 — a game end pays once, the first committed", () => {
+  const g1 = "g1";
+  const g2 = "g2";
+
+  function find(id: string, seconds: number, participantId: string, regionId: string, gameId = g1) {
+    return mockEventDoc(
+      id,
+      KIND_REGION_FOUND,
+      seconds,
+      {
+        [PK.gameInstanceId]: gameId,
+        [PK.regionId]: regionId,
+        [PK.participantId]: participantId,
+        [PK.inputMethod]: "list",
+      },
+      participantId
+    );
+  }
+
+  function tripEndedDoc(id: string, commitSeconds: number) {
+    return mockEventDoc(id, KIND_TRIP_ENDED, commitSeconds, {}, "u1", commitSeconds);
+  }
+
+  function gameEnd(
+    ge: admin.firestore.QueryDocumentSnapshot,
+    memberUserIds: string[],
+    gameDocs: admin.firestore.QueryDocumentSnapshot[],
+    events: admin.firestore.QueryDocumentSnapshot[],
+    eventId: string = ge.id
+  ) {
+    return previewProgressionComponentsForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: "u1",
+      payload: ge.data().payload,
+      memberUserIds,
+      sessionId: "trip-pc12",
+      eventId,
+      gameDocs,
+      activityEventDocs: events,
+    });
+  }
+
+  function tripEnd(
+    te: admin.firestore.QueryDocumentSnapshot,
+    memberUserIds: string[],
+    gameDocs: admin.firestore.QueryDocumentSnapshot[],
+    events: admin.firestore.QueryDocumentSnapshot[]
+  ) {
+    return previewProgressionComponentsForActivityEvent({
+      kind: KIND_TRIP_ENDED,
+      actorId: "u1",
+      payload: {},
+      memberUserIds,
+      sessionId: "trip-pc12",
+      eventId: te.id,
+      gameDocs,
+      activityEventDocs: events,
+    });
+  }
+
+  function reasonsByUser(components: Record<string, { reason: string }[]>): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const [uid, list] of Object.entries(components)) {
+      out[uid] = list.map((c) => c.reason).sort();
+    }
+    return out;
+  }
+
+  function tripVictoryWinners(components: Record<string, { reason: string }[]>): string[] {
+    return Object.entries(components)
+      .filter(([, list]) => list.some((c) => c.reason === XP_GRANT_REASON.TRIP_COMPETITIVE_FIRST))
+      .map(([uid]) => uid)
+      .sort();
+  }
+
+  const ENDED = XP_GRANT_REASON.GAME_ENDED;
+  const FIRST = XP_GRANT_REASON.COMPETITIVE_FIRST_PLACE;
+  const SECOND = XP_GRANT_REASON.COMPETITIVE_SECOND_PLACE;
+
+  /** Only "game ended" (+50) for each given member: no place, no win, no Trip victory. */
+  function onlyGameEnded(members: string[]): Record<string, string[]> {
+    return Object.fromEntries(members.map((uid) => [uid, [ENDED]]));
+  }
+
+  // u1 has two finds, u2 one: u1 first, u2 second.
+  const baseFinds = () => [
+    find("f1", 1, "u1", "US-CA"),
+    find("f2", 2, "u1", "US-NV"),
+    find("f3", 3, "u2", "US-OR"),
+  ];
+  const competitive = () => [mockGameDoc(g1, "competitive")];
+
+  it("P1 control: the first end of a Competitive game with two members pays +50 and the places as today", () => {
+    const ge = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const components = gameEnd(ge, ["u1", "u2"], competitive(), [...baseFinds(), ge]);
+    expect(reasonsByUser(components)).toEqual({
+      u1: [ENDED, FIRST].sort(),
+      u2: [ENDED, SECOND].sort(),
+    });
+  });
+
+  it("P2: a later end pays no place and no win, even after a third member joined; the new member keeps +50", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    // u3 joins after the first end and finds the most: a fresh ranking would put u3 first.
+    const ge2 = mockGameEndedDoc("ge-2", 9, g1, 3, "u3", 9);
+    const events = [
+      ...baseFinds(),
+      ge1,
+      mockEventDoc("join_u3", "participant_joined", 6, { [PK.participantId]: "u3" }, "u3"),
+      find("f4", 6, "u3", "US-TX"),
+      find("f5", 7, "u3", "US-WA"),
+      find("f6", 8, "u3", "US-ID"),
+      ge2,
+    ];
+    const later = gameEnd(ge2, ["u1", "u2", "u3"], competitive(), events);
+    expect(reasonsByUser(later)).toEqual(onlyGameEnded(["u1", "u2", "u3"]));
+    // The +50 uses the same scope key as the first end's +50: paid once per user and game.
+    expect(later.u1[0].scopeKey).toBe(gameEnd(ge1, ["u1", "u2"], competitive(), events).u1[0].scopeKey);
+  });
+
+  it("P3: the same log gives the same answer whichever end is evaluated first, and the first end's answer does not depend on the later one", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 9, g1, 2, "u2", 9);
+    const full = [...baseFinds(), ge1, ge2];
+    const laterFirst = gameEnd(ge2, ["u1", "u2"], competitive(), full);
+    const firstAfter = gameEnd(ge1, ["u1", "u2"], competitive(), full);
+    expect(reasonsByUser(laterFirst)).toEqual(onlyGameEnded(["u1", "u2"]));
+    expect(reasonsByUser(firstAfter)).toEqual({ u1: [ENDED, FIRST].sort(), u2: [ENDED, SECOND].sort() });
+    const firstAlone = gameEnd(ge1, ["u1", "u2"], competitive(), [...baseFinds(), ge1]);
+    expect(firstAfter).toEqual(firstAlone);
+  });
+
+  it("P4: commit order decides, not the device timestamp", () => {
+    // geA was pressed earlier on its phone (timestamp 2) but committed later (8).
+    const geA = mockGameEndedDoc("ge-a", 2, g1, 2, "u1", 8);
+    const geB = mockGameEndedDoc("ge-b", 6, g1, 2, "u2", 5);
+    const events = [...baseFinds(), geA, geB];
+    expect(reasonsByUser(gameEnd(geA, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+    expect(reasonsByUser(gameEnd(geB, ["u1", "u2"], competitive(), events))).toEqual({
+      u1: [ENDED, FIRST].sort(),
+      u2: [ENDED, SECOND].sort(),
+    });
+  });
+
+  it("P5: same commit time: the lower document id is the first end", () => {
+    const geB = mockGameEndedDoc("ge-b", 5, g1, 2, "u2", 5);
+    const geA = mockGameEndedDoc("ge-a", 5, g1, 2, "u1", 5);
+    const events = [...baseFinds(), geB, geA];
+    expect(reasonsByUser(gameEnd(geA, ["u1", "u2"], competitive(), events)).u1).toContain(FIRST);
+    expect(reasonsByUser(gameEnd(geB, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+  });
+
+  it("P6: ends of two different games each pay (the rule is per game)", () => {
+    const gameDocs = [mockGameDoc(g1, "competitive"), mockGameDoc(g2, "competitive")];
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 9, g2, 2, "u1", 9);
+    const events = [
+      ...baseFinds(),
+      ge1,
+      find("f7", 6, "u2", "US-TX", g2),
+      find("f8", 7, "u2", "US-WA", g2),
+      find("f9", 8, "u1", "US-ID", g2),
+      ge2,
+    ];
+    expect(reasonsByUser(gameEnd(ge1, ["u1", "u2"], gameDocs, events))).toEqual({
+      u1: [ENDED, FIRST].sort(),
+      u2: [ENDED, SECOND].sort(),
+    });
+    expect(reasonsByUser(gameEnd(ge2, ["u1", "u2"], gameDocs, events))).toEqual({
+      u1: [ENDED, SECOND].sort(),
+      u2: [ENDED, FIRST].sort(),
+    });
+  });
+
+  it("P7: a phone end commits inside endLiveTripSession's read-to-batch window: the phone end pays, the server's end does not, and Trip victory reads only the phone end", () => {
+    // Phone end at t=5, counted ONE member when the server accepted it. The server's batch at
+    // t=6 (read before the phone end landed) writes game-ended-g1 stamped 2 and the trip end.
+    const phone = mockGameEndedDoc("ge-phone", 5, g1, 1, "u1", 5);
+    const server = mockGameEndedDoc("game-ended-g1", 6, g1, 2, "u1", 6);
+    const te = tripEndedDoc("trip-ended-x", 6);
+    const events = [...baseFinds(), phone, server, te];
+    // One member counted at the phone end: +50 for each current member, places need two members
+    // in the members read, so the phone end ranks both.
+    expect(reasonsByUser(gameEnd(phone, ["u1", "u2"], competitive(), events))).toEqual({
+      u1: [ENDED, FIRST].sort(),
+      u2: [ENDED, SECOND].sort(),
+    });
+    expect(reasonsByUser(gameEnd(server, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+    // The server end's stamp (2) is not counted: the phone end's stamp (1) decides, so no Trip victory.
+    expect(tripVictoryWinners(tripEnd(te, ["u1", "u2"], competitive(), events))).toEqual([]);
+
+    // Control: with the phone end stamped 2 the trip end pays Trip victory.
+    const phone2 = mockGameEndedDoc("ge-phone", 5, g1, 2, "u1", 5);
+    expect(
+      tripVictoryWinners(tripEnd(te, ["u1", "u2"], competitive(), [...baseFinds(), phone2, server, te]))
+    ).toEqual(["u1"]);
+  });
+
+  it("P8: the server's end commits first: a phone end after it pays nothing more and decides no Trip victory", () => {
+    const server = mockGameEndedDoc("game-ended-g1", 5, g1, 1, "u1", 5);
+    const te = tripEndedDoc("trip-ended-x", 5);
+    const phone = mockGameEndedDoc("ge-phone", 4, g1, 2, "u2", 7);
+    const events = [...baseFinds(), server, te, phone];
+    const atPhone = gameEnd(phone, ["u1", "u2"], competitive(), events);
+    expect(reasonsByUser(atPhone)).toEqual(onlyGameEnded(["u1", "u2"]));
+    expect(tripVictoryWinners(atPhone)).toEqual([]);
+    expect(tripVictoryWinners(tripEnd(te, ["u1", "u2"], competitive(), events))).toEqual([]);
+  });
+
+  it("P9: a game first ended alone, ended again after someone joined (before the trip end): no Trip victory", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 3, g1, 1, "u1", 3);
+    const ge2 = mockGameEndedDoc("ge-2", 6, g1, 2, "u1", 6);
+    const te = tripEndedDoc("te-1", 7);
+    const events = [
+      find("f1", 1, "u1", "US-CA"),
+      find("f2", 2, "u1", "US-NV"),
+      ge1,
+      find("f3", 4, "u2", "US-OR"),
+      ge2,
+      te,
+    ];
+    expect(tripVictoryWinners(tripEnd(te, ["u1", "u2"], competitive(), events))).toEqual([]);
+    expect(reasonsByUser(gameEnd(ge2, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+  });
+
+  it("P10: the same, with the second end committed after the trip end: it decides no Trip victory", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 3, g1, 1, "u1", 3);
+    const te = tripEndedDoc("te-1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 4, g1, 2, "u1", 7);
+    const events = [
+      find("f1", 1, "u1", "US-CA"),
+      find("f2", 2, "u1", "US-NV"),
+      ge1,
+      find("f3", 4, "u2", "US-OR"),
+      te,
+      ge2,
+    ];
+    const atLater = gameEnd(ge2, ["u1", "u2"], competitive(), events);
+    expect(tripVictoryWinners(atLater)).toEqual([]);
+    expect(reasonsByUser(atLater)).toEqual(onlyGameEnded(["u1", "u2"]));
+    expect(tripVictoryWinners(tripEnd(te, ["u1", "u2"], competitive(), events))).toEqual([]);
+  });
+
+  it("P11: a later end of game 1 after the trip end does not stop game 2's late first end from deciding Trip victory", () => {
+    const gameDocs = [mockGameDoc(g1, "competitive"), mockGameDoc(g2, "competitive")];
+    const g1First = mockGameEndedDoc("ge-1a", 2, g1, 1, "u1", 2);
+    const te = tripEndedDoc("te-1", 4);
+    const g1Later = mockGameEndedDoc("ge-1b", 5, g1, 2, "u1", 6);
+    const g2First = mockGameEndedDoc("ge-2", 3, g2, 2, "u1", 8);
+    const events = [
+      find("f1", 1, "u1", "US-CA"),
+      g1First,
+      find("f2", 2, "u1", "US-NV", g2),
+      find("f3", 3, "u2", "US-OR", g2),
+      te,
+      g1Later,
+      g2First,
+    ];
+    expect(tripVictoryWinners(tripEnd(te, ["u1", "u2"], gameDocs, events))).toEqual([]);
+    expect(tripVictoryWinners(gameEnd(g1Later, ["u1", "u2"], gameDocs, events))).toEqual([]);
+    expect(tripVictoryWinners(gameEnd(g2First, ["u1", "u2"], gameDocs, events))).toEqual(["u1"]);
+  });
+
+  it("P12: Reset Game shape: a second end of the same game id after new finds pays no place", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 12, g1, 2, "u2", 12);
+    // The replayed round: u2 now finds the most.
+    const events = [
+      ...baseFinds(),
+      ge1,
+      find("f4", 6, "u2", "US-TX"),
+      find("f5", 7, "u2", "US-WA"),
+      find("f6", 8, "u2", "US-ID"),
+      ge2,
+    ];
+    expect(reasonsByUser(gameEnd(ge2, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+  });
+
+  it("P13: the handled event not given or not in the log: the end pays as today (fail-open, locked)", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 9, g1, 2, "u2", 9);
+    const events = [...baseFinds(), ge1, ge2];
+    const expected = { u1: [ENDED, FIRST].sort(), u2: [ENDED, SECOND].sort() };
+    // (A default parameter would turn an explicit `undefined` into ge.id, so call directly.)
+    const noEventId = previewProgressionComponentsForActivityEvent({
+      kind: KIND_GAME_ENDED,
+      actorId: "u2",
+      payload: ge2.data().payload,
+      memberUserIds: ["u1", "u2"],
+      sessionId: "trip-pc12",
+      gameDocs: competitive(),
+      activityEventDocs: events,
+    });
+    expect(reasonsByUser(noEventId)).toEqual(expected);
+    expect(reasonsByUser(gameEnd(ge2, ["u1", "u2"], competitive(), events, "not-in-the-log"))).toEqual(
+      expected
+    );
+  });
+
+  it("P14: isLaterGameEndOfItsGame", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 9, g1, 2, "u2", 9);
+    const noGame1 = mockEventDoc("ng-1", KIND_GAME_ENDED, 2, {}, "u1", 2);
+    const noGame2 = mockEventDoc("ng-2", KIND_GAME_ENDED, 10, {}, "u1", 10);
+    const events = [...baseFinds(), noGame1, ge1, ge2, noGame2];
+    expect(isLaterGameEndOfItsGame("f1", events)).toBe(false);
+    expect(isLaterGameEndOfItsGame("ng-2", events)).toBe(false);
+    expect(isLaterGameEndOfItsGame("ge-1", events)).toBe(false);
+    expect(isLaterGameEndOfItsGame("ge-2", events)).toBe(true);
+    expect(isLaterGameEndOfItsGame(undefined, events)).toBe(false);
+    expect(isLaterGameEndOfItsGame("missing", events)).toBe(false);
+  });
+
+  it("P15: three ends of one game: only the earliest pays places; the second and third plan only +50", () => {
+    const ge1 = mockGameEndedDoc("ge-1", 5, g1, 2, "u1", 5);
+    const ge2 = mockGameEndedDoc("ge-2", 7, g1, 2, "u2", 7);
+    const ge3 = mockGameEndedDoc("ge-3", 9, g1, 2, "u1", 9);
+    const events = [...baseFinds(), ge3, ge1, ge2];
+    expect(reasonsByUser(gameEnd(ge1, ["u1", "u2"], competitive(), events))).toEqual({
+      u1: [ENDED, FIRST].sort(),
+      u2: [ENDED, SECOND].sort(),
+    });
+    expect(reasonsByUser(gameEnd(ge2, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
+    expect(reasonsByUser(gameEnd(ge3, ["u1", "u2"], competitive(), events))).toEqual(
+      onlyGameEnded(["u1", "u2"])
+    );
   });
 });

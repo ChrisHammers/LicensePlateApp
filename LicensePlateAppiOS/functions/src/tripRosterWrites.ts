@@ -131,7 +131,9 @@ const MEMBERS_AT_GAME_END_READ_LIMIT = 64;
  * `membersAtGameEnd` = the member count read here (limit 64, as the resolver reads it). The
  * XP trigger then pays it like a game end a phone sent: +50 to each member and, in a
  * Competitive game with two or more members, the placements; and the trip end that follows can
- * pay "Trip victory" (SRS L32, pc10).
+ * pay "Trip victory" (SRS L32, pc10). Unless a phone's `game_ended` for that game committed
+ * first (between this read and the batch): then this one is a later end and pays no placement,
+ * no win and no "Trip victory" (pc12, `isLaterGameEndOfItsGame` in progressionCore.ts).
  *
  * COMMIT ORDER: the game ends, the session end and the `trip_ended` are ONE batch, so they share
  * one commit time, and pc10's `committedBefore` (progressionCore.ts) falls through to the

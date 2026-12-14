@@ -482,7 +482,8 @@ export function gameEndHadTwoOrMoreMembers(payload: Record<string, string>): boo
 
 /**
  * The `game_ended` documents of Competitive games whose server stamp counted two or more trip
- * members (SRS L32, pc10).
+ * members (SRS L32, pc10). Only the FIRST committed end of each game is kept (pc12): a later end
+ * of the same game never counts for "Trip victory" and never blocks another game's late first end.
  */
 function qualifyingCompetitiveGameEnds(
   gameDocs: admin.firestore.QueryDocumentSnapshot[],
@@ -498,14 +499,58 @@ function qualifyingCompetitiveGameEnds(
       .map((g) => g.id)
   );
   if (competitiveGameIds.size === 0) return [];
-  return activityEventDocs.filter((doc) => {
-    const data = doc.data();
-    if (data.kind !== KIND_GAME_ENDED) return false;
-    const payload = stringifyPayload(data.payload as Record<string, unknown> | undefined);
+  const gameEndDocs = activityEventDocs.filter((doc) => doc.data().kind === KIND_GAME_ENDED);
+  return gameEndDocs.filter((doc) => {
+    const payload = stringifyPayload(doc.data().payload as Record<string, unknown> | undefined);
     return (
-      competitiveGameIds.has(payload[PK.gameInstanceId] ?? "") && gameEndHadTwoOrMoreMembers(payload)
+      competitiveGameIds.has(payload[PK.gameInstanceId] ?? "") &&
+      gameEndHadTwoOrMoreMembers(payload) &&
+      isFirstGameEndOfItsGame(doc, gameEndDocs)
     );
   });
+}
+
+/**
+ * pc12 (owner 2026-12-13, "game ended can be counted more than once"): whether no OTHER
+ * `game_ended` for the same game (same payload `gameInstanceId`) was committed before this one
+ * (`committedBefore`). The server stores every accepted end (a second device, another member, a
+ * late offline queue, an end after Reset Game, the server's own `game-ended-<gameId>` of
+ * `endLiveTripSession`); only the first committed one decides the game's outcome. An end without
+ * a `gameInstanceId` counts as first.
+ */
+function isFirstGameEndOfItsGame(
+  doc: admin.firestore.QueryDocumentSnapshot,
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
+): boolean {
+  const gameInstanceId = stringifyPayload(
+    doc.data().payload as Record<string, unknown> | undefined
+  )[PK.gameInstanceId];
+  if (!gameInstanceId) return true;
+  return !activityEventDocs.some((other) => {
+    if (other.id === doc.id) return false;
+    const data = other.data();
+    if (data.kind !== KIND_GAME_ENDED) return false;
+    const otherGameId = stringifyPayload(data.payload as Record<string, unknown> | undefined)[
+      PK.gameInstanceId
+    ];
+    return otherGameId === gameInstanceId && committedBefore(other, doc);
+  });
+}
+
+/**
+ * pc12: whether the event `eventId` is a `game_ended` that is NOT the first committed end of its
+ * game. False when `eventId` is missing or not in `activityEventDocs` (the trigger always finds
+ * its own committed document; only pure-function callers omit it), for any other kind, and for an
+ * end without a `gameInstanceId`.
+ */
+export function isLaterGameEndOfItsGame(
+  eventId: string | undefined,
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
+): boolean {
+  if (!eventId) return false;
+  const doc = activityEventDocs.find((d) => d.id === eventId);
+  if (!doc || doc.data().kind !== KIND_GAME_ENDED) return false;
+  return !isFirstGameEndOfItsGame(doc, activityEventDocs);
 }
 
 /**
@@ -519,6 +564,9 @@ function qualifyingCompetitiveGameEnds(
  * before "trip-ended-…" is what makes the trip end count those game ends (none of them is then a
  * late decider of "Trip victory"). `endLiveTripSession` refuses an event id without the
  * `trip-ended-` prefix for this reason.
+ *
+ * The same order decides which of several `game_ended` of one game is its first end, the only one
+ * that pays a placement, a win or counts for "Trip victory" (pc12, `isFirstGameEndOfItsGame`).
  */
 function committedBefore(
   a: admin.firestore.QueryDocumentSnapshot,
@@ -566,6 +614,8 @@ export function tripHasCompetitiveGameWithTwoMembersAtItsEnd(
  * trip end decided then) and no other qualifying game end was committed between the trip end and
  * it (that one decided). In the ordinary End Trip flow the game end commits before the trip end,
  * so the trip end stays the only decider. Unknown document: no decision here (fails closed).
+ * A later end of the same game never gets here (pc12: the caller returns before), and later ends
+ * are not in `qualifyingCompetitiveGameEnds`, so they never block a first end from deciding.
  */
 function isLateGameEndThatDecidesTripVictory(
   gameEndDoc: admin.firestore.QueryDocumentSnapshot | undefined,
@@ -803,6 +853,16 @@ export function previewProgressionComponentsForActivityEvent(input: {
           reason: XP_GRANT_REASON.GAME_ENDED,
         },
       ]);
+    }
+
+    // pc12: a LATER end of the same game (another `game_ended` of this game was committed first)
+    // keeps only the +50 above, which its scope key pays once per user and game, so a member
+    // already paid gets nothing and a member the first end did not pay gets it, as before. It
+    // plans no placement, no win and no "Trip victory": only the first committed end decides
+    // those. Its event id is still recorded for every planned member, which retires the phones'
+    // pending XP for it.
+    if (isLaterGameEndOfItsGame(input.eventId, input.activityEventDocs)) {
+      return out;
     }
 
     const data = gameDoc.data();
