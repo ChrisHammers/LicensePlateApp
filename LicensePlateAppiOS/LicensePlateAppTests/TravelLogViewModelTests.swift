@@ -439,8 +439,12 @@ struct TravelLogViewModelTests {
         let auth = FirebaseAuthService()
         auth.currentUser = AppUser(id: uid, userName: "Gold", firebaseUID: uid)
 
+        // EntitlementService holds its RevenueCat bridge weakly; an inline mock is freed at
+        // once and the user reads as signed-up free (capped at 5). Keep it alive.
+        let goldBridge = MockRevenueCatBridge(tier: .gold)
+        defer { withExtendedLifetime(goldBridge) {} }
         let entitlementService = EntitlementService(
-            revenueCatBridge: MockRevenueCatBridge(tier: .gold),
+            revenueCatBridge: goldBridge,
             accountStateProvider: StaticAccountStateProvider(.signedIn)
         )
         entitlementService.setCurrentUserId(uid)

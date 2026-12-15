@@ -71,7 +71,12 @@ struct TripSessionLifecycleServiceTests {
         #expect(appended.contains { $0.kind == .gameStarted && $0.payload?[TripActivityEventPayloadKey.gameInstanceId] == gameId.uuidString })
     }
 
-    @Test func startTripStartsOnlyOneCreatedGamePerType() async throws {
+    /// Owner rule (2026-12-12): a trip holds at most one game of a type that is set up or
+    /// running at a time; a new one of that type is allowed only after the first has ended
+    /// (that allowed case: `GameInstanceLifecycleRuleTests.validateCanAddGameAllowsWhenPriorRoundEnded`).
+    /// If a trip somehow holds two set-up (`.created`) games of one type, starting the trip
+    /// is refused with `liveGameOfTypeAlreadyExists` and neither game starts.
+    @Test func startTripRefusesTwoCreatedGamesOfOneType() async throws {
         let sessionRepo = MockTripSessionRepository()
         let gameRepo = MockGameInstanceRepository()
         let eventRepo = MockTripActivityEventRepository()
@@ -79,7 +84,6 @@ struct TripSessionLifecycleServiceTests {
         let sessionId = UUID()
         let olderLP = UUID()
         let newerLP = UUID()
-        let bingoId = UUID()
         sessionRepo.seed(TripSession(
             id: sessionId,
             name: "Test",
@@ -103,13 +107,6 @@ struct TripSessionLifecycleServiceTests {
             ruleSet: GameRuleSet(gameDefinitionId: "license_plate"),
             commonConfig: CommonGameConfig(lifecycleState: .created)
         ))
-        gameRepo.seed(GameInstance(
-            id: bingoId,
-            definitionId: GameType.roadSignBingo.rawValue,
-            sessionId: sessionId,
-            ruleSet: GameRuleSet(gameDefinitionId: GameType.roadSignBingo.rawValue),
-            commonConfig: CommonGameConfig(lifecycleState: .created)
-        ))
 
         let recording = TripActivityEventRecordingService(
             tripActivityEventRepository: eventRepo,
@@ -129,18 +126,23 @@ struct TripSessionLifecycleServiceTests {
             gameInstanceLifecycleService: gameLifecycle
         )
 
-        try service.startTrip(sessionId: sessionId, actorId: "user1")
+        do {
+            try service.startTrip(sessionId: sessionId, actorId: "user1")
+            Issue.record("Expected liveGameOfTypeAlreadyExists")
+        } catch let error as GameplayLifecycleRulesError {
+            #expect(error == .liveGameOfTypeAlreadyExists(definitionId: GameType.licensePlate.rawValue))
+        }
 
         let instances = try gameRepo.fetchByTripSession(sessionId: sessionId)
         let startedLP = instances.filter {
             $0.definitionId == GameType.licensePlate.rawValue && $0.commonConfig.lifecycleState == .started
         }
-        #expect(startedLP.count == 1)
-        #expect(startedLP.first?.id == newerLP)
-        let startedBingo = instances.first {
-            $0.definitionId == GameType.roadSignBingo.rawValue && $0.commonConfig.lifecycleState == .started
-        }
-        #expect(startedBingo?.id == bingoId)
+        #expect(startedLP.isEmpty)
+        #expect(instances.filter { $0.commonConfig.lifecycleState == .created }.count == 2)
+
+        let appended = eventRepo.appendedEvents()
+        #expect(!appended.contains { $0.kind == .gameStarted })
+        #expect(!appended.contains { $0.kind == .tripStarted })
     }
 
     @Test func endTripSetsEndedAndAppendsEvents() async throws {

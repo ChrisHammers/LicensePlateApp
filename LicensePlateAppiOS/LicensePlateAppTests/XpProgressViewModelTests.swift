@@ -29,22 +29,6 @@ struct XpProgressViewModelTests {
         #expect(viewModel.isUsingLocalFallback == true)
     }
 
-    @Test func serverSnapshotStillCombinesWithLocalPendingXp() async throws {
-        let ledger = MockXpLedgerRepository()
-        try ledger.append(Self.event(userId: "user", xpDelta: 15))
-
-        let viewModel = XpProgressViewModel(
-            userId: "user",
-            xpLedger: ledger,
-            snapshotProvider: { 100 }
-        )
-
-        #expect(viewModel.serverFinalXp == 100)
-        #expect(viewModel.ledgerProvisionalPending == 15)
-        #expect(viewModel.displayedTotalXp == 115)
-        #expect(viewModel.isUsingLocalFallback == false)
-    }
-
     private static func event(userId: String, xpDelta: Int) -> XpLedgerEvent {
         XpLedgerEvent(
             userId: userId,

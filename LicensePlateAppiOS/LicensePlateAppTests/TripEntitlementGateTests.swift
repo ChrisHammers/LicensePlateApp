@@ -54,7 +54,12 @@ struct TripEntitlementGateTests {
     @Test func limitReachedThrowsAndLogsTripLimitHit() throws {
         let sessionRepo = MockTripSessionRepository()
         let bridge = MockRevenueCatBridge(tier: .guest)
-        let entitlementService = EntitlementService(revenueCatBridge: bridge)
+        // The case is a signed-up (unpaid) user. The default account-state provider reads
+        // the test host's live Firebase Auth user (none, so "local guest"); pin it instead.
+        let entitlementService = EntitlementService(
+            revenueCatBridge: bridge,
+            accountStateProvider: StaticAccountStateProvider(.signedIn)
+        )
         entitlementService.setCurrentUserId("user1")
         let analytics = AnalyticsLoggingSpy()
         let gate = TripEntitlementGate(

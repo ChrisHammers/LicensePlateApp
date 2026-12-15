@@ -23,7 +23,11 @@ struct DiscoveryOutcomeToXpMapperTests {
             xpReason: .competitiveLateFinder
         )
         let m = DiscoveryOutcomeToXpMapper.map(resolution: r, gameMode: .competitive, tripMode: .multiplayer)
-        #expect(m.finalNetXp == 4)
+        // A late find in a Competitive game settles at the base discovery XP (owner 2026-07-31:
+        // "default is +10 and +5 is added later"; see XpAwardRuleEngineTests.competitiveLateNet10).
+        // The amount comes from the rule engine, not from the resolution's stored `finalXpAward` (4).
+        #expect(m.finalNetXp == ProgressionRewardsConfigProvider.shared.current.xp.baseDiscoveryXp)
+        #expect(m.reasonCode == .competitiveLateFinder)
         #expect(m.resolvedXpPhase == .final)
     }
 

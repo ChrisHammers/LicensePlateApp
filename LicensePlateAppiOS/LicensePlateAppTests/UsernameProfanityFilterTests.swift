@@ -19,7 +19,8 @@ struct UsernameProfanityFilterTests {
         #expect(UsernameProfanityFilter.containsProfanity("fuck"))
         #expect(UsernameProfanityFilter.containsProfanity("shithead"))
         #expect(UsernameProfanityFilter.containsProfanity("f_u_c_k"))
-        #expect(UsernameProfanityFilter.containsProfanity("f4ck"))
+        // Number-for-letter spellings are not checked here: the owner took that check out of this
+        // test on 2026-12-14; the filter's gaps are a post-release item (SRS L92 a, FR-80).
     }
 
     @Test func blocksSpanishProfanity() {

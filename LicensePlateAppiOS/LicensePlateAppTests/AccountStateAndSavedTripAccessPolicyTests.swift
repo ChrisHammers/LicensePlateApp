@@ -53,8 +53,13 @@ struct AccountStateAndSavedTripAccessPolicyTests {
 
     @Test func revenueCatTierStillElevatesFirebaseAnonymousUser() async throws {
         let user = AppUser(id: "anon-premium", userName: "Anon Premium", firebaseUID: "anon-premium")
+        // EntitlementService holds its RevenueCat bridge weakly (the app's bridge is a
+        // singleton). An inline mock is freed at once and the tier falls back to the base;
+        // keep it alive for the whole test.
+        let goldBridge = MockRevenueCatBridge(tier: .gold)
+        defer { withExtendedLifetime(goldBridge) {} }
         let entitlementService = EntitlementService(
-            revenueCatBridge: MockRevenueCatBridge(tier: .gold),
+            revenueCatBridge: goldBridge,
             accountStateProvider: StaticAccountStateProvider(.firebaseAnonymous)
         )
         entitlementService.setCurrentUserId("anon-premium")
@@ -87,8 +92,11 @@ struct AccountStateAndSavedTripAccessPolicyTests {
             accountStateProvider: StaticAccountStateProvider(.signedIn)
         ).visibleSavedTripLimit(for: user) == 5)
 
+        // Held for the whole test: EntitlementService keeps the bridge only weakly.
+        let goldBridge = MockRevenueCatBridge(tier: .gold)
+        defer { withExtendedLifetime(goldBridge) {} }
         let premiumEntitlement = EntitlementService(
-            revenueCatBridge: MockRevenueCatBridge(tier: .gold),
+            revenueCatBridge: goldBridge,
             accountStateProvider: StaticAccountStateProvider(.signedIn)
         )
         premiumEntitlement.setCurrentUserId("user")

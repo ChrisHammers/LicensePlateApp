@@ -72,6 +72,13 @@ struct LicensePlateGameViewModelTests {
             gameInstanceRepository: gameRepo,
             tripActivityEventRepository: eventRepo,
             lifecycleService: lifecycleService,
+            // The default gate (`.shared`) reads TripSessionRepository.shared, which has no
+            // ModelContext in a unit test and throws .noModelContext. Gate on this test's repo.
+            tripEntitlementGate: TripEntitlementGate(
+                tripSessionRepository: sessionRepo,
+                entitlementService: EntitlementService(),
+                analytics: AnalyticsLoggingSpy()
+            ),
             tripActivityEventRecording: recording,
             authService: auth
         )
@@ -214,7 +221,12 @@ struct LicensePlateGameViewModelTests {
         #expect(removed?.payload?[TripActivityEventPayloadKey.removedDiscoveryEventId] == findEventId)
     }
 
-    @Test func removalArmsCooldownAndImmediateRetapIsBlocked() async throws {
+    /// Owner 2026-04-24 (5452cef8, Step 16.4): the "tap a different region first" retap block
+    /// is switched off in `canSubmitDiscoveryTap` ("Not currently wanting to make you have to tap
+    /// something else"). After a removal the same region can be tapped again at once, with no
+    /// hint toast. Was `removalArmsCooldownAndImmediateRetapIsBlocked`, which expected the block.
+    /// The cooldown service's own rule stays covered by RegionRemovalCooldownServiceTests.
+    @Test func removalDoesNotBlockImmediateRetap() async throws {
         let sessionId = UUID()
         let gameId = UUID()
         let session = makeSession(id: sessionId, startedAt: Date())
@@ -248,12 +260,20 @@ struct LicensePlateGameViewModelTests {
         )
 
         #expect(viewModel.removeDiscovery(regionID: "CA") == true)
-        #expect(viewModel.canSubmitDiscoveryTap(regionID: "CA") == false)
-        #expect(viewModel.blockedRetapMessage == nil) // retap hint toast copy disabled; tap still blocked
+        // Arm the cooldown as a confirmed removal would (`removeDiscovery` alone never arms it), so
+        // this test fails if the retap block is ever switched back on in `canSubmitDiscoveryTap`.
+        cooldown.registerConfirmedRemoval(regionId: "CA")
+        #expect(cooldown.shouldBlockTap(regionId: "CA") == true)
+        #expect(viewModel.canSubmitDiscoveryTap(regionID: "CA") == true)
+        #expect(viewModel.blockedRetapMessage == nil) // retap hint toast copy disabled
         #expect(eventRepo.appendedEvents().filter { $0.kind == .regionFound && $0.payload?[TripActivityEventPayloadKey.regionId] == "CA" }.count == 1)
     }
 
-    @Test func tappingDifferentRegionClearsCooldownBlock() async throws {
+    /// Same owner choice as `removalDoesNotBlockImmediateRetap`: with the retap block switched
+    /// off, neither the removed region nor a different one is blocked, before or after the other
+    /// is tapped. Was `tappingDifferentRegionClearsCooldownBlock`, which expected the removed
+    /// region to be blocked until a different one was tapped.
+    @Test func retapAfterRemovalIsAllowedForAnyRegion() async throws {
         let sessionId = UUID()
         let gameId = UUID()
         let session = makeSession(id: sessionId, startedAt: Date())
@@ -287,7 +307,11 @@ struct LicensePlateGameViewModelTests {
         )
 
         #expect(viewModel.removeDiscovery(regionID: "CA") == true)
-        #expect(viewModel.canSubmitDiscoveryTap(regionID: "CA") == false)
+        // Arm the cooldown as a confirmed removal would (`removeDiscovery` alone never arms it), so
+        // this test fails if the retap block is ever switched back on in `canSubmitDiscoveryTap`.
+        cooldown.registerConfirmedRemoval(regionId: "CA")
+        #expect(cooldown.shouldBlockTap(regionId: "CA") == true)
+        #expect(viewModel.canSubmitDiscoveryTap(regionID: "CA") == true)
         #expect(viewModel.canSubmitDiscoveryTap(regionID: "NV") == true)
         #expect(viewModel.canSubmitDiscoveryTap(regionID: "CA") == true)
     }
@@ -635,6 +659,9 @@ struct LicensePlateGameViewModelTests {
         let eventRepo = MockTripActivityEventRepository()
         let lifecycleService = MockTripSessionLifecycleService()
         let auth = FirebaseAuthService()
+        // Since a8c351c0 (2026-07-29) only the trip creator may change the game's scope;
+        // anyone else's draft is dropped. The session is created by "user1".
+        auth.currentUser = AppUser(id: "user1", userName: "U", firebaseUID: "user1")
 
         let viewModel = LicensePlateGameViewModel(
             session: session,
@@ -686,6 +713,9 @@ struct LicensePlateGameViewModelTests {
         let eventRepo = MockTripActivityEventRepository()
         let lifecycleService = MockTripSessionLifecycleService()
         let auth = FirebaseAuthService()
+        // Since a8c351c0 (2026-07-29) only the trip creator may change the game's scope;
+        // anyone else's draft is dropped. The session is created by "user1".
+        auth.currentUser = AppUser(id: "user1", userName: "U", firebaseUID: "user1")
 
         let viewModel = LicensePlateGameViewModel(
             session: session,
@@ -716,6 +746,59 @@ struct LicensePlateGameViewModelTests {
         #expect(decoded?.selectedCountries == [.mexico])
         #expect(decoded?.territoryOptions.includeUSTerritories == false)
         #expect(decoded?.territoryOptions.includeDC == false)
+        #expect(decoded?.territoryOptions.includeCanadianTerritories == false)
+    }
+
+    /// a8c351c0 (2026-07-29): only the trip creator may change the game's shared scope. A
+    /// passenger's draft is dropped on commit and the game's stored config stays as it was.
+    @Test func commitLicensePlateScopeDraftByPassengerIsDroppedAndScopeUnchanged() async throws {
+        let sessionId = UUID()
+        let gameId = UUID()
+        let session = makeSession(id: sessionId, startedAt: nil)
+        var game = makeGame(sessionId: sessionId, lifecycleState: .created)
+        game.id = gameId
+        let initial = LicensePlateGameConfig(
+            selectedCountriesRawValues: [PlateRegion.Country.unitedStates.rawValue],
+            territoryOptions: LicensePlateTerritoryOptions(includeUSTerritories: false, includeCanadianTerritories: false, includeDC: true)
+        )
+        let initialData = try JSONEncoder().encode(initial)
+        game.gameSpecificPayloadData = initialData
+
+        let sessionRepo = MockTripSessionRepository()
+        sessionRepo.seed(session)
+        let gameRepo = MockGameInstanceRepository()
+        try gameRepo.create(instance: game)
+        let eventRepo = MockTripActivityEventRepository()
+        let lifecycleService = MockTripSessionLifecycleService()
+        let auth = FirebaseAuthService()
+        // The session is created by "user1"; "user2" is a passenger.
+        auth.currentUser = AppUser(id: "user2", userName: "P", firebaseUID: "user2")
+
+        let viewModel = LicensePlateGameViewModel(
+            session: session,
+            game: game,
+            tripSessionRepository: sessionRepo,
+            gameInstanceRepository: gameRepo,
+            tripActivityEventRepository: eventRepo,
+            lifecycleService: lifecycleService,
+            tripActivityEventRecording: TripActivityEventRecordingService(tripActivityEventRepository: eventRepo, syncCoordinator: MockSyncCoordinator()),
+            authService: auth
+        )
+
+        #expect(viewModel.isTripCreator == false)
+        viewModel.beginLicensePlateScopeDraft()
+        guard let draft = viewModel.licensePlateScopeDraft else {
+            Issue.record("Expected license plate scope draft")
+            return
+        }
+        draft.includeCanada = true
+        draft.includeCanadianTerritories = true
+        try viewModel.commitLicensePlateScopeDraft()
+
+        #expect(viewModel.licensePlateScopeDraft == nil)
+        #expect(game.gameSpecificPayloadData == initialData)
+        let decoded = game.licensePlateConfig()
+        #expect(decoded?.selectedCountries == [.unitedStates])
         #expect(decoded?.territoryOptions.includeCanadianTerritories == false)
     }
 

@@ -25,6 +25,16 @@ private final class ReturnStreakRemoteConfigStub: RemoteConfigValueProviding {
 @MainActor
 struct ReturnStreakXpGrantTests {
 
+    /// ReturnStreakService keeps the streak in UserDefaults. With `.standard` every case (and
+    /// every earlier run) shares "u1"'s streak, so day one reads as a broken streak or an
+    /// already-qualified day. Each case gets its own empty suite.
+    private static func isolatedDefaults() -> UserDefaults {
+        let suite = "ReturnStreakXpGrantTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
     @Test func dayOneDoesNotAppendStreakXpLedgerRow() throws {
         let remote = ReturnStreakRemoteConfigStub()
         let ledger = MockXpLedgerRepository()
@@ -32,6 +42,7 @@ struct ReturnStreakXpGrantTests {
         let now = calendar.date(from: DateComponents(year: 2026, month: 7, day: 10, hour: 12))!
         let service = ReturnStreakService(
             remoteConfig: remote,
+            defaults: Self.isolatedDefaults(),
             calendar: calendar,
             now: { now },
             xpLedger: ledger,
@@ -50,6 +61,7 @@ struct ReturnStreakXpGrantTests {
         var now = calendar.date(from: DateComponents(year: 2026, month: 7, day: 10, hour: 12))!
         let service = ReturnStreakService(
             remoteConfig: remote,
+            defaults: Self.isolatedDefaults(),
             calendar: calendar,
             now: { now },
             xpLedger: ledger,
@@ -81,6 +93,7 @@ struct ReturnStreakXpGrantTests {
         var now = calendar.date(from: DateComponents(year: 2026, month: 7, day: 10, hour: 12))!
         let service = ReturnStreakService(
             remoteConfig: remote,
+            defaults: Self.isolatedDefaults(),
             calendar: calendar,
             now: { now },
             xpLedger: ledger,
