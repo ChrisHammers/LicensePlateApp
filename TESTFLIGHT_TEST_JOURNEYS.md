@@ -2050,24 +2050,28 @@ What is hidden: the block "Game actions" at the bottom of Game settings (game sc
 
 What a Driver can no longer do: empty a game's board (single plates can still be removed one by one), and take a game off a trip. A game added by mistake stays in the list; if it was never started it has to be started and ended before Add Game is offered again.
 
-### pc11. The two region achievements count different states (L29). App and server.
+### pc11. The two region achievements count different states (L29). App and server. Rebased and re-checked 2026-12-14; NOT in your tree, NOT on dev: it waits for your choice (leave, hide, or take it).
 
-Know before you look: your own dev account has about 69 different regions, so both stay unlocked; use a fresh account. Mexican states and territories count. Coast to Coast is still goal 63 with its old text; that number is your decision. Deploy `syncUserAchievementUnlocks` to dev first (your word).
+**2026-12-14 (about 17:33 EST): this section replaces the checks of 2026-12-11 (RA3 expected "10/10", which the app never shows; RA4 and RA5 did not test that an old unlock stays).**
+
+Know before you look: use a fresh e-mail account, a solo trip is enough. Mexican states and the territories count. A badge that is unlocked shows a check mark and a date, not a number. On the first start of the new build the number of a badge that is still locked can go DOWN (it now counts different states); no XP changes. Coast to Coast is still goal 63 with its old text; both are your decision. A second game in the same trip is End Game, then Add Game. If you take it: I deploy `syncUserAchievementUnlocks` to dev on your word and you rebuild your phone; the two go together.
 
 | Check | Do | Expect |
 |---|---|---|
-| RA1 | Fresh account: find Texas. Profile, Achievements. | Getting Started 1/10. |
-| RA2 | Undo Texas, find it again, find it again in a second game. | Still 1/10; the licence card's STATES & PROVINCES still 1. |
-| RA3 | Find 9 more different regions. | The popup once at the 10th; 10/10; +200 once after sync. |
-| RA4 | Delete and reinstall, sign in. | Still unlocked, no popup again, the total did not go down. |
-| RA5 | Your own dev account. | Both still unlocked, no new popup. |
+| RA1 | BEFORE the deploy, on your current build, a fresh account B: find the same 5 states in game 1, End Game, Add Game, find the same 5 states again. | Getting Started unlocks with its popup and +200 (today's count: ten finds). Note the XP total. |
+| RA2 | Now the deploy and the new phone build. Open account B. | Getting Started still checked with the same date, no popup, the same XP total. Coast to Coast 5/63 (it was 10/63). The licence card shows 5. |
+| RA3 | A second fresh account C on the new build: find Texas. | Getting Started 1/10, Coast to Coast 1/63, licence card 1. |
+| RA4 | Account C: undo Texas, find it again; End Game, Add Game, find Texas again. | Still 1/10 and 1/63; licence card 1; "+20 new plate" only the first time. |
+| RA5 | Account C: find 9 more different regions. | The popup once at the 10th. Getting Started shows a check mark and today's date. Coast to Coast 10/63. +200 once, after the server answers. |
+| RA6 | Delete the app, install again, sign in as C, then as B. | Both: still checked, the same date, no popup, the same XP total. |
 
 ### pc13. The create form inside the Friends & Family gate. Nothing to test.
 
 It cannot close itself mid-step: the form has no step after the account is made. No change was made. One thing found beside it, your call: with no age answer stored, an under-13 answer at the form's age question closes the form onto the child's "Join a Family" screen (read from the code, not run).
 
-### pc14. The eleven failing test suites. Test code only, nothing to test on a phone.
+### pc14. The eleven failing test suites. Test code only, nothing to test on a phone. COMMITTED 2026-12-14 (`97eaa9de`).
 
-87 tests: 83 pass, 2 are marked as known issues, 2 stay red until you decide:
-- A "founder" tag coming from the purchase bridge is passed on by `EntitlementService`; only the real bridge drops it. Drop it in the service too (one line in the app), or move the test to the bridge?
-- `startTrip` throws when a trip holds two created games of one type. Fix `startTrip`, or drop the test as a state that cannot happen?
+**2026-12-14 (about 17:48 EST): this replaces the note of 2026-12-11 (its two open points are settled: the Founder tag went in with the Founder lock `b924ddb9`; the start-trip test now expects the refusal, on your words of 2026-12-12).**
+
+Ten test files, no app code. Run before the commit: 83 tests in 11 suites, all pass, no known-issue mark. On your word the number-for-letter check left the username test and the one XP test that tested a set-up the app cannot be in was deleted. What the review found in the app is in the SRS, L92, all of it later on your word.
+
