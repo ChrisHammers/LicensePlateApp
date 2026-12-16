@@ -70,6 +70,34 @@ enum AnonymousUpgradePolicy {
     }
 }
 
+// MARK: - No credentials on a child's account (SRS L71, item 15)
+
+/// Pure rule behind the refusal at the top of `FirebaseAuthService.createAccount`.
+///
+/// COPPA: an e-mail address and a password are never LINKED onto an anonymous account the
+/// server marks as a child. Owner rule 2026-12-14: "We can't convert accounts, other than
+/// Guest to a Signed Up user (and child to consented child)".
+///
+/// This session's fresh read wins (it respects a manager correction); the device cache is
+/// used only when this session has not read the flag yet. Unknown (both nil) allows it:
+/// inside one install that is an ordinary guest whose `users/{uid}` was not read yet, and the
+/// reinstall case is closed by `RestoredIdentityAgeAnswerPolicy`: the age-answer drop, and
+/// during the first run `createAccount`'s own drop right after this refusal.
+///
+/// "Credential-less" covers both an anonymous session (which `createAccount` would LINK the
+/// e-mail to) and a transfer-code session (FR-84; `createAccount` would make a new account
+/// and move the child's local play onto it). A registered session is never refused here.
+enum ChildAccountCredentialLinkPolicy {
+    static func refusesLink(
+        isUncredentialedSession: Bool,
+        serverResolvedIsChild: Bool?,
+        cachedIsChild: Bool?
+    ) -> Bool {
+        guard isUncredentialedSession else { return false }
+        return (serverResolvedIsChild ?? cachedIsChild) == true
+    }
+}
+
 // MARK: - Promoting the local-first player onto a new uid (FR-60(b))
 
 /// Whether a brand-new `users/{uid}` being created for `firebaseUser` is the PROMOTION of

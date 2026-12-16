@@ -16,6 +16,7 @@
 
 import Foundation
 import FirebaseAuth
+import SwiftData
 import Testing
 @testable import LicensePlateApp
 
@@ -392,28 +393,221 @@ struct FR60RestoredIdentityTests {
     @Test func theDetachMatrix() {
         // The reported case: under-13 answered onto a restored anonymous session it does not own.
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
-            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: false
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
         ) == true)
 
         // The ordinary FR-60(b) case — a uid THIS answer provisioned — must never detach, or
         // share-code redemption would tear down the identity it just minted.
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
-            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: true
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: true,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
         ) == false)
 
         // A registered session is out of scope: it has credentials, its owner can sign back
         // in, and FR-27 forbids an age answer touching a pre-existing account at all.
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
-            category: .under13, isAnonymousSession: false, isBoundToCurrentAnswer: false
+            category: .under13, isAnonymousSession: false, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
         ) == false)
 
-        // FR-74(d′) asymmetry: only the PROTECTIVE answer displaces a restored identity.
+        // FR-74(d′) asymmetry, for a session of THIS install: only the PROTECTIVE answer
+        // displaces an identity the answer does not own (a guest of this install answering
+        // again after Back keeps its uid), whatever the server says.
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
-            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
         ) == false)
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
-            category: nil, isAnonymousSession: true, isBoundToCurrentAnswer: false
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: true
         ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: nil, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
+        ) == false)
+    }
+
+    /// SRS L71 (item 15). Owner rules 2026-12-14: "unknown means treat as child and throw
+    /// away" and "Lets bring back the continue as guest". At a 13+ answer a credential-less
+    /// account the Keychain handed back is dropped when this session's server read says child
+    /// OR there is no server answer, and KEPT when the server read says not a child.
+    @Test func aKeychainRestoredSessionAtAnAdultAnswerFollowsThisSessionsServerRead() {
+        // Server says child: dropped.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: true
+        ) == true)
+        // No server answer this session (offline, not read yet): unknown, dropped.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: nil
+        ) == true)
+        // Server says NOT a child: the guest is kept (Continue as Guest carries on with it).
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: false
+        ) == false)
+    }
+
+    @Test func theOtherKeychainRestoredRowsAreUnchanged() {
+        // A guest of this install (never marked) is kept.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: nil
+        ) == false)
+        // A restored REGISTERED account is never dropped ("Continue as <name>" stays).
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult, isAnonymousSession: false, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: nil
+        ) == false)
+        // No answer never drops.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: nil, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: nil
+        ) == false)
+        // An adopted transferred child is bound: never dropped.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: true,
+            isKeychainRestoredSession: true, serverResolvedIsChild: true
+        ) == false)
+        // Under-13 is unchanged, marker or not, whatever the server says.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: false
+        ) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true, serverResolvedIsChild: nil
+        ) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .under13, isAnonymousSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false, serverResolvedIsChild: false
+        ) == true)
+    }
+
+    /// SRS L71 (owner 2026-12-14): "Create Account doesn't care about the guest account at
+    /// onboarding/fresh install". While the marker is set, `createAccount` drops the
+    /// Keychain-restored session first and makes a NEW user.
+    @Test func createAccountDuringTheFirstRunDropsTheKeychainRestoredSession() {
+        #expect(RestoredIdentityAgeAnswerPolicy.dropsBeforeCreatingAccount(
+            isUncredentialedSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true
+        ) == true)
+        // A guest of this install, or one whose marker was cleared when onboarding completed
+        // (Create Account from Settings): linked as today, not dropped.
+        #expect(RestoredIdentityAgeAnswerPolicy.dropsBeforeCreatingAccount(
+            isUncredentialedSession: true, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false
+        ) == false)
+        // A registered session is never dropped here.
+        #expect(RestoredIdentityAgeAnswerPolicy.dropsBeforeCreatingAccount(
+            isUncredentialedSession: false, isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true
+        ) == false)
+        // A uid bound to this answer (provisioned or adopted) is never dropped.
+        #expect(RestoredIdentityAgeAnswerPolicy.dropsBeforeCreatingAccount(
+            isUncredentialedSession: true, isBoundToCurrentAnswer: true,
+            isKeychainRestoredSession: true
+        ) == false)
+    }
+
+    /// SRS L71: the launch bootstrap marks only a credential-less session with no local copy.
+    @Test func onlyACredentialLessSessionWithNoLocalCopyIsMarkedAsKeychainRestored() {
+        #expect(RestoredIdentityAgeAnswerPolicy.marksKeychainRestoredSession(
+            isUncredentialedSession: true, hasLocalCopy: false
+        ) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.marksKeychainRestoredSession(
+            isUncredentialedSession: true, hasLocalCopy: true
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.marksKeychainRestoredSession(
+            isUncredentialedSession: false, hasLocalCopy: false
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.marksKeychainRestoredSession(
+            isUncredentialedSession: false, hasLocalCopy: true
+        ) == false)
+    }
+
+    /// SRS L71: the device marker round trip.
+    /// SRS L71: an under-13 answer keeps its own reason; any other answer over a
+    /// Keychain-restored session starts a new user. SRS L95 (owner 2026-12-15): the
+    /// under-13 drop starts a new user too.
+    @Test func theDropReasonFollowsTheAnswer() {
+        #expect(RestoredIdentityAgeAnswerPolicy.detachReason(for: .under13) == .restoredIdentityUnder13Answer)
+        #expect(RestoredIdentityAgeAnswerPolicy.detachReason(for: .teenAdult) == .restoredIdentityAdultAnswer)
+        #expect(RestoredIdentityAgeAnswerPolicy.detachReason(for: .teenAdult).startsFreshLocalIdentity)
+        #expect(RestoredIdentityAgeAnswerPolicy.detachReason(for: .under13).startsFreshLocalIdentity)
+    }
+
+    /// SRS L71 (owner 2026-12-14): the marker is cleared when the first-run flow finishes, so
+    /// a later Create Account from Settings links the e-mail to the kept guest.
+    @Test func clearingTheKeychainRestoredMarkerEndsTheReturnedState() {
+        let (store, _) = makeStore()
+        store.clearKeychainRestoredSession()
+        #expect(store.isKeychainRestoredSession(restoredUid) == false)
+
+        store.markKeychainRestoredSession(userId: restoredUid)
+        #expect(store.isKeychainRestoredSession(restoredUid) == true)
+        store.clearKeychainRestoredSession()
+        #expect(store.isKeychainRestoredSession(restoredUid) == false)
+    }
+
+    /// SRS L71: an account with NO server record at the launch that restored it is unknown,
+    /// whatever a later read says (the launch creates a record with no child mark), so it is
+    /// dropped at a 13+ answer like any unknown account.
+    @Test func aRestoredAccountWithNoServerRecordAtLaunchStaysUnknown() {
+        #expect(RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+            thisSessionsRead: false, hadNoServerRecordAtLaunch: true) == nil)
+        #expect(RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+            thisSessionsRead: false, hadNoServerRecordAtLaunch: false) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+            thisSessionsRead: true, hadNoServerRecordAtLaunch: false) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+            thisSessionsRead: nil, hadNoServerRecordAtLaunch: false) == nil)
+        // The whole chain: such an account is dropped at a 13+ answer.
+        #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+            category: .teenAdult,
+            isAnonymousSession: true,
+            isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: true,
+            serverResolvedIsChild: RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+                thisSessionsRead: false, hadNoServerRecordAtLaunch: true)
+        ) == true)
+    }
+
+    /// SRS L71: the "no server record" fact lives with the marker: set only for a marked
+    /// session, and gone when the marker is cleared or names another account.
+    @Test func theNoServerRecordFactFollowsTheMarker() {
+        let (store, _) = makeStore()
+        store.markKeychainRestoredSessionHadNoServerRecord()
+        #expect(store.keychainRestoredSessionHadNoServerRecord == false)
+
+        store.markKeychainRestoredSession(userId: restoredUid)
+        #expect(store.keychainRestoredSessionHadNoServerRecord == false)
+        store.markKeychainRestoredSessionHadNoServerRecord()
+        #expect(store.keychainRestoredSessionHadNoServerRecord == true)
+
+        store.markKeychainRestoredSession(userId: "another-restored-uid")
+        #expect(store.keychainRestoredSessionHadNoServerRecord == false)
+
+        store.markKeychainRestoredSessionHadNoServerRecord()
+        store.clearKeychainRestoredSession()
+        #expect(store.keychainRestoredSessionHadNoServerRecord == false)
+    }
+
+    @Test func theKeychainRestoredMarkerNamesOnlyTheMarkedUid() {
+        let (store, _) = makeStore()
+        #expect(store.isKeychainRestoredSession(restoredUid) == false)
+
+        store.markKeychainRestoredSession(userId: "")
+        #expect(store.isKeychainRestoredSession("") == false)
+        #expect(store.isKeychainRestoredSession(restoredUid) == false)
+
+        store.markKeychainRestoredSession(userId: restoredUid)
+        #expect(store.isKeychainRestoredSession(restoredUid) == true)
+        #expect(store.isKeychainRestoredSession("other-uid") == false)
+        #expect(store.isKeychainRestoredSession(nil) == false)
+        #expect(store.isKeychainRestoredSession("") == false)
     }
 
     /// The chimera itself, reproduced against the real classifier and then resolved. The banner
@@ -1326,6 +1520,9 @@ struct FR60UnconsentedChildCloudFootprintTests {
     /// same hybrid in a different field.
     @Test func onlyTheRestoredIdentityDetachDiscardsTheInheritedProfile() {
         #expect(IdentityDetachReason.restoredIdentityUnder13Answer.discardsInheritedProfile == true)
+        // SRS L71, owner decision 2026-12-14: the 13+ drop of a Keychain-restored account
+        // discards the inherited name and avatar too.
+        #expect(IdentityDetachReason.restoredIdentityAdultAnswer.discardsInheritedProfile == true)
 
         // The deleted-account settles are this player's own row: their username, avatar and
         // history stay exactly where they are (FR-60(c) preserves local play deliberately).
@@ -1333,14 +1530,165 @@ struct FR60UnconsentedChildCloudFootprintTests {
         #expect(IdentityDetachReason.vanishedAnonymousSession.discardsInheritedProfile == false)
         #expect(IdentityDetachReason.alreadyDetachedIdentity.discardsInheritedProfile == false)
         #expect(IdentityDetachReason.sessionLostBeforeRedemption.discardsInheritedProfile == false)
+        #expect(IdentityDetachReason.residualStateAfterDetach.discardsInheritedProfile == false)
+        // A child's account that moved to another phone: this phone's row is a shell.
+        #expect(IdentityDetachReason.transferredAwayIdentity.discardsInheritedProfile == true)
 
         // The reinstall shape that reaches it: an under-13 answer landing on a restored
         // anonymous identity this epoch never bound.
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
             category: .under13,
             isAnonymousSession: true,
-            isBoundToCurrentAnswer: false
+            isBoundToCurrentAnswer: false,
+            isKeychainRestoredSession: false,
+            serverResolvedIsChild: nil
         ) == true)
+    }
+
+    /// SRS L95 (owner 2026-12-15): a phone run uploaded the dropped account's `createdAt`
+    /// under the new account. Every field the launch hydrated from the dropped account is
+    /// reset, not only the name and avatar.
+    @Test func theInheritedProfileResetClearsEveryHydratedField() {
+        let oldDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let user = AppUser(
+            id: "restored-uid",
+            userName: "LittleTimmy",
+            firstName: "Tim",
+            lastName: "Smith",
+            phoneNumber: "555",
+            createdAt: oldDate,
+            userImageURL: "https://example.invalid/a.png",
+            isUsernameManuallyChanged: true,
+            isEmailPublic: true,
+            isPhonePublic: true,
+            avatarId: "old-avatar",
+            equippedBadgeId: "old-badge",
+            equippedLicenseCosmeticId: "old-skin",
+            wasEverInFamily: true,
+            isRetiredGeneral: true,
+            friendCount: 7
+        )
+
+        FirebaseAuthService.discardInheritedProfile(of: user, now: now)
+
+        #expect(user.userName != "LittleTimmy")
+        #expect(user.avatarId != "old-avatar")
+        #expect(user.isUsernameManuallyChanged == false)
+        #expect(user.userImageURL == nil)
+        #expect(user.firstName == nil)
+        #expect(user.lastName == nil)
+        #expect(user.phoneNumber == nil)
+        #expect(user.createdAt == now)
+        #expect(user.wasEverInFamily == false)
+        #expect(user.equippedLicenseCosmeticId == nil)
+        #expect(user.equippedBadgeId == nil)
+        #expect(user.isEmailPublic == false)
+        #expect(user.isPhonePublic == false)
+        #expect(user.isRetiredGeneral == false)
+        #expect(user.friendCount == 0)
+        // The id is the caller's (`startsFreshLocalIdentity`), not this reset's.
+        #expect(user.id == "restored-uid")
+    }
+
+    /// SRS L71 (owner decision 2026-12-14): the 13+ drop of a Keychain-restored account
+    /// gives the row a new local id, so nothing of the old uid is rebound onto the new user.
+    /// SRS L95 (owner 2026-12-15): the under-13 drop does too (a child again after a
+    /// reinstall is always a new child). Every other detach is unchanged.
+    @Test func onlyTheRestoredDropsStartAFreshLocalIdentity() {
+        #expect(IdentityDetachReason.restoredIdentityAdultAnswer.startsFreshLocalIdentity == true)
+        #expect(IdentityDetachReason.restoredIdentityUnder13Answer.startsFreshLocalIdentity == true)
+        #expect(IdentityDetachReason.serverDeletedIdentity.startsFreshLocalIdentity == false)
+        #expect(IdentityDetachReason.vanishedAnonymousSession.startsFreshLocalIdentity == false)
+        #expect(IdentityDetachReason.alreadyDetachedIdentity.startsFreshLocalIdentity == false)
+        #expect(IdentityDetachReason.sessionLostBeforeRedemption.startsFreshLocalIdentity == false)
+        #expect(IdentityDetachReason.residualStateAfterDetach.startsFreshLocalIdentity == false)
+        #expect(IdentityDetachReason.transferredAwayIdentity.startsFreshLocalIdentity == false)
+    }
+
+    /// SRS L97 (owner 2026-12-15): the row a drop keeps is tied to this phone. The launch
+    /// hydrate builds the row from `users/{uid}`, which never holds a device identifier.
+    @Test func theKeptRowGetsThisPhonesDeviceIdentifier() {
+        let user = AppUser(id: "restored-uid", userName: "Hydrated")
+        #expect(user.deviceIdentifier == nil)
+
+        FirebaseAuthService.bindKeptRowToThisDevice(user, in: nil, deviceId: "this-phone")
+
+        #expect(user.deviceIdentifier == "this-phone")
+        // The default is this phone's identifier, the one the launch lookup uses.
+        let other = AppUser(id: "other", userName: "Other")
+        FirebaseAuthService.bindKeptRowToThisDevice(other, in: nil)
+        #expect(other.deviceIdentifier == DeviceIdentifier.getDeviceIdentifier())
+    }
+
+    /// SRS L97: the next start with no sign-in finds the kept row. The predicate below is a
+    /// copy of the launch lookup in `FirebaseAuthService.initializeAuthState` (no sign-in
+    /// branch); the launch code itself needs a Firebase session state to run.
+    @Test func theLaunchLookupFindsTheKeptRowOnlyAfterTheBind() throws {
+        let schema = Schema(versionedSchema: CurrentSchema.self)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppMigrationPlan.self,
+            configurations: [config]
+        )
+        let context = ModelContext(container)
+
+        // As the hydrate inserts it: no device identifier.
+        let user = AppUser(id: "restored-uid", userName: "Hydrated")
+        context.insert(user)
+        try context.save()
+
+        let deviceId = "this-phone"
+        let launchLookup = FetchDescriptor<AppUser>(
+            predicate: #Predicate<AppUser> { $0.deviceIdentifier == deviceId }
+        )
+        #expect(try context.fetch(launchLookup).isEmpty)
+
+        FirebaseAuthService.bindKeptRowToThisDevice(user, in: context, deviceId: deviceId)
+        try context.save()
+
+        let found = try context.fetch(launchLookup)
+        #expect(found.count == 1)
+        #expect(found.first?.id == "restored-uid")
+    }
+
+    /// SRS L97: a phone that already has a row under its identifier (a child's account moved
+    /// onto a signed-up adult's phone and away again) keeps that row as the one the launch
+    /// finds. Two rows under one identifier would let the lookup pick either.
+    @Test func theKeptRowIsNotBoundWhenAnotherRowHoldsThisPhonesIdentifier() throws {
+        let schema = Schema(versionedSchema: CurrentSchema.self)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppMigrationPlan.self,
+            configurations: [config]
+        )
+        let context = ModelContext(container)
+        let deviceId = "this-phone"
+
+        let adult = AppUser(id: "adult-uid", userName: "Adult", deviceIdentifier: deviceId)
+        let movedChild = AppUser(id: "moved-child-uid", userName: "Hydrated")
+        context.insert(adult)
+        context.insert(movedChild)
+        try context.save()
+
+        FirebaseAuthService.bindKeptRowToThisDevice(movedChild, in: context, deviceId: deviceId)
+        try context.save()
+
+        #expect(movedChild.deviceIdentifier == nil)
+        let found = try context.fetch(
+            FetchDescriptor<AppUser>(
+                predicate: #Predicate<AppUser> { $0.deviceIdentifier == deviceId }
+            )
+        )
+        #expect(found.count == 1)
+        #expect(found.first?.id == "adult-uid")
+
+        // A row that already holds the identifier itself is not "another row": binding it
+        // again changes nothing and is not refused.
+        FirebaseAuthService.bindKeptRowToThisDevice(adult, in: context, deviceId: deviceId)
+        #expect(adult.deviceIdentifier == deviceId)
     }
 }
 

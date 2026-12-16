@@ -41,6 +41,11 @@ enum AgeGateStoreKeys {
     /// declared-uid history and the detached-uid ratchet, so the whole precedence surface
     /// stays one document. Device-local, never synced, never written to Firestore.
     static let under13CooldownUntil = "ageGate.under13CooldownUntil"
+    /// SRS L71 (item 15, owner 2026-12-14): the uid of a credential-less session the Keychain
+    /// handed back on a launch where this install had no local copy of it. See
+    /// `AgeGateStore.markKeychainRestoredSession(userId:)`.
+    static let keychainRestoredSessionUserId = "ageGate.keychainRestoredSessionUserId"
+    static let keychainRestoredSessionHadNoServerRecord = "ageGate.keychainRestoredSessionHadNoServerRecord"
 }
 
 /// UserDefaults-backed age-gate state (no SwiftData; follows `FirstSessionState` idiom).
@@ -231,6 +236,14 @@ final class AgeGateStore: ObservableObject {
         return detachedIdentityUserIds.contains(userId)
     }
 
+    /// SRS L71 (item 15, owner 2026-12-14): true when `userId` is the credential-less session
+    /// the Keychain handed back on a launch where this install had no local copy of it — an
+    /// account left behind by a deleted install, never a guest of this install.
+    func isKeychainRestoredSession(_ userId: String?) -> Bool {
+        guard let userId, !userId.isEmpty else { return false }
+        return defaults.string(forKey: AgeGateStoreKeys.keychainRestoredSessionUserId) == userId
+    }
+
     // MARK: - Mutations
 
     /// Records the derived answer for the current flow. Protective direction only: an
@@ -361,6 +374,49 @@ final class AgeGateStore: ObservableObject {
         var ids = detachedIdentityUserIds
         guard ids.insert(userId).inserted else { return }
         defaults.set(Array(ids), forKey: AgeGateStoreKeys.detachedIdentityUserIds)
+        revision += 1
+    }
+
+    /// SRS L71 (item 15, owner 2026-12-14): records the credential-less session the Keychain
+    /// handed back on a launch where this install had no local copy of it.
+    ///
+    /// UserDefaults does not survive an app delete and the Keychain does, so after a reinstall
+    /// this is set again on the first launch and survives a kill before the age answer.
+    /// Written ONLY by `FirebaseAuthService.initializeAuthState`, before its first await.
+    /// Cleared by `clearKeychainRestoredSession()` when the first-run flow finishes. Until
+    /// then a drop retires the uid on this phone (`markIdentityDetached`), and a transfer
+    /// adoption of the same uid binds it, which `RestoredIdentityAgeAnswerPolicy` checks first.
+    func markKeychainRestoredSession(userId: String) {
+        guard !userId.isEmpty else { return }
+        defaults.set(userId, forKey: AgeGateStoreKeys.keychainRestoredSessionUserId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.keychainRestoredSessionHadNoServerRecord)
+        revision += 1
+    }
+
+    /// SRS L71: the launch read found NO server record for the Keychain-restored account. The
+    /// launch then creates one, and that record carries no child mark, so a later read of it
+    /// must never count as "the server says this is not a child's": the account stays
+    /// UNKNOWN and is dropped at the age answer ("unknown means treat as child and throw
+    /// away"). Kept in UserDefaults so it survives a kill before the answer; a no-op when no
+    /// session is marked.
+    func markKeychainRestoredSessionHadNoServerRecord() {
+        guard defaults.object(forKey: AgeGateStoreKeys.keychainRestoredSessionUserId) != nil else { return }
+        defaults.set(true, forKey: AgeGateStoreKeys.keychainRestoredSessionHadNoServerRecord)
+        revision += 1
+    }
+
+    var keychainRestoredSessionHadNoServerRecord: Bool {
+        defaults.bool(forKey: AgeGateStoreKeys.keychainRestoredSessionHadNoServerRecord)
+    }
+
+    /// SRS L71 (owner 2026-12-14, "bring back the continue as guest"): the first-run flow is
+    /// finished, so a guest kept through it is this install's own guest from here on. A later
+    /// Create Account (Settings) links the e-mail to it, as for any guest: guest to signed-up,
+    /// trips kept. Called by `AppCoordinator` where onboarding is marked complete.
+    func clearKeychainRestoredSession() {
+        guard defaults.object(forKey: AgeGateStoreKeys.keychainRestoredSessionUserId) != nil else { return }
+        defaults.removeObject(forKey: AgeGateStoreKeys.keychainRestoredSessionUserId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.keychainRestoredSessionHadNoServerRecord)
         revision += 1
     }
 
@@ -848,26 +904,91 @@ enum AgeGateOnboardingRestartPolicy {
 /// creates a FLAGLESS document for a child: a zero-server-footprint population acquiring
 /// exactly the footprint FR-60 exists to prevent.
 ///
-/// The resolution follows FR-74(d′)'s asymmetry — a protective answer wins over a stale
-/// artefact of a previous epoch. The restored identity is dropped LOCALLY ONLY (it may hold
-/// another person's data; deleting it server-side is never this device's call), and the
-/// session continues as the clean, unprovisioned local-first child FR-60 specifies.
+/// The restored identity is dropped LOCALLY ONLY (it may hold another person's data; deleting
+/// it server-side is never this device's call), and the session continues as the clean,
+/// unprovisioned local-first player FR-60 specifies.
+///
+/// SRS L71 (item 15, owner rules 2026-12-14): "unknown means treat as child and throw away",
+/// and "Lets bring back the continue as guest". A credential-less session the KEYCHAIN handed
+/// back after a reinstall (`isKeychainRestoredSession`) is dropped at an under-13 answer (as
+/// any unbound session is) and at a 13+ answer UNLESS this session's own server read says
+/// the account is NOT a child's (`UserRepository.isChildAccount(for:)` == false). A server
+/// child mark or no server answer (offline, not read yet) drops it; the device cache alone
+/// never counts as "not a child". A kept guest goes on through Continue as Guest as before;
+/// Create Account during that first run still starts a NEW user
+/// (`dropsBeforeCreatingAccount`). For a session of THIS install, FR-74(d′)'s asymmetry
+/// still holds: only the protective answer displaces an identity the answer does not own.
 enum RestoredIdentityAgeAnswerPolicy {
     /// - Parameters:
-    ///   - category: the answer just recorded for this epoch.
-    ///   - isAnonymousSession: a registered session is out of scope — it has credentials, its
-    ///     owner can sign back in, and FR-27 forbids the age answer touching it at all.
+    ///   - category: the answer just recorded for this epoch. nil never drops.
+    ///   - isAnonymousSession: an uncredentialed session (anonymous or custom-token). A
+    ///     registered session is out of scope — it has credentials, its owner can sign back
+    ///     in, and FR-27 forbids the age answer touching it at all.
     ///   - isBoundToCurrentAnswer: the uid passed through `bindPendingDeclaration` for THIS
     ///     epoch (pending or already declared). A uid this flow provisioned is the normal
     ///     case and must never be detached.
+    ///   - isKeychainRestoredSession: the uid is the one the Keychain handed back on a launch
+    ///     where this install had no copy of it (`AgeGateStore.isKeychainRestoredSession`).
+    ///   - serverResolvedIsChild: THIS session's server read of the uid's child flag
+    ///     (`UserRepository.isChildAccount(for:)`): nil until a server snapshot was ingested.
+    ///     Only read for a 13+ answer over a Keychain-restored session: `false` keeps it,
+    ///     `true` and nil drop it. Never the device cache.
     static func requiresLocalDetach(
         category: AgeGateCategory?,
         isAnonymousSession: Bool,
-        isBoundToCurrentAnswer: Bool
+        isBoundToCurrentAnswer: Bool,
+        isKeychainRestoredSession: Bool,
+        serverResolvedIsChild: Bool?
     ) -> Bool {
-        guard category == .under13 else { return false }
+        guard let category else { return false }
         guard isAnonymousSession else { return false }
-        return !isBoundToCurrentAnswer
+        guard !isBoundToCurrentAnswer else { return false }
+        if category == .under13 { return true }
+        guard isKeychainRestoredSession else { return false }
+        return serverResolvedIsChild != false
+    }
+
+    /// SRS L71 (owner 2026-12-14): "Create Account doesn't care about the guest account at
+    /// onboarding/fresh install". When `createAccount` runs while the live session is still
+    /// the marked Keychain-restored one (the first-run flow has not finished, so the marker
+    /// is still set), that session is dropped first and the account is created as a NEW
+    /// user. A bound uid (this answer provisioned or adopted it) and a registered session are
+    /// never dropped.
+    static func dropsBeforeCreatingAccount(
+        isUncredentialedSession: Bool,
+        isBoundToCurrentAnswer: Bool,
+        isKeychainRestoredSession: Bool
+    ) -> Bool {
+        isUncredentialedSession && !isBoundToCurrentAnswer && isKeychainRestoredSession
+    }
+
+    /// SRS L71: the server's answer the age-answer rule may rely on. "Not a child's" means the
+    /// server record EXISTED when this install first saw the account and carries no child mark
+    /// (a guest's record never carries one). An account with no server record at that launch
+    /// is unknown, whatever a later read says: the launch itself creates a record without a
+    /// mark.
+    static func serverAnswerForRestoredSession(
+        thisSessionsRead: Bool?,
+        hadNoServerRecordAtLaunch: Bool
+    ) -> Bool? {
+        hadNoServerRecordAtLaunch ? nil : thisSessionsRead
+    }
+
+    /// SRS L71: the reason recorded for a drop this policy asked for. An under-13 answer keeps
+    /// its own reason; a 13+ answer that drops a Keychain-restored session (the server says
+    /// child, or there is no server answer) starts a new user. SRS L95 (owner 2026-12-15):
+    /// both reasons start a new user now.
+    static func detachReason(for category: AgeGateCategory?) -> IdentityDetachReason {
+        category == .under13 ? .restoredIdentityUnder13Answer : .restoredIdentityAdultAnswer
+    }
+
+    /// SRS L71: whether the launch bootstrap records the live session as Keychain-restored.
+    /// True only for a credential-less session this install keeps no local copy of.
+    static func marksKeychainRestoredSession(
+        isUncredentialedSession: Bool,
+        hasLocalCopy: Bool
+    ) -> Bool {
+        isUncredentialedSession && !hasLocalCopy
     }
 }
 
@@ -1127,12 +1248,31 @@ enum IdentityDetachReason: String {
     /// the server revoked this one's session. The account is somebody's — it is now on the new
     /// device — so this device must not keep wearing its name and avatar until a relaunch.
     case transferredAwayIdentity
+    /// SRS L71 (item 15, owner 2026-12-14): a 13+ answer landed on a credential-less account
+    /// the Keychain handed back after a reinstall and the server did not say "not a child", or
+    /// Create Account ran over that account during the first run. Not this player's: a fresh
+    /// start.
+    case restoredIdentityAdultAnswer
 
     /// True when the local player must NOT keep the retired account's identity fields.
-    /// Only the restored-identity case: there the account belongs to a different answer,
-    /// so carrying its username/avatar forward is the same mistake as carrying its uid.
+    /// The two restored-identity cases (under-13 and 13+ answers) and the transferred-away
+    /// account: there the account is somebody else's, so carrying its username/avatar forward
+    /// is the same mistake as carrying its uid.
     var discardsInheritedProfile: Bool {
-        self == .restoredIdentityUnder13Answer || self == .transferredAwayIdentity
+        self == .restoredIdentityUnder13Answer
+            || self == .transferredAwayIdentity
+            || self == .restoredIdentityAdultAnswer
+    }
+
+    /// SRS L71: the dropped local row gets a NEW local id, so nothing keyed to the old uid
+    /// (trips, events, streak, reward marks) is rebound onto, shown to or uploaded under the
+    /// new user. Same reassignment as `FirebaseAuthService.resetLocalUserToGuest()`.
+    /// SRS L95 (owner 2026-12-15): the under-13 drop too; a child again after a reinstall is
+    /// always a NEW child, and nothing of the dropped account is shown to it or moved onto
+    /// its later account. Not the transferred-away account (not asked).
+    var startsFreshLocalIdentity: Bool {
+        self == .restoredIdentityAdultAnswer
+            || self == .restoredIdentityUnder13Answer
     }
 }
 

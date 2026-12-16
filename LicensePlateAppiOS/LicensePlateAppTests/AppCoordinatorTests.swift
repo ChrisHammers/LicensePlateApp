@@ -52,4 +52,22 @@ struct AppCoordinatorTests {
         #expect(coordinator.consumePendingQuickSoloLaunch() == intent)
         #expect(coordinator.consumePendingQuickSoloLaunch() == nil)
     }
+
+    /// SRS L71 (owner 2026-12-14): when the first-run flow finishes, an account the Keychain
+    /// handed back is no longer treated as returned, so a later Create Account from Settings
+    /// upgrades the guest and keeps its trips.
+    @Test func finishingTheFirstRunEndsTheReturnedState() {
+        let uid = "appcoordinator-test-restored-uid"
+        defer { AgeGateStore.shared.clearKeychainRestoredSession() }
+
+        AgeGateStore.shared.markKeychainRestoredSession(userId: uid)
+        AppCoordinator().completeOnboarding()
+        #expect(AgeGateStore.shared.isKeychainRestoredSession(uid) == false)
+
+        AgeGateStore.shared.markKeychainRestoredSession(userId: uid)
+        AppCoordinator().completeQuickStart(
+            launchIntent: QuickSoloLaunchIntent(sessionId: UUID(), gameId: UUID())
+        )
+        #expect(AgeGateStore.shared.isKeychainRestoredSession(uid) == false)
+    }
 }

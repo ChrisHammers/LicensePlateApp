@@ -81,16 +81,25 @@ final class AppCoordinator: ObservableObject {
 
     /// Complete legacy onboarding and show main app.
     func completeOnboarding() {
-        hasSeenOnboarding = true
+        markFirstRunFinished()
         pendingQuickSoloLaunch = nil
         showMainApp()
     }
 
     /// Complete quick start with auto-created trip; deep-link into gameplay from ContentView.
     func completeQuickStart(launchIntent: QuickSoloLaunchIntent) {
-        hasSeenOnboarding = true
+        markFirstRunFinished()
         pendingQuickSoloLaunch = launchIntent
         showMainApp()
+    }
+
+    /// The one place both first-run flows (legacy onboarding and quick start) finish.
+    /// SRS L71 (owner 2026-12-14): from here on a guest kept through the first run of a
+    /// reinstall is no longer treated as returned, so a later Create Account from Settings
+    /// links the e-mail to it (guest to signed-up, trips kept), as for any guest.
+    private func markFirstRunFinished() {
+        hasSeenOnboarding = true
+        AgeGateStore.shared.clearKeychainRestoredSession()
     }
 
     func consumePendingQuickSoloLaunch() -> QuickSoloLaunchIntent? {

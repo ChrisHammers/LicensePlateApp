@@ -277,3 +277,55 @@ struct RegisteredSignupTripContinuityTests {
         #expect(try TripSessionRepository.shared.loadActiveSessions(userId: "sibling-uid").count == 1)
     }
 }
+
+// MARK: - SRS L71 (item 15): no credentials on a child's account
+
+/// Owner decision 2026-12-14: "We can't convert accounts, other than Guest to a Signed Up
+/// user (and child to consented child)". `createAccount` never LINKS an e-mail and password
+/// onto an anonymous account the server marks as a child.
+@MainActor
+struct ChildAccountCredentialLinkPolicyTests {
+
+    @Test func aChildMarkedAnonymousAccountIsNeverLinked() {
+        // This session's read says child.
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: true, serverResolvedIsChild: true, cachedIsChild: nil
+        ) == true)
+        // Not read yet this session; the device cache says child.
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: true, serverResolvedIsChild: nil, cachedIsChild: true
+        ) == true)
+    }
+
+    @Test func thisSessionsReadWinsOverTheCache() {
+        // A manager correction read this session overrides a stale cached child mark.
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: true, serverResolvedIsChild: false, cachedIsChild: true
+        ) == false)
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: true, serverResolvedIsChild: false, cachedIsChild: nil
+        ) == false)
+    }
+
+    @Test func unknownAllowsTheLinkAndARegisteredSessionIsNeverRefused() {
+        // An ordinary guest of this install whose users/{uid} was not read yet.
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: true, serverResolvedIsChild: nil, cachedIsChild: nil
+        ) == false)
+        // A registered session is never refused here. (A transfer-code session is
+        // credential-less, so with a child mark it IS refused: the rows above.)
+        #expect(ChildAccountCredentialLinkPolicy.refusesLink(
+            isUncredentialedSession: false, serverResolvedIsChild: true, cachedIsChild: true
+        ) == false)
+    }
+
+    /// Its own sentence (keep-error-detail rule): never the network error text.
+    @Test func theRefusalHasItsOwnSentence() {
+        let description = AuthError.childAccountCannotTakeCredentials.errorDescription
+        #expect(description == "auth.create_account.child_account_refused".localized)
+        // `.localized` returns the key itself when the entry is missing.
+        #expect(description != "auth.create_account.child_account_refused")
+        #expect(description != AuthError.networkError.errorDescription)
+        #expect(description?.isEmpty == false)
+    }
+}

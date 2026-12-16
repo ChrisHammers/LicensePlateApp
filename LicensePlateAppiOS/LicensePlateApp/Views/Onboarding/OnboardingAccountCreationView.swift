@@ -164,10 +164,11 @@ struct OnboardingAccountCreationView: View {
                 VStack(spacing: 4) {
                     Button {
                         Task {
-                            if authService.restoredUserInfo != nil {
-                                try? await authService.signOut()
-                                try? authService.resetLocalUserToGuest()
-                            }
+                            // SRS L71 / L72 (owner 2026-12-14): Create Account is always a NEW
+                            // user. A restored registered account is left first, and the age
+                            // answer just given is carried across the sign-out so the form
+                            // does not ask it a second time.
+                            await authService.leaveRestoredAccountKeepingAgeAnswer()
                             await MainActor.run {
                                 coordinator.isExistingAccount = false
                                 signInInitialMode = .createAccount
@@ -243,9 +244,16 @@ struct OnboardingAccountCreationView: View {
                     primaryButtonTitle: "Create Account".localized,
                     primaryAction: {
                         showGuestConfirmation = false
-                        coordinator.isExistingAccount = false
-                        signInInitialMode = .createAccount
-                        showSignInSheet = true
+                        // SRS L71 / L72 (owner 2026-12-14): the same as the main Create
+                        // Account button: a restored account is left first (age carried).
+                        Task {
+                            await authService.leaveRestoredAccountKeepingAgeAnswer()
+                            await MainActor.run {
+                                coordinator.isExistingAccount = false
+                                signInInitialMode = .createAccount
+                                showSignInSheet = true
+                            }
+                        }
                     },
                     secondaryButtonTitle: "Continue as Guest".localized,
                     secondaryAction: {

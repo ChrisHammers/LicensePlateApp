@@ -230,12 +230,43 @@ class FirebaseAuthService: ObservableObject {
     
     // MARK: - Initialization
     
+    /// SRS L71: the Keychain-restored check of `initializeAuthState` has run in this process.
+    private static var didEvaluateKeychainRestoredSession = false
+
     /// Initialize authentication state (call on app startup)
     func initializeAuthState(modelContext: ModelContext) async {
         self.modelContext = modelContext
         
         // Check if Firebase Auth already has a user (persisted session)
         if let firebaseUser = auth.currentUser {
+            // SRS L71 (item 15, owner 2026-12-14): the Keychain survives an app delete and
+            // UserDefaults / SwiftData do not. A credential-less session with no local row is
+            // an account a deleted install left behind; it is marked here so the next age
+            // answer drops it (`RestoredIdentityAgeAnswerPolicy`). This MUST run before the
+            // first await: until then nothing on the MainActor can insert a row for this uid
+            // (the auth listener's bootstrap returns while `modelContext` is nil, and this
+            // method is what sets it). A fetch error counts as no copy (unknown = throw away).
+            // Only the FIRST call after process start may mark: a later call (the root view
+            // appearing again) could otherwise see a guest of THIS install between its
+            // creation and the save of its local row.
+            let isFirstEvaluationThisProcess = !Self.didEvaluateKeychainRestoredSession
+            Self.didEvaluateKeychainRestoredSession = true
+            let restoredUid = firebaseUser.uid
+            let localCopyCount = (try? modelContext.fetchCount(
+                FetchDescriptor<AppUser>(
+                    predicate: #Predicate<AppUser> {
+                        $0.firebaseUID == restoredUid || $0.id == restoredUid
+                    }
+                )
+            )) ?? 0
+            if isFirstEvaluationThisProcess,
+               RestoredIdentityAgeAnswerPolicy.marksKeychainRestoredSession(
+                isUncredentialedSession: Self.isUncredentialedSession(firebaseUser),
+                hasLocalCopy: localCopyCount > 0
+            ) {
+                AgeGateStore.shared.markKeychainRestoredSession(userId: restoredUid)
+            }
+
             // Firebase has a user, load it
             await loadUserFromFirebase(firebaseUser)
         } else {
@@ -317,6 +348,10 @@ class FirebaseAuthService: ObservableObject {
     /// other half writing a flagless `users/{uid}` for one. Detaching first makes the deferred
     /// provisioning below correct by construction: the session is a clean, uid-less
     /// local-first child, exactly as a genuine first install would be.
+    ///
+    /// SRS L71 (item 15, owner 2026-12-14): a credential-less account the Keychain handed
+    /// back after a reinstall is dropped at a 13+ answer too, unless this session's server
+    /// read says it is not a child's; when dropped, the guest minted below is a NEW user.
     func completeDeferredGuestProvisioningIfNeeded() async {
         await applyRecordedAgeAnswerToRestoredIdentity()
 
@@ -329,14 +364,22 @@ class FirebaseAuthService: ObservableObject {
         try? await signInAnonymously()
     }
 
-    /// FR-60(a) / FR-74(d′) spirit: drop a restored anonymous identity that the age answer
-    /// just recorded does not own. LOCAL ONLY — the account may hold another person's data,
-    /// and deleting it server-side is never this device's call.
+    /// FR-60(a) / FR-74(d′) spirit: drop a restored credential-less identity that the age
+    /// answer just recorded does not own. LOCAL ONLY — the account may hold another person's
+    /// data, and deleting it server-side is never this device's call.
     ///
-    /// Called from every surface that presents the age screen. Two of them
-    /// (`OnboardingContainerView`, `QuickSoloStartView`) reach it through
-    /// `completeDeferredGuestProvisioningIfNeeded`; `SignInView`'s in-form ask calls it
-    /// directly, because that flow deliberately does not provision a guest.
+    /// SRS L71 (item 15, owner 2026-12-14): an account the Keychain handed back after a
+    /// reinstall (`AgeGateStore.isKeychainRestoredSession`) is dropped at a 13+ answer when
+    /// the server marks it as a child's OR this session has no server answer ("unknown means
+    /// treat as child and throw away"); it is KEPT when this session's server read says it is
+    /// not a child's ("bring back the continue as guest"). The device cache never counts.
+    /// A guest of THIS install is never marked, so it is kept.
+    ///
+    /// Called from every surface that presents the age screen. Three of them (legacy
+    /// onboarding's `OnboardingContainerView`, `QuickSoloStartView` and `RootView`'s
+    /// session-start ask) reach it through `completeDeferredGuestProvisioningIfNeeded`;
+    /// `SignInView`'s in-form ask calls it directly, because that flow deliberately does not
+    /// provision a guest.
     func applyRecordedAgeAnswerToRestoredIdentity() async {
         guard let firebaseUser = auth.currentUser else { return }
         let store = AgeGateStore.shared
@@ -345,10 +388,16 @@ class FirebaseAuthService: ObservableObject {
             category: store.category,
             isAnonymousSession: Self.isUncredentialedSession(firebaseUser),
             isBoundToCurrentAnswer: store.isPendingDeclaration(userId: uid)
-                || store.isDeclaredChildUserId(uid)
+                || store.isDeclaredChildUserId(uid),
+            isKeychainRestoredSession: store.isKeychainRestoredSession(uid),
+            serverResolvedIsChild: RestoredIdentityAgeAnswerPolicy.serverAnswerForRestoredSession(
+                thisSessionsRead: UserRepository.shared.isChildAccount(for: uid),
+                hadNoServerRecordAtLaunch: store.keychainRestoredSessionHadNoServerRecord
+            )
         ) else { return }
 
-        await detachAnonymousIdentityLocally(uid: uid, reason: .restoredIdentityUnder13Answer)
+        let reason = RestoredIdentityAgeAnswerPolicy.detachReason(for: store.category)
+        await detachAnonymousIdentityLocally(uid: uid, reason: reason)
     }
 
     /// FR-60(c) EAGER detection (device pass 2026-08-16, bug 1). Verifies that the anonymous
@@ -487,8 +536,13 @@ class FirebaseAuthService: ObservableObject {
     /// Local gameplay rows are deliberately untouched and `AppUser.id` deliberately keeps the
     /// retired uid, so `firebaseUID ?? id` still resolves every trip, discovery and XP row the
     /// player already has — and the next provisioning rebinds them onto the new uid through
-    /// FR-60(d)'s existing pass. The device ratchet (`declaredChildUserIds`, `ChildSignalCache`,
-    /// the epoch answer) is preserved: the FR-60(c) cleanup preserves it deliberately, and
+    /// FR-60(d)'s existing pass. EXCEPT `IdentityDetachReason.startsFreshLocalIdentity`
+    /// (SRS L71, a 13+ answer or a first-run Create Account over a Keychain-restored
+    /// account; SRS L95, owner 2026-12-15, an under-13 answer over one too): those rows
+    /// are not this player's, so the row gets a fresh local id and nothing of the old uid
+    /// is rebound.
+    /// The device ratchet (`declaredChildUserIds`, `ChildSignalCache`, the epoch answer) is
+    /// preserved: the FR-60(c) cleanup preserves it deliberately, and
     /// nothing here is a correction.
     ///
     /// Deliberately logs NO analytics: both callers are child-session paths on a child's own
@@ -555,7 +609,9 @@ class FirebaseAuthService: ObservableObject {
             // Device pass 2026-08-17 (bug 3). A RESTORED identity's profile is not this
             // player's to keep. The launch bootstrap hydrates `users/{uid}` from the
             // Keychain-restored uid long before the age screen is shown, so by the time the
-            // under-13 answer detaches that identity the local row is already wearing the
+            // age answer (under-13, or since SRS L71 a 13+ answer or a first-run Create
+            // Account over a Keychain-restored account) detaches that identity the
+            // local row is already wearing the
             // other account's username and avatar — which is how a delete-and-reinstall came
             // back as the previous child's name with no way to challenge it. Dropping the uid
             // and keeping the name is exactly the hybrid FR-60(a) exists to prevent; the
@@ -564,15 +620,25 @@ class FirebaseAuthService: ObservableObject {
             // The deleted-account detaches do the opposite, deliberately: there the row IS
             // this player's, and their profile and history stay untouched.
             if reason.discardsInheritedProfile {
-                let deviceId = DeviceIdentifier.getDeviceIdentifier()
-                user.userName = DeviceIdentifier.generateDefaultUsername(deviceId: deviceId)
-                user.isUsernameManuallyChanged = false
-                user.avatarId = AvatarCatalog.randomGuestAvatarId()
-                user.userImageURL = nil
-                user.firstName = nil
-                user.lastName = nil
-                user.phoneNumber = nil
+                Self.discardInheritedProfile(of: user)
             }
+            // SRS L71 (item 15, owner 2026-12-14): a 13+ answer, or a first-run Create
+            // Account, over a Keychain-restored account starts a NEW user. SRS L95 (owner
+            // 2026-12-15): so does an under-13 answer over one; a child again after a
+            // reinstall is always a new child. Same reassignment
+            // as `resetLocalUserToGuest()`: an id equal to the old uid stays addressable by peer-cache upserts, and it is the
+            // "from" of the next rebind (`signInAnonymously`'s `previousLocalId`,
+            // `createAccount`'s `previousPlayIdentity`), which would carry the old account's
+            // local rows onto the new user. With a fresh id those rows are left behind.
+            if reason.startsFreshLocalIdentity {
+                user.id = UUID().uuidString
+                user.lastLoginLocation = []
+            }
+            // SRS L97 (owner 2026-12-15): every kept row is tied to this phone, whatever the
+            // reason. A row the launch hydrated from `users/{uid}` has no device identifier
+            // (the server record never holds one), and the next start with no sign-in looks
+            // the player up by device identifier only, so it would make a second row.
+            Self.bindKeptRowToThisDevice(user, in: modelContext)
             try? modelContext?.save()
             currentUser = user
             isAuthenticated = true
@@ -593,6 +659,62 @@ class FirebaseAuthService: ObservableObject {
         print("F-18: detached local identity \(uid) (\(reason))")
         #endif
         ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
+    }
+
+    /// The dropped account's profile fields that the launch hydrated onto the local row
+    /// (`IdentityDetachReason.discardsInheritedProfile`). A static seam so the reset is
+    /// unit-tested without Firebase Auth.
+    ///
+    /// SRS L95 (owner 2026-12-15): a phone run showed the hydrated `createdAt` uploaded
+    /// under the NEW account (four accounts on one phone, one date); the other fields below
+    /// are the dropped account's too, so none of them may stay on the row.
+    static func discardInheritedProfile(of user: AppUser, now: Date = .now) {
+        let deviceId = DeviceIdentifier.getDeviceIdentifier()
+        user.userName = DeviceIdentifier.generateDefaultUsername(deviceId: deviceId)
+        user.isUsernameManuallyChanged = false
+        user.avatarId = AvatarCatalog.randomGuestAvatarId()
+        user.userImageURL = nil
+        user.firstName = nil
+        user.lastName = nil
+        user.phoneNumber = nil
+        user.createdAt = now
+        user.wasEverInFamily = false
+        user.equippedLicenseCosmeticId = nil
+        user.equippedBadgeId = nil
+        user.isEmailPublic = false
+        user.isPhonePublic = false
+        user.isRetiredGeneral = false
+        user.friendCount = 0
+    }
+
+    /// The local row a drop keeps gets this phone's device identifier, so the launch lookup
+    /// with no sign-in (`initializeAuthState`, `deviceIdentifier == deviceId`) finds it again.
+    /// A static seam so it is unit-tested without Firebase Auth. Local only: the field is
+    /// never uploaded.
+    ///
+    /// SRS L97 (owner 2026-12-15): a simulator run showed a child dropped after a reinstall
+    /// come back at the next start as a new name and avatar with "No trips yet".
+    ///
+    /// Not when ANOTHER row already holds this phone's identifier (a child's account that
+    /// was moved onto a signed-up adult's phone and moved away again: the adult's row is
+    /// kept beside the child's). The launch lookup takes the first match with no order, so
+    /// two rows under one identifier would let it pick either; the row it found before
+    /// this change stays the one it finds.
+    static func bindKeptRowToThisDevice(
+        _ user: AppUser,
+        in modelContext: ModelContext?,
+        deviceId: String = DeviceIdentifier.getDeviceIdentifier()
+    ) {
+        let keptRowId = user.id
+        let otherHolders = (try? modelContext?.fetchCount(
+            FetchDescriptor<AppUser>(
+                predicate: #Predicate<AppUser> {
+                    $0.deviceIdentifier == deviceId && $0.id != keptRowId
+                }
+            )
+        )) ?? 0
+        guard otherHolders == 0 else { return }
+        user.deviceIdentifier = deviceId
     }
 
     /// The bootstrap read's outcome, in the vocabulary the detach decision speaks. A FAILED
@@ -1367,7 +1489,9 @@ class FirebaseAuthService: ObservableObject {
 
     /// Non-anonymous with no provider: the FR-84 transferred child's session. Distinct from
     /// `isAnonymousUser` where the distinction matters — a restored custom-token session may
-    /// never be continued as a guest, while a restored anonymous one is kept (owner ruling).
+    /// never be continued as a guest. A Keychain-restored anonymous one is dropped at the age
+    /// answer after a reinstall unless this session's server read says it is not a child's
+    /// (SRS L71, owner 2026-12-14); a kept one is continued as a guest.
     var isCustomTokenSession: Bool {
         guard let firebaseUser = auth.currentUser else { return false }
         return !firebaseUser.isAnonymous && firebaseUser.providerData.isEmpty
@@ -1468,9 +1592,22 @@ class FirebaseAuthService: ObservableObject {
             throw AuthError.offline
         }
         
-        guard modelContext != nil,
-              let currentUser = currentUser else {
+        guard modelContext != nil, self.currentUser != nil else {
             throw AuthError.noUser
+        }
+
+        // SRS L71 (item 15, owner 2026-12-14): "We can't convert accounts, other than Guest to
+        // a Signed Up user". COPPA: an e-mail and password are never put on, and a new account
+        // is never made out of, a credential-less session (anonymous or transfer-code) that
+        // the server marks as a child. Checked here, before the `do` below, whose catch would
+        // turn this refusal into a network error.
+        if let firebaseUser = auth.currentUser,
+           ChildAccountCredentialLinkPolicy.refusesLink(
+               isUncredentialedSession: Self.isUncredentialedSession(firebaseUser),
+               serverResolvedIsChild: UserRepository.shared.isChildAccount(for: firebaseUser.uid),
+               cachedIsChild: ChildSignalCache.shared.cachedIsChildAccount(for: firebaseUser.uid)
+           ) {
+            throw AuthError.childAccountCannotTakeCredentials
         }
 
         let trimmedUserName = UsernameValidation.trimmed(userName)
@@ -1478,12 +1615,50 @@ class FirebaseAuthService: ObservableObject {
             throw AuthError.usernameValidationFailure(failure)
         }
 
-        // Check username uniqueness (exclude current user)
-        let excludingId = currentUser.firebaseUID ?? currentUser.id
+        // SRS L71 (owner 2026-12-14): "Create Account doesn't care about the guest account at
+        // onboarding/fresh install". While the first run of a reinstall is not finished (the
+        // marker is cleared when onboarding completes), the Keychain-restored session is
+        // dropped HERE, when the account is created (not when the form opens), with the same
+        // local drop as the age answer: fresh local id, nothing of the old uid rebound. The
+        // `do` below then finds no session and creates a NEW user. Everything that reads the
+        // local player (the username exclusion, `previousPlayIdentity`) is read AFTER this.
+        var restoredSessionToDrop: String?
+        if let firebaseUser = auth.currentUser {
+            let store = AgeGateStore.shared
+            let uid = firebaseUser.uid
+            if RestoredIdentityAgeAnswerPolicy.dropsBeforeCreatingAccount(
+                isUncredentialedSession: Self.isUncredentialedSession(firebaseUser),
+                isBoundToCurrentAnswer: store.isPendingDeclaration(userId: uid)
+                    || store.isDeclaredChildUserId(uid),
+                isKeychainRestoredSession: store.isKeychainRestoredSession(uid)
+            ) {
+                restoredSessionToDrop = uid
+            }
+        }
+
+        // Username uniqueness FIRST, so "that name is taken" is shown while a returned guest
+        // is still there. A guest of this install excludes itself, as before; a returned
+        // guest about to be dropped excludes nobody (its old name stays with the old account).
+        let excludingId: String? = restoredSessionToDrop == nil
+            ? (self.currentUser?.firebaseUID ?? self.currentUser?.id)
+            : nil
         guard try await !isUsernameTaken(trimmedUserName, excludingUserId: excludingId) else {
             throw AuthError.usernameTaken
         }
-        
+
+        if let uid = restoredSessionToDrop {
+            await detachAnonymousIdentityLocally(uid: uid, reason: .restoredIdentityAdultAnswer)
+            // A drop of the same account already in flight returns at once. Never go on to the
+            // link below with the returned account still live.
+            guard auth.currentUser?.uid != uid else {
+                throw AuthError.networkError
+            }
+        }
+
+        guard let currentUser = self.currentUser else {
+            throw AuthError.noUser
+        }
+
         // The identity every local gameplay row is keyed to right now (`firebaseUID ?? id`,
         // the app's play-identity resolution). Captured BEFORE anything touches Auth so the
         // rebind below has a truthful "from" even on the paths that replace the session.
@@ -1965,6 +2140,23 @@ class FirebaseAuthService: ObservableObject {
         try modelContext.save()
     }
     
+    /// SRS L72 / L56 (item 15, owner 2026-12-14): leaves a restored REGISTERED account before
+    /// the create-account form opens, and carries the age answer just given across the
+    /// sign-out, so the form does not ask the age a second time. Same carry as
+    /// `signOutAndCreateAnonymous()` and `QuickSoloStartView.openAuthSheet(mode:)`. A no-op
+    /// when no restored account is offered (`restoredUserInfo == nil`).
+    func leaveRestoredAccountKeepingAgeAnswer() async {
+        guard restoredUserInfo != nil else { return }
+        let store = AgeGateStore.shared
+        let answerToCarry = store.category
+        let ageOutMarkerToCarry = store.ageOutYearMonth
+        try? await signOut()
+        try? resetLocalUserToGuest()
+        if let answerToCarry, !store.isResolved {
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+        }
+    }
+
     /// Sign out and create a fresh anonymous account. Use when user chooses "Continue as Guest" over a restored account.
     /// No-ops when the current session is already guest-like so trips/XP keyed by UID are not orphaned.
     func signOutAndCreateAnonymous() async throws {
@@ -2902,6 +3094,12 @@ class FirebaseAuthService: ObservableObject {
                 loadedCloudUser = firestoreUser
             } else {
                 loadStatus = .notFound
+                // SRS L71: no server record for an account the Keychain handed back. The
+                // bootstrap below creates one without a child mark; that must not read as
+                // "not a child's" at the age answer.
+                if AgeGateStore.shared.isKeychainRestoredSession(firebaseUID) {
+                    AgeGateStore.shared.markKeychainRestoredSessionHadNoServerRecord()
+                }
             }
         } catch {
             loadStatus = .failed
@@ -3697,6 +3895,9 @@ enum AuthError: LocalizedError {
     /// F-18 (FR-60(b)): the redemption uid was minted but `declareChildRegistration` did not
     /// land, so redemption must not proceed. Retryable — the uid stays bound and held.
     case childDeclarationPending
+    /// SRS L71 (item 15): `createAccount` refused to link an e-mail and password onto an
+    /// anonymous account the server marks as a child (`ChildAccountCredentialLinkPolicy`).
+    case childAccountCannotTakeCredentials
 
     var errorDescription: String? {
         switch self {
@@ -3737,6 +3938,8 @@ enum AuthError: LocalizedError {
             return "Please verify with the same account you are signed in with.".localized
         case .childDeclarationPending:
             return "child_gate.join.setup_incomplete".localized
+        case .childAccountCannotTakeCredentials:
+            return "auth.create_account.child_account_refused".localized
         }
     }
 }

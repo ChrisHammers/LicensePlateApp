@@ -1967,6 +1967,7 @@
 "Unknown Network Error. Please try again later." = "Error de red desconocido. Inténtalo de nuevo más tarde.";
 "Model context is not available." = "El contexto de datos no está disponible.";
 "This email is already in use. Please sign in or use a different email." = "Este correo ya está en uso. Inicia sesión o usa otro correo.";
+"auth.create_account.child_account_refused" = "Esta cuenta pertenece a un menor, por eso no se le puede agregar un correo ni una contraseña.";
 "You are currently offline. Please check your connection." = "Estás sin conexión. Revisa tu conexión.";
 "You cannot unlink your last sign-in method. Please link another account first." = "No puedes desvincular tu último método de inicio de sesión. Primero vincula otra cuenta.";
 "You do not have permission to perform this friend action." = "No tienes permiso para realizar esta acción de amigos.";

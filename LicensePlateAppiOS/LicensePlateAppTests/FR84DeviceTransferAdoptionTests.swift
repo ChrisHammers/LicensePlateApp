@@ -130,7 +130,9 @@ struct DeviceTransferAgeGateStoreTests {
                 category: store.category,
                 isAnonymousSession: true,
                 isBoundToCurrentAnswer: store.isPendingDeclaration(userId: "kid")
-                    || store.isDeclaredChildUserId("kid")
+                    || store.isDeclaredChildUserId("kid"),
+                    isKeychainRestoredSession: false,
+                    serverResolvedIsChild: nil
             )
         )
 
@@ -141,7 +143,9 @@ struct DeviceTransferAgeGateStoreTests {
                 category: store.category,
                 isAnonymousSession: true,
                 isBoundToCurrentAnswer: store.isPendingDeclaration(userId: "kid")
-                    || store.isDeclaredChildUserId("kid")
+                    || store.isDeclaredChildUserId("kid"),
+                    isKeychainRestoredSession: false,
+                    serverResolvedIsChild: nil
             ) == false
         )
     }

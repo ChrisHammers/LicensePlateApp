@@ -61,6 +61,9 @@ struct SignInView: View {
     @State private var showConfirmPassword = false
     /// FR-27 (flow-scoped): the age step answered within THIS presentation.
     @State private var hasAnsweredAgeThisFlow = false
+    /// SRS L71 / R5 (item 15): the age answer's drop of a Keychain-restored account is still
+    /// running. The form must not be offered on top of that account until it is gone.
+    @State private var isApplyingAgeAnswer = false
 
     var onAuthSuccess: (() -> Void)?
     var deferredSetupTouchSource: String = "profile"
@@ -106,15 +109,27 @@ struct SignInView: View {
     var body: some View {
         NavigationStack {
             AppBackgroundView {
-                if isCreateModeAwaitingAgeAnswer {
+                if isApplyingAgeAnswer {
+                    ProgressView()
+                        .accessibilityLabel("Loading…".localized)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if isCreateModeAwaitingAgeAnswer {
                     // FR-27: the age question starts every create-account flow, fresh.
                     AgeGateView(source: .registration) {
-                        hasAnsweredAgeThisFlow = true
-                        // F-18 follow-up (FR-60(a)): a reinstall can restore an anonymous uid
-                        // from the Keychain before any age screen is shown. An under-13
-                        // answer must not land on top of it — see
-                        // `RestoredIdentityAgeAnswerPolicy`.
-                        Task { await authService.applyRecordedAgeAnswerToRestoredIdentity() }
+                        guard !isApplyingAgeAnswer else { return }
+                        isApplyingAgeAnswer = true
+                        // F-18 follow-up (FR-60(a)) and SRS L71 (owner 2026-12-14): a
+                        // reinstall can restore a credential-less uid from the Keychain before
+                        // any age screen is shown. An under-13 answer drops such an account as
+                        // before; a 13+ answer drops it unless this session's server read says
+                        // it is not a child's, and `createAccount` then drops a kept one during
+                        // the first run, so the account created here is a NEW user — see
+                        // `RestoredIdentityAgeAnswerPolicy`. The form waits for the drop.
+                        Task { @MainActor in
+                            await authService.applyRecordedAgeAnswerToRestoredIdentity()
+                            hasAnsweredAgeThisFlow = true
+                            isApplyingAgeAnswer = false
+                        }
                     }
                 } else if isCreateModeForChild {
                     ChildAccountCreationGuidanceView(

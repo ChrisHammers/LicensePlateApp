@@ -13,6 +13,9 @@ struct OnboardingContainerView: View {
     @EnvironmentObject var authService: FirebaseAuthService
     @ObservedObject var coordinator: OnboardingCoordinator
     let appCoordinator: AppCoordinator
+    /// SRS L71 / R5 (item 15): the age answer's drop of a Keychain-restored account is
+    /// running. A second tap is ignored and Back is hidden until the step has changed.
+    @State private var isFinishingAgeStep = false
     
     private var stepTransition: AnyTransition {
         if coordinator.isGoingForward {
@@ -48,9 +51,19 @@ struct OnboardingContainerView: View {
                     case .ageVerification:
                         // F-6 (FR-27, owner placement): after the intro, before account
                         // creation. The deferred guest provisions once answered.
+                        // SRS L71 (owner 2026-12-14): the next step waits only for the DROP
+                        // of a Keychain-restored account, which is local and quick, so the
+                        // account step never offers its buttons on top of that account. The
+                        // new guest is then minted in the background, as before (that needs
+                        // the network and must not hold the screen).
                         AgeGateView(source: .onboarding) {
-                            coordinator.nextStep()
-                            Task { await authService.completeDeferredGuestProvisioningIfNeeded() }
+                            guard !isFinishingAgeStep else { return }
+                            isFinishingAgeStep = true
+                            Task { @MainActor in
+                                await authService.applyRecordedAgeAnswerToRestoredIdentity()
+                                coordinator.nextStep()
+                                await authService.completeDeferredGuestProvisioningIfNeeded()
+                            }
                         }
                     case .accountCreation:
                         OnboardingAccountCreationView(
@@ -96,7 +109,7 @@ struct OnboardingContainerView: View {
             
             
             // Back button overlay (visible on all screens except Welcome and Get Started)
-            if !coordinator.isFirstStep && !coordinator.isLastStep {
+            if !coordinator.isFirstStep && !coordinator.isLastStep && !isFinishingAgeStep {
                 Button {
                     coordinator.previousStep()
                 } label: {
@@ -119,6 +132,11 @@ struct OnboardingContainerView: View {
         .animation(.easeInOut(duration: 0.3), value: "\(coordinator.currentStep.rawValue)-\(coordinator.isGoingForward)")
         .onAppear {
             coordinator.setAuthService(authService)
+        }
+        // Cleared only once the step has really changed (`nextStep()` changes it on a later
+        // main-queue turn), so the age screen works again after Back.
+        .onChange(of: coordinator.currentStep) { _, _ in
+            isFinishingAgeStep = false
         }
     }
 }

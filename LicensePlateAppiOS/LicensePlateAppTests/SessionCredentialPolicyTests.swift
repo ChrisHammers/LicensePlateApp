@@ -68,7 +68,8 @@ struct GuestContinuationOverCustomTokenTests {
     }
 
     @Test func aRestoredAnonymousGuestIsStillKept() {
-        // Owner ruling 2026-09-07: a restored anonymous guest keeps its uid.
+        // A guest of THIS install keeps its uid, and so does a Keychain-restored one the age
+        // answer kept (server read: not a child; SRS L71, owner 2026-12-14).
         #expect(!GuestContinuationPolicy.shouldCreateFreshAnonymousSession(
             accountState: .firebaseAnonymous, isCustomTokenSession: false
         ))
