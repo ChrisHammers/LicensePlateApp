@@ -157,6 +157,19 @@ service cloud.firestore {
         .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "pendingDeletionAlertSentAtMillis", "activeFamilyId"]);
     }
 
+    // SRS L104 (owner 2026-12-17): the creation date is set once and can never be changed.
+    // The first value comes from the phone (the app's own start date for that player); a
+    // record that has none (the server makes a child's record first, without it) may get it
+    // once, as a timestamp. After that no client write may change or remove it. Re-sending
+    // the value already held is not a diff, so it passes. Not in the server-controlled list
+    // above: that list would forbid the first set too. Rules bind clients only: the console
+    // and Cloud Functions (Admin SDK) can still correct a date.
+    function userDocCreatedAtIsWriteOnce() {
+      return !('createdAt' in resource.data)
+        ? (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']);
+    }
+
     // FR-28 (COPPA F-5a): an unconsented child — `isChildAccount == true` with no active
     // family (provisional after declareChildRegistration, or sticky after a consent
     // revocation) — has no gameplay or social cloud collection. One users/{uid} lookup;
@@ -316,6 +329,7 @@ service cloud.firestore {
       allow read: if isSignedIn() && isDiscoverableUserProfile(userId);
       allow create: if isSignedIn() && uid() == userId && userDocHasNoPrivateFields()
         && userDocCreateOmitsServerControlledFields()
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
         && (!('userName' in request.resource.data) || isValidUserNameFormat(request.resource.data.userName));
       // FR-80: only a CHANGING userName is gated on update. Every profile write
       // re-sends the current value (`firestoreDataFromAppUser` always includes it),
@@ -325,6 +339,7 @@ service cloud.firestore {
       // unaffected (pre-release: no migration)" acceptance line.
       allow update: if isSignedIn() && uid() == userId && userDocHasNoPrivateFields()
         && userDocPreservesServerControlledFields()
+        && userDocCreatedAtIsWriteOnce()
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userName'])
             || isValidUserNameFormat(request.resource.data.get('userName', '')));
       allow delete: if false; // handle via backend flows if needed

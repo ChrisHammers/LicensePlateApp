@@ -66,6 +66,7 @@ import {
   getDocs,
   query,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   type Firestore,
@@ -483,6 +484,286 @@ describe("FR-7: users diff-guard protects isChildAccount and entitlementTags", (
         { merge: true }
       )
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SRS L104 — users/{uid}.createdAt is set once and never changed
+// ---------------------------------------------------------------------------
+
+describe("SRS L104: users createdAt is write-once", () => {
+  const stored = new Timestamp(1_700_000_000, 123_456_000);
+  const other = new Timestamp(1_765_000_000, 0);
+
+  /**
+   * The profile save as the app sends it (`firestoreDataFromAppUser`, merge: true), with
+   * its delete sentinels. The new build sends no createdAt; `extra` adds what an old build
+   * sent.
+   */
+  function profilePayload(userName: string, extra: Record<string, unknown> = {}) {
+    return {
+      userName,
+      userNameLower: userName.toLowerCase(),
+      lastUpdated: new Timestamp(1_766_000_000, 0),
+      isUsernameManuallyChanged: true,
+      privacy: { isEmailPublic: false, isPhonePublic: false },
+      firstName: deleteField(),
+      lastName: deleteField(),
+      email: deleteField(),
+      phoneNumber: deleteField(),
+      userImageURL: deleteField(),
+      avatarId: "avatar_fox",
+      deviceIdentifier: deleteField(),
+      avatarColor: deleteField(),
+      avatarType: deleteField(),
+      isEmailPublic: deleteField(),
+      isPhonePublic: deleteField(),
+      lastLoginLocation: deleteField(),
+      fcmToken: deleteField(),
+      fcmTokenUpdatedAt: deleteField(),
+      friendCount: 0,
+      isRetiredGeneral: false,
+      isRegistered: false,
+      ...extra,
+    };
+  }
+
+  it("allows a create with a createdAt timestamp, and a create without one", async () => {
+    await assertSucceeds(
+      setDoc(doc(registered("newWithDate"), "users/newWithDate"), {
+        userName: "NewWithDate",
+        createdAt: other,
+      })
+    );
+    await assertSucceeds(
+      setDoc(doc(anonymous("newNoDate"), "users/newNoDate"), { userName: "NewNoDate" })
+    );
+  });
+
+  it("denies a create whose createdAt is not a timestamp", async () => {
+    await assertFails(
+      setDoc(doc(registered("newStrDate"), "users/newStrDate"), {
+        userName: "NewStrDate",
+        createdAt: "2026-12-17",
+      })
+    );
+    await assertFails(
+      setDoc(doc(registered("newNumDate"), "users/newNumDate"), {
+        userName: "NewNumDate",
+        createdAt: 1_765_000_000,
+      })
+    );
+  });
+
+  it("allows adding createdAt once to the record the server makes first for a child", async () => {
+    await seed({
+      "users/kidFirst": {
+        isChildAccount: true,
+        childDeclaredAt: new Timestamp(1_765_000_000, 0),
+      },
+    });
+    // The profile save (no createdAt), then the date step's updateData.
+    await assertSucceeds(
+      setDoc(doc(anonymous("kidFirst"), "users/kidFirst"), profilePayload("KidFirst"), {
+        merge: true,
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(anonymous("kidFirst"), "users/kidFirst"), { createdAt: other })
+    );
+    // Once it is there it cannot be changed.
+    await assertFails(
+      updateDoc(doc(anonymous("kidFirst"), "users/kidFirst"), { createdAt: stored })
+    );
+  });
+
+  it("denies adding a createdAt that is not a timestamp to a record without one", async () => {
+    await seed({ "users/noDate": { userName: "NoDate" } });
+    await assertFails(
+      updateDoc(doc(registered("noDate"), "users/noDate"), { createdAt: "yesterday" })
+    );
+  });
+
+  it("denies changing createdAt, removing it with a field delete, or dropping it with a full set", async () => {
+    await seed({ "users/dated": { userName: "Dated", createdAt: stored } });
+    await assertFails(
+      updateDoc(doc(registered("dated"), "users/dated"), { createdAt: other })
+    );
+    await assertFails(
+      updateDoc(doc(registered("dated"), "users/dated"), { createdAt: deleteField() })
+    );
+    await assertFails(
+      setDoc(doc(registered("dated"), "users/dated"), { userName: "Dated" })
+    );
+  });
+
+  it("allows the new build's profile save (merge, no createdAt) on a record that has one", async () => {
+    await seed({ "users/datedSave": { userName: "DatedSave", createdAt: stored } });
+    await assertSucceeds(
+      setDoc(doc(registered("datedSave"), "users/datedSave"), profilePayload("DatedSave"), {
+        merge: true,
+      })
+    );
+    // The login-time write does not name it either.
+    await assertSucceeds(
+      setDoc(
+        doc(registered("datedSave"), "users/datedSave"),
+        { lastDateLoggedIn: other, lastUpdated: other },
+        { merge: true }
+      )
+    );
+  });
+
+  /**
+   * The app's four other writers of users/{uid} (UserRepository: the push-token clean-up
+   * updateData, and the notification settings, game settings and participation defaults
+   * merge sets). None names createdAt; each must pass on a record with a date and on one
+   * without.
+   */
+  for (const withDate of [true, false]) {
+    const label = withDate ? "with a date" : "without a date";
+    it(`allows the push-token clean-up, notification settings, game settings and participation defaults writes on a record ${label}`, async () => {
+      const id = withDate ? "otherWritersDated" : "otherWritersNoDate";
+      await seed({
+        [`users/${id}`]: withDate ? { userName: id, createdAt: stored } : { userName: id },
+      });
+      await assertSucceeds(
+        updateDoc(doc(registered(id), `users/${id}`), {
+          fcmToken: deleteField(),
+          fcmTokenUpdatedAt: deleteField(),
+        })
+      );
+      await assertSucceeds(
+        setDoc(
+          doc(registered(id), `users/${id}`),
+          {
+            notificationPrefs: {
+              friend: true,
+              family: true,
+              tripInvite: true,
+              tripEnded: true,
+              plateFoundByOpponent: false,
+              plateFoundByCoPilots: false,
+              inactiveTripReminder: true,
+              returnStreakReminder: true,
+              promotionsAndNews: false,
+            },
+          },
+          { merge: true }
+        )
+      );
+      await assertSucceeds(
+        setDoc(
+          doc(registered(id), `users/${id}`),
+          {
+            "appPrefs.gameDefaults": {
+              includeUS: true,
+              includeCanada: true,
+              includeMexico: false,
+              startTripRightAway: false,
+            },
+          },
+          { merge: true }
+        )
+      );
+      await assertSucceeds(
+        setDoc(
+          doc(registered(id), `users/${id}`),
+          {
+            "appPrefs.participationDefaults": {
+              skipVoiceConfirmation: false,
+              saveLocationWhenMarkingPlates: true,
+              showMyLocationOnLargeMap: true,
+              trackMyLocationDuringTrip: true,
+            },
+          },
+          { merge: true }
+        )
+      );
+    });
+  }
+
+  it("allows re-sending exactly the stored createdAt", async () => {
+    await seed({ "users/resend": { userName: "Resend", createdAt: stored } });
+    await assertSucceeds(
+      updateDoc(doc(registered("resend"), "users/resend"), {
+        createdAt: new Timestamp(1_700_000_000, 123_456_000),
+      })
+    );
+  });
+
+  /**
+   * Attack finding 1: an OLD build still sends createdAt in every profile save. Against
+   * this rule its whole save is refused when the value differs from the stored one (a
+   * moved child's row, or a row built from the server one microsecond lower), and passes
+   * when it is the same value. So every phone needs the new build before the rule goes out.
+   */
+  it("old build: denies a profile save carrying a different createdAt", async () => {
+    await seed({ "users/oldBuild": { userName: "OldBuild", createdAt: stored } });
+    await assertFails(
+      setDoc(
+        doc(registered("oldBuild"), "users/oldBuild"),
+        profilePayload("OldBuild", { createdAt: new Timestamp(1_700_000_000, 123_455_000) }),
+        { merge: true }
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(customToken("oldBuild"), "users/oldBuild"),
+        profilePayload("OldBuild", { createdAt: other }),
+        { merge: true }
+      )
+    );
+  });
+
+  it("old build: allows a profile save carrying the same createdAt", async () => {
+    await seed({ "users/oldSame": { userName: "OldSame", createdAt: stored } });
+    await assertSucceeds(
+      setDoc(
+        doc(registered("oldSame"), "users/oldSame"),
+        profilePayload("OldSame", { createdAt: new Timestamp(1_700_000_000, 123_456_000) }),
+        { merge: true }
+      )
+    );
+  });
+
+  /**
+   * MOSTLY AN OBSERVATION. The first two checks record what the Firestore EMULATOR and the
+   * JS SDK do with digits below one microsecond (seen on emulator v1.20.2): a value written
+   * with nanoseconds reads back cut to whole microseconds, and a re-send that differs from
+   * it only below one microsecond is not a change, so it is allowed. Which of the two does
+   * the cut was not checked, and the real server may differ. If one of those two turns red
+   * after an emulator or SDK update, that is a change in their behaviour, not a rules
+   * regression. Only the last check (one whole microsecond lower is refused) tests the
+   * rule. The iOS SDK cuts every Timestamp to whole microseconds before it is sent, so the
+   * app never sends such digits.
+   */
+  it("observed on the emulator with the JS SDK: digits below 1 µs read back cut to whole µs and a re-send differing only below 1 µs is allowed; one whole µs lower is refused by the rule", async () => {
+    await seed({
+      "users/subMicro": { userName: "SubMicro", createdAt: new Timestamp(1_700_000_000, 123_456_789) },
+    });
+    let storedNanos = -1;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const snap = await getDoc(doc(context.firestore() as unknown as Firestore, "users/subMicro"));
+      storedNanos = (snap.get("createdAt") as Timestamp).nanoseconds;
+    });
+    expect(storedNanos).toBe(123_456_000);
+    await assertSucceeds(
+      updateDoc(doc(registered("subMicro"), "users/subMicro"), {
+        createdAt: new Timestamp(1_700_000_000, 123_456_999),
+      })
+    );
+    // One whole microsecond lower is a change.
+    await assertFails(
+      updateDoc(doc(registered("subMicro"), "users/subMicro"), {
+        createdAt: new Timestamp(1_700_000_000, 123_455_000),
+      })
+    );
+  });
+
+  it("still denies the owner deleting the whole record (as before)", async () => {
+    await seed({ "users/delMe": { userName: "DelMe", createdAt: stored } });
+    await assertFails(deleteDoc(doc(registered("delMe"), "users/delMe")));
   });
 });
 
