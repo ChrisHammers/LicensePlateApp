@@ -42,6 +42,22 @@ struct ActiveFamilyIdServerOnlyTests {
         #expect(!data.keys.contains("activeFamilyId"))
     }
 
+    /// SRS L104: the profile payload never carries the creation date (it is set once, in its
+    /// own write); `lastUpdated` still goes out with every save.
+    @Test func profileDataHasNoCreatedAtAndKeepsLastUpdated() {
+        let auth = FirebaseAuthService()
+        let user = AppUser(
+            id: "uid-date",
+            userName: "Dated",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            lastUpdated: Date(timeIntervalSince1970: 1_765_000_000),
+            firebaseUID: "uid-date"
+        )
+        let data = auth.firestoreDataFromAppUser(user)
+        #expect(!data.keys.contains("createdAt"))
+        #expect(data["lastUpdated"] != nil)
+    }
+
     /// Source pin: across the whole app, the key appears only in READS
     /// (`data["activeFamilyId"] as? String`) and in the save path's strip (`= nil`). No
     /// `FieldValue.delete()` of it and no assignment of a value, anywhere.

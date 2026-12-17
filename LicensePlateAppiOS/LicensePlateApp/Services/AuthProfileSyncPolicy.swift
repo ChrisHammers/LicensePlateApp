@@ -65,12 +65,18 @@ enum AuthProfileSyncPolicy {
     }
 
     /// Applies cloud identity onto local SwiftData (session restore / hydrate).
+    ///
+    /// `serverCreatedAt` is the record's own `createdAt`, or nil when the record has none
+    /// (SRS L104). It is passed apart from `cloud` because the decoded `cloud.createdAt` is
+    /// "now" when the record has no date.
     static func applyCloudProfile(
         _ cloud: AppUser,
         to local: AppUser,
         isAnonymous: Bool,
-        syncedAt: Date = .now
+        syncedAt: Date = .now,
+        serverCreatedAt: Date? = nil
     ) {
+        adoptServerCreationDate(serverCreatedAt, to: local)
         local.userName = cloud.userName
         // firstName/lastName are never hydrated: real names are not collected (F-6 rework).
         if !isAnonymous {
@@ -91,5 +97,38 @@ enum AuthProfileSyncPolicy {
         local.isPhonePublic = cloud.isPhonePublic
         local.lastSyncedToFirebase = syncedAt
         local.needsSync = false
+    }
+
+    // MARK: - SRS L104 creation date (set once, never changed)
+
+    /// The local row takes the server's creation date when the record has one. With no
+    /// date on the server the local date stays as it is (it must not become "now").
+    static func adoptServerCreationDate(_ serverCreatedAt: Date?, to local: AppUser) {
+        guard let serverCreatedAt, local.createdAt != serverCreatedAt else { return }
+        local.createdAt = serverCreatedAt
+    }
+
+    /// What the date step after a profile save does (SRS L104).
+    enum CreationDateStep: Equatable {
+        /// The record has a date: the local row takes it.
+        case adopt(Date)
+        /// The record exists and has no `createdAt`: send the local row's date once.
+        case stamp
+        /// Record missing, or `createdAt` is there but is not a date: do nothing.
+        case leave
+    }
+
+    /// - Parameters:
+    ///   - recordExists: `users/{uid}` exists on the server.
+    ///   - fieldPresent: the record has a `createdAt` field of any type.
+    ///   - serverDate: that field as a date, or nil when it is missing or not a date.
+    static func creationDateStep(
+        recordExists: Bool,
+        fieldPresent: Bool,
+        serverDate: Date?
+    ) -> CreationDateStep {
+        guard recordExists else { return .leave }
+        if let serverDate { return .adopt(serverDate) }
+        return fieldPresent ? .leave : .stamp
     }
 }

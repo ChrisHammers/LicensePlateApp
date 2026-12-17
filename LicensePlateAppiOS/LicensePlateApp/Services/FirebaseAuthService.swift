@@ -88,6 +88,14 @@ class FirebaseAuthService: ObservableObject {
     private var networkReachabilityCancellables = Set<AnyCancellable>()
     private var progressionBootstrapAttemptedUserIds: Set<String> = []
     private var founderEntitlementAttemptedUserIds: Set<String> = []
+    /// SRS L104: uids whose date step is not needed again this run: a load read a date from
+    /// the server (not from the local cache, no pending writes of this phone), or the date
+    /// step read such a date, read a `createdAt` that is not a date, or wrote the date.
+    /// Memory only.
+    private var creationDateConfirmedUserIds: Set<String> = []
+    /// SRS L104: uids whose date step is running now, so a second start does nothing.
+    /// Memory only.
+    private var creationDateStepRunningUserIds: Set<String> = []
     /// When false, unsatisfied→satisfied transitions do not schedule gameplay sync (avoids flushing before `RootView` wires repos + `setSyncCoordinator`).
     private var gameplaySyncFlushOnReachabilityRegainedEnabled = false
 
@@ -3164,10 +3172,14 @@ class FirebaseAuthService: ObservableObject {
 
         let loadStatus: AuthProfileSyncPolicy.DocumentLoadStatus
         var loadedCloudUser: AppUser?
+        var loadedServerCreatedAt: Date?
+        var loadedFromServer = false
         do {
-            if let firestoreUser = try await loadUserDataFromFirestore(userId: firebaseUID) {
+            if let loaded = try await loadUserDataFromFirestore(userId: firebaseUID) {
                 loadStatus = .found
-                loadedCloudUser = firestoreUser
+                loadedCloudUser = loaded.user
+                loadedServerCreatedAt = loaded.serverCreatedAt
+                loadedFromServer = loaded.isFromServer
             } else {
                 loadStatus = .notFound
                 // SRS L71: no server record for an account the Keychain handed back. The
@@ -3225,12 +3237,21 @@ class FirebaseAuthService: ObservableObject {
                 existingUser.id = firebaseUID
             }
             existingUser.firebaseUID = firebaseUID
+            // SRS L104: the row takes the server's creation date (a moved child's row still
+            // holds this phone's date here).
             AuthProfileSyncPolicy.applyCloudProfile(
                 cloud,
                 to: existingUser,
-                isAnonymous: Self.isUncredentialedSession(firebaseUser)
+                isAnonymous: Self.isUncredentialedSession(firebaseUser),
+                serverCreatedAt: loadedServerCreatedAt
             )
             try? modelContext.save()
+            // SRS L104: no date step at a load. A sign-in runs the load twice, so this row
+            // may have been built a moment ago from a record without a date (its date is
+            // "now"); the step starts only after a profile save.
+            if loadedServerCreatedAt != nil, loadedFromServer {
+                creationDateConfirmedUserIds.insert(firebaseUID)
+            }
             currentUser = existingUser
             isAuthenticated = true
             await updateLoginTracking()
@@ -3253,6 +3274,11 @@ class FirebaseAuthService: ObservableObject {
             guard let cloud = loadedCloudUser else { return }
             if Self.isUncredentialedSession(firebaseUser) {
                 cloud.email = nil
+            }
+            // SRS L104: no date step at a load (it starts only after a profile save); this
+            // row was just built from the server record.
+            if loadedServerCreatedAt != nil, loadedFromServer {
+                creationDateConfirmedUserIds.insert(firebaseUID)
             }
             modelContext.insert(cloud)
             try? modelContext.save()
@@ -3374,8 +3400,11 @@ class FirebaseAuthService: ObservableObject {
     
     /// Loads `users/{userId}` (+ own `private/contact` when applicable).
     /// - Returns: profile when the document exists; `nil` only when it is confirmed absent.
+    ///   `serverCreatedAt` is the record's own `createdAt`, nil when it has none (SRS L104;
+    ///   the decoded profile says "now" then). `isFromServer` is false when the snapshot came
+    ///   from the local cache or carries this phone's writes the server has not yet accepted.
     /// - Throws: on Firestore/network/read failures (callers must not treat throws as "missing").
-    private func loadUserDataFromFirestore(userId: String) async throws -> AppUser? {
+    private func loadUserDataFromFirestore(userId: String) async throws -> (user: AppUser, serverCreatedAt: Date?, isFromServer: Bool)? {
         // §3.1.1 item 7 (2026-08-28): entry-level twin of the bootstrap gate — this read
         // is cache-tolerant, and the client cache still holds the pre-deletion document
         // for a retired identity. Hydrating from it resurrects the row the residue
@@ -3431,7 +3460,11 @@ class FirebaseAuthService: ObservableObject {
             }
         }
 
-        return user
+        return (
+            user,
+            (data["createdAt"] as? Timestamp)?.dateValue(),
+            !document.metadata.isFromCache && !document.metadata.hasPendingWrites
+        )
     }
     
     func saveUserDataToFirestore(_ user: AppUser, extraFields: [String: Any] = [:]) async throws {
@@ -3537,7 +3570,13 @@ class FirebaseAuthService: ObservableObject {
         // SRS v3 item 40: same for the consent proxy — the rules refuse any change to it.
         assert(data["activeFamilyId"] == nil, "activeFamilyId is server-owned (SRS v3 item 40); never written by the client")
         data["activeFamilyId"] = nil
+        // SRS L104: same for the creation date — it is set once, by the date step, and the
+        // rules refuse any change to it.
+        assert(data["createdAt"] == nil, "the creation date is set once by the date step (SRS L104); never written by the profile save")
+        data["createdAt"] = nil
         try await docRef.setData(data, merge: true)
+        // SRS L104: the date step starts here, after the profile write, and is not awaited.
+        startCreationDateStep(userId: firebaseUID)
         try await savePrivateContact(for: user, userId: firebaseUID)
         await ensureUserProgressionDocumentIfPossible(userId: firebaseUID)
         await ensureFounderEntitlementIfPossible(userId: firebaseUID)
@@ -3597,6 +3636,116 @@ class FirebaseAuthService: ObservableObject {
         try? await refreshCurrentUserFromFirestore()
     }
 
+    /// SRS L104: the creation date is set once and never changed. The first date always
+    /// comes from this phone (the local row's `createdAt`); the profile save does not send
+    /// it. This step reads `users/{uid}` once from the server: a record with a date gives
+    /// it to the local row; a record without one gets the local date in one small write.
+    ///
+    /// Started in its own Task and never awaited, so no screen and no save waits for it.
+    /// Its only start is `saveUserDataToFirestore`, after a profile write has landed (never
+    /// at a load: a row built from a record without a date holds "now"). One run per uid at
+    /// a time; none once the uid is confirmed; none while that uid's profile write would be
+    /// held. The Task stops waiting after 10 seconds; a write already sent by then can still
+    /// land. A snapshot with this phone's pending writes gives its date but never confirms.
+    private func startCreationDateStep(userId: String) {
+        guard !creationDateConfirmedUserIds.contains(userId),
+              !creationDateStepRunningUserIds.contains(userId),
+              auth.currentUser?.uid == userId,
+              !isCreationDateWriteHeld(userId: userId)
+        else { return }
+        creationDateStepRunningUserIds.insert(userId)
+        let started = Date()
+        Task { [self] in
+            let outcome = (try? await SyncCoordinator.withRemoteTimeout(nanoseconds: 10_000_000_000) { [self] in
+                await self.readAndSetCreationDate(userId: userId)
+            }) ?? "timeout"
+            creationDateStepRunningUserIds.remove(userId)
+            DeviceTransferDiagnostics.log(
+                "L104 creation date step uid=\(userId.prefix(8)) outcome=\(outcome) ms=\(Int(Date().timeIntervalSince(started) * 1000))"
+            )
+        }
+    }
+
+    /// The same holds as the profile write (detached uid, a child without consent and
+    /// nobody deciding, an outstanding under-13 declaration). The step starts only after a
+    /// profile write that passed these holds; this second check (in the starter and again
+    /// just before the date write) covers a hold that begins in between.
+    private func isCreationDateWriteHeld(userId: String) -> Bool {
+        let store = AgeGateStore.shared
+        return store.isIdentityDetached(userId)
+            || UnconsentedChildCloudWritePolicy.isWriteHeld(
+                isUnconsentedChild: ChildRestrictedModeService.shared.isRestrictedUnconsentedChild,
+                isFamilyApprovalPending: ChildRestrictedModeService.shared.isFamilyApprovalPending,
+                isSeekingConsentNow: store.isSeekingConsent(userId: userId)
+            )
+            || AgeGateProfileWritePolicy.isProfileWriteHeld(
+                userUid: userId,
+                pendingDeclarationUserIds: store.pendingDeclarationUserIds
+            )
+    }
+
+    /// The body of `startCreationDateStep`, run inside its time bound. Returns the outcome
+    /// for the DEBUG trace (no uid, no error text).
+    private func readAndSetCreationDate(userId: String) async -> String {
+        let docRef = db.collection("users").document(userId)
+        let snapshot: DocumentSnapshot
+        do {
+            snapshot = try await docRef.getDocument(source: .server)
+        } catch {
+            return "leave (read failed code=\((error as NSError).code))"
+        }
+        guard !Task.isCancelled else { return "leave (cancelled)" }
+        let data = snapshot.data()
+        let step = AuthProfileSyncPolicy.creationDateStep(
+            recordExists: snapshot.exists,
+            fieldPresent: data?["createdAt"] != nil,
+            serverDate: (data?["createdAt"] as? Timestamp)?.dateValue()
+        )
+        switch step {
+        case .adopt(let serverDate):
+            if let row = localUserRow(firebaseUID: userId) {
+                let before = row.createdAt
+                AuthProfileSyncPolicy.adoptServerCreationDate(serverDate, to: row)
+                if row.createdAt != before {
+                    try? modelContext?.save()
+                }
+            }
+            // Confirmed only from the server's own data, not from this phone's pending write.
+            guard !snapshot.metadata.hasPendingWrites else { return "adopt (pending, not confirmed)" }
+            creationDateConfirmedUserIds.insert(userId)
+            return "adopt"
+        case .stamp:
+            // updateData on purpose: unlike setData(merge:) it cannot re-create a record
+            // the server deleted.
+            guard let row = localUserRow(firebaseUID: userId),
+                  auth.currentUser?.uid == userId,
+                  !isCreationDateWriteHeld(userId: userId)
+            else { return "leave (no row, other uid or held)" }
+            do {
+                try await docRef.updateData(["createdAt": Timestamp(date: row.createdAt)])
+                creationDateConfirmedUserIds.insert(userId)
+                return "stamp ok"
+            } catch {
+                return "stamp failed code=\((error as NSError).code)"
+            }
+        case .leave:
+            // A `createdAt` that is not a date: the rules refuse any change, so it is not
+            // read again this run. A missing record is not confirmed.
+            guard snapshot.exists else { return "leave (no record)" }
+            guard !snapshot.metadata.hasPendingWrites else { return "leave (not a date, pending)" }
+            creationDateConfirmedUserIds.insert(userId)
+            return "leave (not a date)"
+        }
+    }
+
+    /// The local row that still belongs to this uid (`firebaseUID`, not `id`: a detach keeps
+    /// the retired uid on `id`).
+    private func localUserRow(firebaseUID uid: String) -> AppUser? {
+        try? modelContext?.fetch(
+            FetchDescriptor<AppUser>(predicate: #Predicate<AppUser> { $0.firebaseUID == uid })
+        ).first
+    }
+
     private func ensureUserProgressionDocumentIfPossible(userId: String?) async {
         guard isOnline,
               let userId,
@@ -3627,10 +3776,14 @@ class FirebaseAuthService: ObservableObject {
         }
         
         // Load latest data from Firestore
-        guard let firestoreUser = try await loadUserDataFromFirestore(userId: firebaseUID) else {
+        guard let loaded = try await loadUserDataFromFirestore(userId: firebaseUID) else {
             return
         }
-        
+        let firestoreUser = loaded.user
+        if loaded.serverCreatedAt != nil, loaded.isFromServer {
+            creationDateConfirmedUserIds.insert(firebaseUID)
+        }
+
         // Find existing user in SwiftData
         let descriptor = FetchDescriptor<AppUser>(
             predicate: #Predicate<AppUser> { $0.firebaseUID == firebaseUID || $0.id == firebaseUID }
@@ -3638,6 +3791,8 @@ class FirebaseAuthService: ObservableObject {
         
         if let existingUser = try? modelContext.fetch(descriptor).first {
             // Merge all fields from Firestore (names are never stored — F-6 rework)
+            // SRS L104: the server's creation date, when the record has one.
+            AuthProfileSyncPolicy.adoptServerCreationDate(loaded.serverCreatedAt, to: existingUser)
             existingUser.userName = firestoreUser.userName
             existingUser.email = firestoreUser.email
             existingUser.phoneNumber = nil // N3: never kept (scrubs a pre-removal local value)
@@ -3680,7 +3835,7 @@ class FirebaseAuthService: ObservableObject {
         var data: [String: Any] = [
             "userName": user.userName,
             "userNameLower": ContactSearchNormalization.userNameLower(user.userName),
-            "createdAt": Timestamp(date: user.createdAt),
+            // No "createdAt" here (SRS L104): it is set once, by `startCreationDateStep`.
             "lastUpdated": Timestamp(date: user.lastUpdated),
             "isUsernameManuallyChanged": user.isUsernameManuallyChanged,
             "privacy": UserPrivacyFirestore.encode(
