@@ -48,7 +48,11 @@ vi.mock("./utils/email", () => ({
 import type { FakeFirestore } from "./testSupport/fakeFirestore";
 import {
   FOUNDER_CONSENT_FAILURES_COLLECTION,
+  FOUNDER_CONSENT_FAILURE_RETENTION_MILLIS,
   FOUNDER_DECISION_FAILED_LOG_TEXT,
+  FOUNDER_FAILURES_DELETED_LOG_TEXT,
+  FOUNDER_FAILURES_DELETE_CAP,
+  FOUNDER_FAILURES_DELETION_FAILED_LOG_TEXT,
   FOUNDER_FAILURES_BUDGET_MILLIS,
   FOUNDER_FAILURES_FOUND_LOG_TEXT,
   alertFounderAtConsentFailuresPass,
@@ -62,6 +66,9 @@ const db = (): FakeFirestore => holder.db as FakeFirestore;
 const HOUR = 60 * 60 * 1000;
 const NOW = 1_900_000_000_000;
 const markPath = (id: string) => `${FOUNDER_CONSENT_FAILURES_COLLECTION}/${id}`;
+const DAY = 24 * HOUR;
+/** No mark was old enough to delete. */
+const NO_DELETION = { deleted: 0, deletedNeverEmailed: 0, deletion: "done" } as const;
 
 let logs: Array<{ level: string; message: string; payload: unknown }>;
 let sendFails: boolean;
@@ -108,7 +115,7 @@ describe("the failure log line", () => {
 
 describe("the nightly pass", () => {
   it("zero marks: sends nothing, logs nothing", async () => {
-    expect(await night()).toEqual({ counted: 0, alert: "none_needed", stamped: 0 });
+    expect(await night()).toEqual({ counted: 0, alert: "none_needed", stamped: 0, ...NO_DELETION });
     expect(holder.sent).toEqual([]);
     expect(logs).toEqual([]);
   });
@@ -118,7 +125,7 @@ describe("the nightly pass", () => {
     seedMark("reqBravo222", NOW - 2 * HOUR, "read_failed");
     seedMark("reqCharlie3", NOW - 5 * HOUR, "parse_failed");
 
-    expect(await night()).toEqual({ counted: 3, alert: "sent", stamped: 3 });
+    expect(await night()).toEqual({ counted: 3, alert: "sent", stamped: 3, ...NO_DELETION });
     expect(holder.sent).toHaveLength(1);
     const mail = holder.sent[0];
     expect(mail.to).toBe(SUPPORT_ALERT_ADDRESS);
@@ -137,7 +144,7 @@ describe("the nightly pass", () => {
         '  Firestore collection "founder_consent_failures", one document per consent',
         '  request (the document id is the consent request id), field "founderDecisionFailedAtMillis".',
         'What to do: the by-hand duty "A consent that went through without the Founder decision" in MANUAL_DUTIES.md.',
-        "Each item is in this e-mail once. A mark stays until it is deleted after the fix.",
+        "Each item is in this e-mail once. A mark stays until it is deleted after the fix, or 12 months after its consent.",
       ].join("\n")
     );
     for (const id of ["reqAlpha111", "reqBravo222", "reqCharlie3"]) {
@@ -167,30 +174,30 @@ describe("the nightly pass", () => {
   it("a failed send stamps nothing; the next night sends them", async () => {
     seedMark("reqA", NOW - HOUR);
     sendFails = true;
-    expect(await night()).toEqual({ counted: 1, alert: "send_failed", stamped: 0 });
+    expect(await night()).toEqual({ counted: 1, alert: "send_failed", stamped: 0, ...NO_DELETION });
     expect(db().store.get(markPath("reqA"))?.founderAlertSentAtMillis).toBeUndefined();
     expect(JSON.stringify(logs)).not.toContain("provider down");
 
     sendFails = false;
-    expect(await night(NOW + 24 * HOUR)).toEqual({ counted: 1, alert: "sent", stamped: 1 });
+    expect(await night(NOW + 24 * HOUR)).toEqual({ counted: 1, alert: "sent", stamped: 1, ...NO_DELETION });
     expect(holder.sent).toHaveLength(1);
     expect(holder.sent[0].text).toContain("Oldest one went through 25 hours ago");
   });
 
   it("missing secrets: no send, no stamp", async () => {
     seedMark("reqA", NOW - HOUR);
-    expect(await night(NOW, { apiKey: " ", from: "" })).toEqual({ counted: 1, alert: "missing_secret", stamped: 0 });
+    expect(await night(NOW, { apiKey: " ", from: "" })).toEqual({ counted: 1, alert: "missing_secret", stamped: 0, ...NO_DELETION });
     expect(holder.sent).toEqual([]);
     expect(db().store.get(markPath("reqA"))?.founderAlertSentAtMillis).toBeUndefined();
   });
 
   it("a stamped mark is not sent again; only the new one is counted", async () => {
     seedMark("reqOld", NOW - 50 * HOUR, "parse_failed", { founderAlertSentAtMillis: NOW - 24 * HOUR });
-    expect(await night()).toEqual({ counted: 0, alert: "none_needed", stamped: 0 });
+    expect(await night()).toEqual({ counted: 0, alert: "none_needed", stamped: 0, ...NO_DELETION });
     expect(holder.sent).toEqual([]);
 
     seedMark("reqNew", NOW - 3 * HOUR, "read_failed");
-    expect(await night()).toEqual({ counted: 1, alert: "sent", stamped: 1 });
+    expect(await night()).toEqual({ counted: 1, alert: "sent", stamped: 1, ...NO_DELETION });
     expect(holder.sent[0].text).toContain("Consents without the Founder decision: 1");
     expect(holder.sent[0].text).toContain("Oldest one went through 3 hours ago");
     expect(db().store.get(markPath("reqOld"))?.founderAlertSentAtMillis).toBe(NOW - 24 * HOUR);
@@ -209,6 +216,188 @@ describe("the nightly pass", () => {
       logger,
     });
     expect(db().store.get(markPath("reqA"))).toBeUndefined();
+  });
+});
+
+describe("the mark's end: deleted 12 months after its consent (owner 2026-12-17)", () => {
+  const YEAR = FOUNDER_CONSENT_FAILURE_RETENTION_MILLIS;
+  const stamped = { founderAlertSentAtMillis: NOW - 300 * DAY };
+
+  it("the boundary: exactly 365 days old is kept, one millisecond older is deleted", async () => {
+    expect(YEAR).toBe(365 * DAY);
+    seedMark("reqExact", NOW - YEAR, "parse_failed", stamped);
+    seedMark("reqOlder", NOW - YEAR - 1, "parse_failed", stamped);
+    expect(await night()).toEqual({
+      counted: 0,
+      alert: "none_needed",
+      stamped: 0,
+      deleted: 1,
+      deletedNeverEmailed: 0,
+      deletion: "done",
+    });
+    expect(db().store.get(markPath("reqExact"))).toBeDefined();
+    expect(db().store.get(markPath("reqOlder"))).toBeUndefined();
+  });
+
+  it("measures age against the pass's own now, never the wall clock", async () => {
+    // The pass's now is two years before the wall clock: a mark 13 months old by the wall
+    // clock is in the pass's future, so it is kept. A wall-clock cutoff would delete it.
+    const passNow = Date.now() - 2 * YEAR;
+    seedMark("reqWall", Date.now() - YEAR - 30 * DAY, "parse_failed", stamped);
+    seedMark("reqPassOld", passNow - YEAR - DAY, "parse_failed", stamped);
+    const result = await night(passNow);
+    expect(result.deleted).toBe(1);
+    expect(db().store.get(markPath("reqWall"))).toBeDefined();
+    expect(db().store.get(markPath("reqPassOld"))).toBeUndefined();
+  });
+
+  it("old marks go whether stamped or not; young ones stay, a mark stamped tonight included; one log line, counts only", async () => {
+    seedMark("reqOldStamped", NOW - 400 * DAY, "parse_failed", stamped);
+    seedMark("reqOldUnstamped", NOW - 400 * DAY, "read_failed");
+    seedMark("reqYoungStamped", NOW - 30 * DAY, "parse_failed", stamped);
+    seedMark("reqYoungNew", NOW - HOUR, "read_failed");
+    sendFails = true;
+
+    expect(await night()).toEqual({
+      counted: 2,
+      alert: "send_failed",
+      stamped: 0,
+      deleted: 2,
+      deletedNeverEmailed: 1,
+      deletion: "done",
+    });
+    expect(db().store.get(markPath("reqOldStamped"))).toBeUndefined();
+    expect(db().store.get(markPath("reqOldUnstamped"))).toBeUndefined();
+    expect(db().store.get(markPath("reqYoungStamped"))).toBeDefined();
+    expect(db().store.get(markPath("reqYoungNew"))).toBeDefined();
+    expect(logs.filter((l) => l.message === FOUNDER_FAILURES_DELETED_LOG_TEXT)).toEqual([
+      { level: "info", message: FOUNDER_FAILURES_DELETED_LOG_TEXT, payload: { deleted: 2, neverEmailed: 1 } },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain("req");
+
+    // The next night the young unstamped mark is e-mailed and stamped, and kept.
+    sendFails = false;
+    expect(await night(NOW + DAY)).toEqual({ counted: 1, alert: "sent", stamped: 1, ...NO_DELETION });
+    expect(db().store.get(markPath("reqYoungNew"))?.founderAlertSentAtMillis).toBe(NOW + DAY);
+    expect(holder.sent.filter((m) => /delet/i.test(m.subject))).toEqual([]);
+  });
+
+  it("an old mark never e-mailed is e-mailed and stamped first, then deleted the same night", async () => {
+    seedMark("reqOldUnstamped", NOW - 400 * DAY);
+    expect(await night()).toEqual({
+      counted: 1,
+      alert: "sent",
+      stamped: 1,
+      deleted: 1,
+      deletedNeverEmailed: 0,
+      deletion: "done",
+    });
+    expect(holder.sent).toHaveLength(1);
+    expect(holder.sent[0].text).not.toMatch(/delet.*tonight/i);
+    expect(db().store.get(markPath("reqOldUnstamped"))).toBeUndefined();
+  });
+
+  it("at most the cap a night; the rest go the next night", async () => {
+    expect(FOUNDER_FAILURES_DELETE_CAP).toBe(200);
+    for (let i = 0; i < FOUNDER_FAILURES_DELETE_CAP + 5; i += 1) {
+      seedMark(`reqOld${String(i).padStart(3, "0")}`, NOW - 400 * DAY, "parse_failed", stamped);
+    }
+    const remaining = () => [...db().store.keys()].filter((p) => p.startsWith(`${FOUNDER_CONSENT_FAILURES_COLLECTION}/`));
+    expect((await night()).deleted).toBe(FOUNDER_FAILURES_DELETE_CAP);
+    expect(remaining()).toHaveLength(5);
+    expect((await night(NOW + DAY)).deleted).toBe(5);
+    expect(remaining()).toHaveLength(0);
+    expect((await night(NOW + 2 * DAY)).deleted).toBe(0);
+  });
+
+  it("missing secrets or a failed stamp do not stop the deletion", async () => {
+    seedMark("reqOld", NOW - 400 * DAY);
+    expect(await night(NOW, { apiKey: "", from: "" })).toMatchObject({ alert: "missing_secret", deleted: 1, deletedNeverEmailed: 1 });
+    expect(db().store.get(markPath("reqOld"))).toBeUndefined();
+
+    seedMark("reqOld2", NOW - 400 * DAY);
+    db().failNextCommit(); // the stamp's transaction
+    expect(await night()).toMatchObject({ alert: "sent", stamped: 0, deleted: 1, deletedNeverEmailed: 1, deletion: "done" });
+    expect(db().store.get(markPath("reqOld2"))).toBeUndefined();
+  });
+
+  it("an error in the e-mail part: the deletion still runs, and that error is still the one the pass throws", async () => {
+    seedMark("reqOld", NOW - 400 * DAY, "parse_failed", stamped);
+    const readError = new Error("read refused");
+    const realCollection = db().collection.bind(db());
+    const spy = vi.spyOn(db(), "collection").mockImplementation((name: string) => {
+      const ref = realCollection(name);
+      // Only the e-mail part's whole-collection read fails; the deletion's query still works.
+      (ref as any).get = async () => {
+        throw readError;
+      };
+      return ref;
+    });
+    try {
+      await expect(night()).rejects.toBe(readError);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(db().store.get(markPath("reqOld"))).toBeUndefined();
+  });
+
+  it("a failed deletion does not stop or undo the e-mail and its stamps; it is reported in the result, error kind only", async () => {
+    seedMark("reqYoung", NOW - HOUR);
+    seedMark("reqOld", NOW - 400 * DAY, "parse_failed", stamped);
+    db().failNextCommit({ skip: 1, message: "commit refused for founder_consent_failures/reqOld" });
+    expect(await night()).toEqual({
+      counted: 1,
+      alert: "sent",
+      stamped: 1,
+      deleted: 0,
+      deletedNeverEmailed: 0,
+      deletion: "failed",
+    });
+    expect(holder.sent).toHaveLength(1);
+    expect(db().store.get(markPath("reqYoung"))?.founderAlertSentAtMillis).toBe(NOW);
+    expect(db().store.get(markPath("reqOld"))).toBeDefined();
+    expect(logs.filter((l) => l.message === FOUNDER_FAILURES_DELETION_FAILED_LOG_TEXT)).toEqual([
+      { level: "error", message: FOUNDER_FAILURES_DELETION_FAILED_LOG_TEXT, payload: { errorName: "Error" } },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain("reqOld");
+
+    // Through the nightly guard the pass still returns its result, not "failed".
+    db().failNextCommit();
+    const outcome = await runFounderAtConsentFailuresPassWithinBudget(
+      db() as any,
+      () => ({ nowMillis: NOW, envLabel: "", apiKey: "k", from: "f", sendEmail: async () => undefined, logger }),
+      FOUNDER_FAILURES_BUDGET_MILLIS,
+      logger
+    );
+    expect(outcome).toMatchObject({ counted: 0, deletion: "failed" });
+    expect(db().store.get(markPath("reqOld"))).toBeDefined();
+  });
+
+  it("nothing outside founder_consent_failures is read for the deletion or deleted", async () => {
+    const old = NOW - 400 * DAY;
+    db().seed("consentRequests/reqOld", { founderDecisionFailedAtMillis: old });
+    db().seed("users/kidOld", { founderDecisionFailedAtMillis: old });
+    db().seed(`families/famOld/${FOUNDER_CONSENT_FAILURES_COLLECTION}/reqNested`, { founderDecisionFailedAtMillis: old });
+    seedMark("reqOld", old, "parse_failed", stamped);
+    const names: string[] = [];
+    const realCollection = db().collection.bind(db());
+    const collectionSpy = vi.spyOn(db(), "collection").mockImplementation((name: string) => {
+      names.push(name);
+      return realCollection(name);
+    });
+    const groupSpy = vi.spyOn(db(), "collectionGroup");
+    try {
+      expect((await night()).deleted).toBe(1);
+    } finally {
+      collectionSpy.mockRestore();
+    }
+    expect(groupSpy).not.toHaveBeenCalled();
+    groupSpy.mockRestore();
+    expect(new Set(names)).toEqual(new Set([FOUNDER_CONSENT_FAILURES_COLLECTION]));
+    expect(db().store.get(markPath("reqOld"))).toBeUndefined();
+    expect(db().store.get("consentRequests/reqOld")).toBeDefined();
+    expect(db().store.get("users/kidOld")).toBeDefined();
+    expect(db().store.get(`families/famOld/${FOUNDER_CONSENT_FAILURES_COLLECTION}/reqNested`)).toBeDefined();
   });
 });
 

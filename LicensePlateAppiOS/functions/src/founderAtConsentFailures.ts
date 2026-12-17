@@ -13,7 +13,8 @@
  * itself: that document is deleted as soon as its follow-up notice has gone out (24 hours
  * after the consent) and its link has lapsed (72 hours after the request), which can be
  * minutes after the nightly e-mail, so the owner could open the console and find nothing.
- * The mark stays until the owner has fixed the child and deletes it. Server-only: no rule in
+ * The mark stays until the owner has fixed the child and deletes it, or until the nightly job
+ * deletes it 12 months after its consent (see THE MARK'S END). Server-only: no rule in
  * firestore.rules matches the collection, so every client read and write is refused.
  *
  * THE LOG LINE at the failure: the error code and the consent's time only, no id of any kind.
@@ -27,6 +28,13 @@
  * name, no address, no error text ("I don't want the account id in the email."). Each mark is
  * in one e-mail only: after a successful send each counted mark is stamped; a failed send
  * leaves them for the next night.
+ *
+ * THE MARK'S END (owner 2026-12-17, "Yes add the 12 month check to the nightly job."): after
+ * the e-mail, the same pass deletes every mark whose consent is more than 12 months before the
+ * pass's own "now", stamped or not, at most FOUNDER_FAILURES_DELETE_CAP a night (the rest go
+ * the next night), so no mark is kept without an end. The e-mail and the deletion each have
+ * their own guard: a failed send or stamp does not stop the deletion, a failed deletion does
+ * not stop or undo the e-mail and its stamps. One log line, counts only; no e-mail about it.
  */
 
 import * as functions from "firebase-functions/v1";
@@ -57,6 +65,10 @@ export const FOUNDER_FAILURES_ALERT_NOT_SENT_LOG_TEXT =
   "L96 founder at consent: alert e-mail not sent";
 export const FOUNDER_FAILURES_PASS_FAILED_LOG_TEXT =
   "L96 founder at consent: nightly pass did not finish";
+export const FOUNDER_FAILURES_DELETED_LOG_TEXT =
+  "L96 founder at consent: marks older than 12 months deleted";
+export const FOUNDER_FAILURES_DELETION_FAILED_LOG_TEXT =
+  "L96 founder at consent: deletion of marks older than 12 months did not finish";
 
 /** The by-hand duty the e-mail names (proposed for MANUAL_DUTIES.md, section D). */
 export const FOUNDER_AT_CONSENT_DUTY_NAME =
@@ -64,6 +76,11 @@ export const FOUNDER_AT_CONSENT_DUTY_NAME =
 
 /** The nightly pass's own budget; the closings pass has already finished when it starts. */
 export const FOUNDER_FAILURES_BUDGET_MILLIS = 60 * 1000;
+
+/** A mark is deleted once its consent is strictly older than this (365 days). */
+export const FOUNDER_CONSENT_FAILURE_RETENTION_MILLIS = 365 * 24 * 60 * 60 * 1000;
+/** At most this many marks are deleted a night; the rest go the next night. */
+export const FOUNDER_FAILURES_DELETE_CAP = 200;
 
 /** The mark's fields, written in the consent's transaction. */
 export function founderDecisionFailureMark(
@@ -109,7 +126,13 @@ export interface FounderFailuresResult {
   counted: number;
   alert: "none_needed" | "sent" | "missing_secret" | "send_failed";
   stamped: number;
+  /** Marks older than 12 months deleted tonight, and how many of those were never e-mailed. */
+  deleted: number;
+  deletedNeverEmailed: number;
+  deletion: "done" | "failed";
 }
+
+type PassLogger = { info: (...args: unknown[]) => void; error: (...args: unknown[]) => void };
 
 interface CountedMark {
   ref: admin.firestore.DocumentReference;
@@ -152,7 +175,7 @@ export function buildFounderFailuresAlert(
     `  Firestore collection "${FOUNDER_CONSENT_FAILURES_COLLECTION}", one document per consent`,
     `  request (the document id is the consent request id), field "${FOUNDER_DECISION_FAILED_AT_FIELD}".`,
     `What to do: the by-hand duty "${FOUNDER_AT_CONSENT_DUTY_NAME}" in MANUAL_DUTIES.md.`,
-    "Each item is in this e-mail once. A mark stays until it is deleted after the fix.",
+    "Each item is in this e-mail once. A mark stays until it is deleted after the fix, or 12 months after its consent.",
   ];
   const text = lines.join("\n");
   const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -164,8 +187,30 @@ export async function alertFounderAtConsentFailuresPass(
   deps: FounderFailuresDeps
 ): Promise<FounderFailuresResult> {
   const logger = deps.logger ?? functions.logger;
-  const result: FounderFailuresResult = { counted: 0, alert: "none_needed", stamped: 0 };
+  const result: FounderFailuresResult = {
+    counted: 0,
+    alert: "none_needed",
+    stamped: 0,
+    deleted: 0,
+    deletedNeverEmailed: 0,
+    deletion: "done",
+  };
+  // The e-mail first, then the deletion. An error in the e-mail part still lets the deletion
+  // run, and is still the error the pass throws (the same pattern as retention.ts).
+  try {
+    await countAndAlert(db, deps, logger, result);
+  } finally {
+    await deleteAgedMarks(db, deps.nowMillis, logger, result);
+  }
+  return result;
+}
 
+async function countAndAlert(
+  db: Firestore,
+  deps: FounderFailuresDeps,
+  logger: PassLogger,
+  result: FounderFailuresResult
+): Promise<void> {
   // The collection holds only marks not yet fixed, so it stays small: read it whole (no index).
   const snapshot = await db.collection(FOUNDER_CONSENT_FAILURES_COLLECTION).get();
   const counted: CountedMark[] = [];
@@ -186,7 +231,7 @@ export async function alertFounderAtConsentFailuresPass(
     });
   }
   result.counted = counted.length;
-  if (counted.length === 0) return result;
+  if (counted.length === 0) return;
 
   // The ERROR log line first (counts only, like the e-mail), then the e-mail.
   logger.error(FOUNDER_FAILURES_FOUND_LOG_TEXT, {
@@ -200,7 +245,7 @@ export async function alertFounderAtConsentFailuresPass(
   if (!apiKey || !from) {
     result.alert = "missing_secret";
     logger.error(`${FOUNDER_FAILURES_ALERT_NOT_SENT_LOG_TEXT}: missing RESEND_API_KEY or WELCOME_EMAIL_FROM`);
-    return result;
+    return;
   }
   const content = buildFounderFailuresAlert(counted, deps.envLabel);
   try {
@@ -209,7 +254,7 @@ export async function alertFounderAtConsentFailuresPass(
     // No error text: a provider message could echo the content back.
     result.alert = "send_failed";
     logger.error(`${FOUNDER_FAILURES_ALERT_NOT_SENT_LOG_TEXT}: the send failed; tried again next night`);
-    return result;
+    return;
   }
   result.alert = "sent";
 
@@ -230,7 +275,45 @@ export async function alertFounderAtConsentFailuresPass(
       logger.error(`${FOUNDER_FAILURES_ALERT_NOT_SENT_LOG_TEXT}: a stamp failed; that mark is sent again`);
     }
   }
-  return result;
+}
+
+/**
+ * Deletes the marks whose consent is strictly older than 12 months before `nowMillis`, stamped
+ * or not, at most FOUNDER_FAILURES_DELETE_CAP. Never throws: a failure is `deletion: "failed"`
+ * and one log line with the error's kind only. One query on one field, so no composite index.
+ */
+async function deleteAgedMarks(
+  db: Firestore,
+  nowMillis: number,
+  logger: PassLogger,
+  result: FounderFailuresResult
+): Promise<void> {
+  try {
+    // A mark without a numeric founderDecisionFailedAtMillis is out of scope (the server always writes it).
+    const aged = await db
+      .collection(FOUNDER_CONSENT_FAILURES_COLLECTION)
+      .where(FOUNDER_DECISION_FAILED_AT_FIELD, "<", nowMillis - FOUNDER_CONSENT_FAILURE_RETENTION_MILLIS)
+      .limit(FOUNDER_FAILURES_DELETE_CAP)
+      .get();
+    if (aged.docs.length === 0) return;
+    const batch = db.batch();
+    let neverEmailed = 0;
+    for (const doc of aged.docs) {
+      batch.delete(doc.ref);
+      if (typeof doc.data()?.[FOUNDER_ALERT_SENT_AT_FIELD] !== "number") neverEmailed += 1;
+    }
+    await batch.commit();
+    result.deleted = aged.docs.length;
+    result.deletedNeverEmailed = neverEmailed;
+    // Counts only: no consent id, no account id.
+    logger.info(FOUNDER_FAILURES_DELETED_LOG_TEXT, { deleted: aged.docs.length, neverEmailed });
+  } catch (error) {
+    result.deletion = "failed";
+    // The error's kind only: its message can hold a document path (a consent request id).
+    logger.error(FOUNDER_FAILURES_DELETION_FAILED_LOG_TEXT, {
+      errorName: error instanceof Error ? error.name : typeof error,
+    });
+  }
 }
 
 /**

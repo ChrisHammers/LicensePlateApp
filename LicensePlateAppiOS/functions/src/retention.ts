@@ -316,10 +316,11 @@ export const purgeExpiredAuditLogs = functions
  * `interruptedClosings.ts`. Not part of the detection-only consent check above.
  *
  * SRS L96 (owner 2026-12-16): a SECOND pass, after the closings pass, counts the consents
- * that went through without the Founder decision and sends its own counts-only e-mail
- * (founderAtConsentFailures.ts). It runs in `finally`, in its own guard and time budget: it
- * never throws and cannot stop, delay or change the closings pass, and it still runs on a
- * night the closings pass threw (that error is still the run's result).
+ * that went through without the Founder decision and sends its own counts-only e-mail, and
+ * then deletes the marks whose consent is more than 365 days old, at most 200 a night
+ * (founderAtConsentFailures.ts, THE MARK'S END). It runs in `finally`, in its own guard and
+ * time budget: it never throws and cannot stop, delay or change the closings pass, and it
+ * still runs on a night the closings pass threw (that error is still the run's result).
  */
 export const finishInterruptedClosings = functions
   .runWith({
