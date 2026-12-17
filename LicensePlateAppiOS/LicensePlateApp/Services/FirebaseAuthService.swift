@@ -380,10 +380,23 @@ class FirebaseAuthService: ObservableObject {
     /// session-start ask) reach it through `completeDeferredGuestProvisioningIfNeeded`;
     /// `SignInView`'s in-form ask calls it directly, because that flow deliberately does not
     /// provision a guest.
+    ///
+    /// SRS L101 (2026-12-17): since then, an under-13 answer over a SIGNED-UP sign-in first
+    /// ends that sign-in (`leaveCredentialedSessionKeepingUnder13Answer`). That path is a real
+    /// sign-out, not local only: it releases the push token (a bounded network wait when the
+    /// phone holds one).
     func applyRecordedAgeAnswerToRestoredIdentity() async {
         guard let firebaseUser = auth.currentUser else { return }
         let store = AgeGateStore.shared
         let uid = firebaseUser.uid
+        // SRS L101 (owner 2026-12-17): an under-13 answer over a signed-up sign-in leaves it.
+        if RestoredIdentityAgeAnswerPolicy.leavesCredentialedSession(
+            category: store.category,
+            isCredentialedSession: Self.isCredentialedSession(firebaseUser)
+        ) {
+            await leaveCredentialedSessionKeepingUnder13Answer()
+            return
+        }
         guard RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
             category: store.category,
             isAnonymousSession: Self.isUncredentialedSession(firebaseUser),
@@ -398,6 +411,57 @@ class FirebaseAuthService: ObservableObject {
 
         let reason = RestoredIdentityAgeAnswerPolicy.detachReason(for: store.category)
         await detachAnonymousIdentityLocally(uid: uid, reason: reason)
+    }
+
+    /// SRS L101 (2026-12-17): the same leave once per process at app start, while onboarding
+    /// is not finished. Called from `RootView`'s splash transition beside
+    /// `clearUnboundAgeAnswerAtOnboardingStartIfNeeded`. The check is device-local and
+    /// synchronous; only a phone in the leave state waits (for the sign-out).
+    func leaveCredentialedSessionForStoredUnder13AnswerAtStartIfNeeded(hasCompletedOnboarding: Bool) async {
+        guard let firebaseUser = auth.currentUser,
+              RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+                  category: AgeGateStore.shared.category,
+                  isCredentialedSession: Self.isCredentialedSession(firebaseUser),
+                  hasCompletedOnboarding: hasCompletedOnboarding
+              ) else { return }
+        await leaveCredentialedSessionKeepingUnder13Answer()
+    }
+
+    /// SRS L101 (owner 2026-12-17, "under 13 answer = clear adult and child"): ends a
+    /// signed-up sign-in on this phone and starts the clean local player, keeping the
+    /// under-13 answer just given (`signOut()` clears it; the same carry as
+    /// `signOutAndCreateAnonymous()`). Not through `signOutAndCreateAnonymous()`: that one
+    /// ends by asking for a new guest account, and it makes no local player when none was
+    /// loaded (first start offline). No account is made for the child, and the account's id
+    /// is NOT marked as dropped (`markIdentityDetached`): its owner must be able to sign in
+    /// again on this install.
+    private func leaveCredentialedSessionKeepingUnder13Answer() async {
+        let store = AgeGateStore.shared
+        let answerToCarry = store.category
+        let ageOutMarkerToCarry = store.ageOutYearMonth
+        try? await signOut()
+        // SRS L101 (2026-12-17): `signOut()` swallows a failed Firebase sign-out (rare, a
+        // Keychain error) and still clears the answer. While the signed-up sign-in is still
+        // live, the local row is not reset or made and no posture is applied; only the answer
+        // is written back. That state (under-13 answer, live signed-up sign-in, onboarding not
+        // finished) is the one the start check retries at the next start.
+        if auth.currentUser != nil {
+            if let answerToCarry, !store.isResolved {
+                store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+            }
+            return
+        }
+        if currentUser != nil {
+            try? resetLocalUserToGuest()
+        } else {
+            try? createFreshLocalGuestUser()
+        }
+        if let answerToCarry, !store.isResolved {
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+        }
+        // The child posture for the session that follows (no id, under-13 answer), as the
+        // guest door does at its end.
+        ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
     }
 
     /// FR-60(c) EAGER detection (device pass 2026-08-16, bug 1). Verifies that the anonymous
@@ -2107,20 +2171,28 @@ class FirebaseAuthService: ObservableObject {
 
     /// Resets the current local user to default guest values. Call when switching to a fresh guest experience.
     /// Single place to clear local user profile data for reuse elsewhere (e.g., sign out and switch account).
+    ///
+    /// SRS L95 / L97 / L101 (owner 2026-12-17, "Lets do the small change"): this is the exit
+    /// used in onboarding and quick start whenever a signed-up sign-in, or a moved child's
+    /// sign-in, is left for a new player (the child screen's Start Playing, Continue as Guest,
+    /// Create Account, Sign In Using Different Account, quick start, and the under-13 answer's
+    /// own leave), whether the account was handed back after a reinstall or signed in earlier
+    /// in this onboarding. Profile sign-out and account deletion do not use it. It now makes the same clean start as the guest
+    /// door (`detachAnonymousIdentityLocally`). On a simulator (2026-12-17) the new player kept
+    /// the old account's creation date and profile fields, and a different player came back
+    /// after closing and opening. That the old account's local family, friends and invite rows
+    /// stayed on the phone was read in the code, not seen. Name, avatar, creation date and
+    /// the other inherited fields are reset by `discardInheritedProfile` (a fresh guest gets a
+    /// fresh name and avatar, §3.1.1 item 8), the row is tied to this phone by
+    /// `bindKeptRowToThisDevice`, and `purgeSocialStateForDetachedIdentity` removes the local
+    /// family, family member, join request, share code, friend, invite and trip invite rows
+    /// and stops the cloud listeners; they start again for the next player.
     func resetLocalUserToGuest() throws {
         guard let user = currentUser, let modelContext = modelContext else { return }
-        
-        let deviceId = DeviceIdentifier.getDeviceIdentifier()
-        let newUsername = DeviceIdentifier.generateDefaultUsername(deviceId: deviceId)
-        user.userName = newUsername
-        user.firstName = nil
-        user.lastName = nil
+
+        Self.discardInheritedProfile(of: user)
         user.email = nil
-        user.phoneNumber = nil
         user.firebaseUID = nil
-        user.userImageURL = nil
-        // §3.1.1 item 8: the avatar is identity too — a fresh guest gets a fresh one.
-        user.avatarId = AvatarCatalog.randomGuestAvatarId()
         // §3.1.1 item 8 ROOT CAUSE (2026-09-07): cloud-backed rows carry `id == firebaseUID`.
         // Stripping the row in place left it addressable by the OLD account's uid, and
         // `UserRepository.cacheUsers` upserts by id — so the next peer-profile refresh that
@@ -2130,14 +2202,18 @@ class FirebaseAuthService: ObservableObject {
         // then only ever a peer-cache row again. (Same reassignment `signInAnonymously`
         // performs when a uid lands.)
         user.id = UUID().uuidString
-        user.isUsernameManuallyChanged = false
         user.linkedPlatforms = []
         user.lastDateLoggedIn = nil
         user.lastLoginLocation = []
         user.activeFamilyId = nil
         user.lastUpdated = .now
-        
+        // SRS L97 (2026-12-17): after the new id, before the save, as the guest door does.
+        Self.bindKeptRowToThisDevice(user, in: modelContext)
+
         try modelContext.save()
+        // §3.1.1 item 7 / SRS L101 (2026-12-17): the old account's local family and friends
+        // rows and its uid-keyed cloud channels end with it; gameplay rows stay.
+        LocalUserDataPurgeService.shared.purgeSocialStateForDetachedIdentity()
     }
     
     /// SRS L72 / L56 (item 15, owner 2026-12-14): leaves a restored REGISTERED account before

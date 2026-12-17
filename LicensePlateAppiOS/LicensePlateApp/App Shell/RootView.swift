@@ -431,6 +431,11 @@ struct RootView: View {
         authService.clearUnboundAgeAnswerAtOnboardingStartIfNeeded(
             hasCompletedOnboarding: appCoordinator.hasSeenOnboarding
         )
+        // SRS L101 (2026-12-17): a stored under-13 answer over a signed-up sign-in, with
+        // onboarding not finished, leaves that sign-in before an onboarding screen is chosen.
+        await authService.leaveCredentialedSessionForStoredUnder13AnswerAtStartIfNeeded(
+            hasCompletedOnboarding: appCoordinator.hasSeenOnboarding
+        )
 
         // COPPA F-30 (FR-74(b′) / OD-9(ii)): decided HERE and only here — after
         // `initializeAuthState` has settled the identity, and before the first

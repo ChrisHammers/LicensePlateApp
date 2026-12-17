@@ -406,6 +406,15 @@ struct FR60RestoredIdentityTests {
 
         // A registered session is out of scope: it has credentials, its owner can sign back
         // in, and FR-27 forbids an age answer touching a pre-existing account at all.
+        // Note 2026-12-17 (SRS L101, owner): the FR-27 text forbids DECLARING such an account
+        // a child and HOLDING its writes; a sign-out on this phone does neither, so an
+        // under-13 answer now leaves a signed-up sign-in by a separate rule
+        // (`leavesCredentialedSession`). This rule still never drops one. A reading of the
+        // requirement, not legal advice. For the counsel review: the under-13 answer is kept
+        // across this sign-out. Keeping the answer across a sign-out is older than this change
+        // ("Start Playing" does it since the item 11 follow-up: owner 2026-09-14, committed
+        // 2026-09-16); so is asking the age over a signed-in account in the older onboarding.
+        // The sign-out at the answer itself is new (2026-12-17).
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
             category: .under13, isAnonymousSession: false, isBoundToCurrentAnswer: false,
             isKeychainRestoredSession: false, serverResolvedIsChild: nil
@@ -425,6 +434,62 @@ struct FR60RestoredIdentityTests {
         #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
             category: nil, isAnonymousSession: true, isBoundToCurrentAnswer: false,
             isKeychainRestoredSession: false, serverResolvedIsChild: nil
+        ) == false)
+    }
+
+    /// SRS L101 (owner 2026-12-17: "under 13 answer = clear adult and child"): an under-13
+    /// answer over a signed-up sign-in leaves it. Nothing else does through this rule; a
+    /// credential-less session is `requiresLocalDetach`'s.
+    @Test func anUnder13AnswerOverASignedUpSignInLeavesIt() {
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSession(
+            category: .under13, isCredentialedSession: true
+        ) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSession(
+            category: .teenAdult, isCredentialedSession: true
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSession(
+            category: nil, isCredentialedSession: true
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSession(
+            category: .under13, isCredentialedSession: false
+        ) == false)
+    }
+
+    /// SRS L101: the drop rule was NOT widened. A signed-up session is never dropped by
+    /// `requiresLocalDetach`, at any answer, marker or not, whatever the server says; the
+    /// leave is a separate rule that never marks the account's id as dropped.
+    @Test func theDropRuleStillNeverTakesASignedUpSession() {
+        let categories: [AgeGateCategory?] = [.under13, .teenAdult, nil]
+        let serverAnswers: [Bool?] = [nil, true, false]
+        for category in categories {
+            for isKeychainRestored in [false, true] {
+                for serverAnswer in serverAnswers {
+                    #expect(RestoredIdentityAgeAnswerPolicy.requiresLocalDetach(
+                        category: category, isAnonymousSession: false, isBoundToCurrentAnswer: false,
+                        isKeychainRestoredSession: isKeychainRestored, serverResolvedIsChild: serverAnswer
+                    ) == false)
+                }
+            }
+        }
+    }
+
+    /// SRS L101: the start check (a kill between the stored answer and the sign-out) applies
+    /// the same rule only while onboarding is not finished.
+    @Test func theStartCheckLeavesOnlyBeforeOnboardingIsFinished() {
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+            category: .under13, isCredentialedSession: true, hasCompletedOnboarding: false
+        ) == true)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+            category: .under13, isCredentialedSession: true, hasCompletedOnboarding: true
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+            category: .teenAdult, isCredentialedSession: true, hasCompletedOnboarding: false
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+            category: nil, isCredentialedSession: true, hasCompletedOnboarding: false
+        ) == false)
+        #expect(RestoredIdentityAgeAnswerPolicy.leavesCredentialedSessionAtStart(
+            category: .under13, isCredentialedSession: false, hasCompletedOnboarding: false
         ) == false)
     }
 

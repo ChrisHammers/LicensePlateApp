@@ -56,6 +56,9 @@ struct OnboardingContainerView: View {
                         // account step never offers its buttons on top of that account. The
                         // new guest is then minted in the background, as before (that needs
                         // the network and must not hold the screen).
+                        // Note 2026-12-17 (SRS L101): the step can now also wait for the
+                        // push-token release of the sign-out an under-13 answer makes over a
+                        // signed-up sign-in (bounded; no wait when the phone holds no token).
                         AgeGateView(source: .onboarding) {
                             guard !isFinishingAgeStep else { return }
                             isFinishingAgeStep = true

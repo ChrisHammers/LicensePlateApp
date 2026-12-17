@@ -810,6 +810,8 @@ enum AgeGateSessionStartPolicy {
     ///     "genuinely no information" rebirth.
     ///   - isRegisteredIdentity: defence in depth. FR-27/D-17 forbid the age answer touching
     ///     a registered account at all; a soft sign-out leaves credentials on the row.
+    ///     Note 2026-12-17 (SRS L101): an under-13 answer now ends a signed-up sign-in on this
+    ///     phone (`leavesCredentialedSession`); a reading of FR-27, not legal advice.
     ///   - hasDeviceChildHistory: OD-9(iv) — device child history overrides in all cases.
     ///     Those devices route through FR-74's cooldown, **never a clean re-ask**.
     nonisolated static func requiresImmediateAsk(
@@ -924,6 +926,16 @@ enum RestoredIdentityAgeAnswerPolicy {
     ///   - isAnonymousSession: an uncredentialed session (anonymous or custom-token). A
     ///     registered session is out of scope — it has credentials, its owner can sign back
     ///     in, and FR-27 forbids the age answer touching it at all.
+    ///     Note 2026-12-17 (SRS L101, owner): read against its text, FR-27 forbids DECLARING
+    ///     such an account a child and HOLDING its writes. Ending its sign-in on this phone
+    ///     does neither, so an under-13 answer now leaves a signed-up sign-in
+    ///     (`leavesCredentialedSession`); this rule still never drops one. This is a reading
+    ///     of the requirement, not legal advice; it is for the counsel review. Also for the
+    ///     counsel review: the under-13 answer is kept across this sign-out. Keeping the
+    ///     answer across a sign-out is older than this change ("Start Playing" does it since
+    ///     the item 11 follow-up: owner 2026-09-14, committed 2026-09-16); so is asking the
+    ///     age over a signed-in account in the older onboarding. The sign-out at the answer
+    ///     itself is new (2026-12-17).
     ///   - isBoundToCurrentAnswer: the uid passed through `bindPendingDeclaration` for THIS
     ///     epoch (pending or already declared). A uid this flow provisioned is the normal
     ///     case and must never be detached.
@@ -946,6 +958,35 @@ enum RestoredIdentityAgeAnswerPolicy {
         if category == .under13 { return true }
         guard isKeychainRestoredSession else { return false }
         return serverResolvedIsChild != false
+    }
+
+    /// SRS L101 (owner 2026-12-17: "under 13 answer = clear adult and child (no second checks
+    /// needed)"): an under-13 answer over a SIGNED-UP (credentialed) sign-in leaves that
+    /// sign-in on this phone now: ANY signed-up sign-in live at that answer, whether the
+    /// Keychain handed it back or it was made earlier in this onboarding (2026-12-17). Before
+    /// this, such a sign-in stayed live under the child screen until "Start Playing", so
+    /// "Join a Family" acted as the adult. Leaving is a sign-out on this phone only: the only
+    /// write to the account is the push-token release every sign-out makes, its id is never
+    /// marked as dropped (its owner can sign in again), and no account is made for the child.
+    /// A credential-less session is not this rule's: `requiresLocalDetach` handles it.
+    static func leavesCredentialedSession(
+        category: AgeGateCategory?,
+        isCredentialedSession: Bool
+    ) -> Bool {
+        category == .under13 && isCredentialedSession
+    }
+
+    /// SRS L101 (2026-12-17): the same rule once at app start, while onboarding is not
+    /// finished. The answer is stored before the sign-out, so a kill in between (or a phone
+    /// already in that state when this build lands) would bring the child screen back over the
+    /// signed-in adult. A finished onboarding is never touched here.
+    static func leavesCredentialedSessionAtStart(
+        category: AgeGateCategory?,
+        isCredentialedSession: Bool,
+        hasCompletedOnboarding: Bool
+    ) -> Bool {
+        guard !hasCompletedOnboarding else { return false }
+        return leavesCredentialedSession(category: category, isCredentialedSession: isCredentialedSession)
     }
 
     /// SRS L71 (owner 2026-12-14): "Create Account doesn't care about the guest account at
