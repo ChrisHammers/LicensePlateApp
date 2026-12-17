@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as admin from "firebase-admin";
+import { FOUNDER_TAG } from "./founderEntitlementCore";
 import {
   SIGNED_UP_EQUIVALENT_TAG,
   familyMembershipGrantUserUpdate,
@@ -160,5 +161,51 @@ describe("familyMembershipGrantUserUpdate FR-85 capability grant", () => {
     expect(
       familyMembershipLeaveUserUpdate({ isRetiredGeneral: false })
     ).not.toHaveProperty("entitlementTags");
+  });
+});
+
+/**
+ * SRS L96 (owner 2026-12-16): a child gets Founder at consent when the programme is running.
+ * The caller decides; this builder puts both tags in ONE arrayUnion, so the consent stays
+ * one update of users/{child}.
+ */
+describe("familyMembershipGrantUserUpdate L96 founder at consent", () => {
+  const arrayUnion = admin.firestore.FieldValue.arrayUnion;
+
+  it("a child grant with the founder option carries both tags in one arrayUnion", () => {
+    const update = familyMembershipGrantUserUpdate({
+      familyId: "fam1",
+      isRetiredGeneral: false,
+      isChild: true,
+      founder: true,
+    });
+    const tags = update.entitlementTags as admin.firestore.FieldValue;
+    expect(tags.isEqual(arrayUnion(SIGNED_UP_EQUIVALENT_TAG, FOUNDER_TAG))).toBe(true);
+    expect(tags.isEqual(arrayUnion(SIGNED_UP_EQUIVALENT_TAG))).toBe(false);
+  });
+
+  it("a child grant without it, or with founder false, carries only the consent tag", () => {
+    for (const founder of [undefined, false]) {
+      const tags = familyMembershipGrantUserUpdate({
+        familyId: "fam1",
+        isRetiredGeneral: false,
+        isChild: true,
+        founder,
+      }).entitlementTags as admin.firestore.FieldValue;
+      expect(tags.isEqual(arrayUnion(SIGNED_UP_EQUIVALENT_TAG))).toBe(true);
+    }
+  });
+
+  it("a non-child grant never gets founder, even with the option", () => {
+    for (const isChild of [false, undefined]) {
+      expect(
+        familyMembershipGrantUserUpdate({
+          familyId: "fam1",
+          isRetiredGeneral: false,
+          isChild,
+          founder: true,
+        })
+      ).not.toHaveProperty("entitlementTags");
+    }
   });
 });

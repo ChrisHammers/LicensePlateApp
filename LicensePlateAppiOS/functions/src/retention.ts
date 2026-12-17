@@ -50,6 +50,7 @@ import {
   sweepInactiveAccounts,
 } from "./inactiveAccountRetention";
 import { finishInterruptedClosingsPass } from "./interruptedClosings";
+import { runFounderAtConsentFailuresPassWithinBudget } from "./founderAtConsentFailures";
 import { sendTransactionalEmail } from "./utils/email";
 import {
   ageLocationPayloadsOnEndedTrips,
@@ -313,6 +314,12 @@ export const purgeExpiredAuditLogs = functions
  * deletions that stopped more than a day ago (report only: never deletes), and send ONE alert
  * e-mail (counts only) to support@roadtriproyale.com after the first failed night. Logic in
  * `interruptedClosings.ts`. Not part of the detection-only consent check above.
+ *
+ * SRS L96 (owner 2026-12-16): a SECOND pass, after the closings pass, counts the consents
+ * that went through without the Founder decision and sends its own counts-only e-mail
+ * (founderAtConsentFailures.ts). It runs in `finally`, in its own guard and time budget: it
+ * never throws and cannot stop, delay or change the closings pass, and it still runs on a
+ * night the closings pass threw (that error is still the run's result).
  */
 export const finishInterruptedClosings = functions
   .runWith({
@@ -322,20 +329,33 @@ export const finishInterruptedClosings = functions
   .pubsub.schedule(RETENTION_SCHEDULE)
   .timeZone(RETENTION_TIME_ZONE)
   .onRun(async () => {
-    const result = await finishInterruptedClosingsPass(db, {
-      nowMillis: Date.now(),
-      envLabel: alertEmailEnvLabel.value(),
-      apiKey: resendApiKey.value(),
-      from: welcomeEmailFrom.value(),
-      sendEmail: (params) => sendTransactionalEmail(params),
-    });
-    functions.logger.info("retention: interrupted closings pass", {
-      finished: result.finishedFamilyIds.length,
-      stuckFamilies: result.stuckFamilies.length,
-      unproved: result.unprovedFamilyIds.length,
-      notAttempted: result.notAttemptedFamilyIds.length,
-      stuckAccounts: result.stuckAccounts.length,
-      alert: result.alert,
-    });
+    try {
+      const result = await finishInterruptedClosingsPass(db, {
+        nowMillis: Date.now(),
+        envLabel: alertEmailEnvLabel.value(),
+        apiKey: resendApiKey.value(),
+        from: welcomeEmailFrom.value(),
+        sendEmail: (params) => sendTransactionalEmail(params),
+      });
+      functions.logger.info("retention: interrupted closings pass", {
+        finished: result.finishedFamilyIds.length,
+        stuckFamilies: result.stuckFamilies.length,
+        unproved: result.unprovedFamilyIds.length,
+        notAttempted: result.notAttemptedFamilyIds.length,
+        stuckAccounts: result.stuckAccounts.length,
+        alert: result.alert,
+      });
+    } finally {
+      const founderPass = await runFounderAtConsentFailuresPassWithinBudget(db, () => ({
+        nowMillis: Date.now(),
+        envLabel: alertEmailEnvLabel.value(),
+        apiKey: resendApiKey.value(),
+        from: welcomeEmailFrom.value(),
+        sendEmail: (params) => sendTransactionalEmail(params),
+      }));
+      functions.logger.info("retention: founder at consent failures pass", {
+        result: founderPass,
+      });
+    }
     return null;
   });

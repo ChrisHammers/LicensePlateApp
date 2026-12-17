@@ -320,7 +320,9 @@ describe("FR-60(c): admission clears the redemption-window marker", () => {
     expect(outcome.committed).toBe(true);
 
     const kid = db().store.get("users/kid")!;
-    expect(kid.entitlementTags).toEqual({ __arrayUnion__: ["signedUpEquivalent"] });
+    // L96 (owner 2026-12-16): this test database has no founder_program record, so the
+    // programme counts as running and the same arrayUnion also carries "founder".
+    expect(kid.entitlementTags).toEqual({ __arrayUnion__: ["signedUpEquivalent", "founder"] });
     // The prohibited implementation: `isRegistered` drives search indexing (FR-70/FR-11).
     expect(kid.isRegistered).toBeUndefined();
   });

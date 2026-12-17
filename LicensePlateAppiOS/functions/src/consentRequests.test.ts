@@ -25,7 +25,23 @@ const holder = vi.hoisted(() => ({
   deletedAuthUsers: [] as string[],
   sentPushes: [] as Array<Record<string, any>>,
   sentEmails: [] as Array<Record<string, any>>,
+  // L96 (owner 2026-12-16): every call of the failure log step, with its arguments.
+  founderLogCalls: [] as unknown[][],
 }));
+
+// L96: the real log step, watched (functions.logger cannot be spied).
+vi.mock("./founderAtConsentFailures", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./founderAtConsentFailures")>();
+  return {
+    ...original,
+    logFounderDecisionFailedAtConsent: (
+      ...args: Parameters<typeof original.logFounderDecisionFailedAtConsent>
+    ) => {
+      holder.founderLogCalls.push(args);
+      return original.logFounderDecisionFailedAtConsent(...args);
+    },
+  };
+});
 
 // The onCreate trigger's provider call: captured, never sent.
 vi.mock("./utils/email", () => ({
@@ -65,6 +81,7 @@ vi.mock("firebase-admin", async () => {
 });
 
 import type { FakeFirestore } from "./testSupport/fakeFirestore";
+import { FOUNDER_CONSENT_FAILURES_COLLECTION } from "./founderAtConsentFailures";
 import {
   approveFamilyJoinRequest_CaptainStep,
   createFamily,
@@ -79,6 +96,7 @@ import {
   createMemberFlagConsentRequest,
   confirmationFailurePage,
   confirmParentalConsent,
+  deliverConsentPlusNotices,
   consentConfirmedPage,
   consentEndpointPage,
   onConsentRequestCreatedSendEmail,
@@ -226,6 +244,7 @@ beforeEach(() => {
   holder.deletedAuthUsers.length = 0;
   holder.sentPushes.length = 0;
   holder.sentEmails.length = 0;
+  holder.founderLogCalls.length = 0;
 
   db().seed("users/captain", { userName: "Captain" });
   db().seed("users/captain/private/contact", { email: "captain@example.com" });
@@ -3065,5 +3084,426 @@ describe("L41: the plus notice's outcome is also one consent audit row, ids only
     seedConfirmed();
     await purgeFinishedConsentRequests(db() as never, Date.now());
     expect(plusNoticeRows()).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SRS L96 (owner 2026-12-16): Founder at consent
+// ---------------------------------------------------------------------------
+
+describe("L96: a child gets Founder at consent while the programme runs", () => {
+  const PROGRAM_PATH = "app_config/founder_program";
+  const CONSENT_ONLY = { __arrayUnion__: ["signedUpEquivalent"] };
+  const BOTH_TAGS = { __arrayUnion__: ["signedUpEquivalent", "founder"] };
+
+  /** Every document in the mark collection (owner 2026-12-16: the mark, by consent id). */
+  const marks = () =>
+    db().docPathsMatching((path) => path.startsWith(`${FOUNDER_CONSENT_FAILURES_COLLECTION}/`));
+  const liveConsentRequestId = (familyId: string) =>
+    findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!.requestId;
+
+  /** The real commit at a chosen consent time (the endpoint passes Date.now()). */
+  async function confirmAt(familyId: string, nowMillis: number) {
+    const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+    const data = found.data;
+    const request: ConfirmableRequest = {
+      familyId,
+      childUserId: "kid",
+      joinRequestId: data.joinRequestId as string,
+      guardianUid: data.guardianUid as string,
+      guardianRole: (data.guardianRole as string) ?? "captain",
+      newRole: (data.newRole as string) ?? "scout",
+      expectedAgeOutYearMonth: null,
+      assuranceLevel: 1,
+      kind: "join_admission",
+    };
+    return commitGuardianConfirmation(
+      db() as never,
+      db().collection(CONSENT_REQUESTS_COLLECTION).doc(found.requestId) as never,
+      request,
+      nowMillis
+    );
+  }
+
+  it("no programme record (the programme counts as on): both tags, in the one update", async () => {
+    const { familyId } = await childAwaiting();
+    const outcome = await confirmGuardianConsent(db(), { familyId, childUserId: "kid" });
+    expect(outcome).toEqual({ committed: true });
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(BOTH_TAGS);
+    // No document of its own and no audit row for the tag.
+    expect(
+      [...db().store.values()].filter((d) => d.eventType === "founder_entitlement_granted")
+    ).toEqual([]);
+    expect(db().store.get(PROGRAM_PATH)).toBeUndefined();
+    // A healthy consent: no mark, no failure log line.
+    expect(marks()).toEqual([]);
+    expect(holder.founderLogCalls).toEqual([]);
+  });
+
+  it("enabled false: only the consent tag", async () => {
+    db().seed(PROGRAM_PATH, { enabled: false });
+    const { familyId } = await childAwaiting();
+    expect((await confirmGuardianConsent(db(), { familyId, childUserId: "kid" })).committed).toBe(true);
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+  });
+
+  it("endsAt before the consent's time: only the consent tag", async () => {
+    const now = Date.now();
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: now - 1 });
+    const { familyId } = await childAwaiting();
+    expect(await confirmAt(familyId, now)).toEqual({ committed: true });
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+  });
+
+  it("endsAt after the consent's time: both tags", async () => {
+    const now = Date.now();
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: new Date(now + 1).toISOString() });
+    const { familyId } = await childAwaiting();
+    expect(await confirmAt(familyId, now)).toEqual({ committed: true });
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(BOTH_TAGS);
+  });
+
+  it("endsAt exactly the consent's time: ended, as isFounderProgramActive rules (endsAt <= now)", async () => {
+    const now = Date.now();
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: now });
+    const { familyId } = await childAwaiting();
+    expect(await confirmAt(familyId, now)).toEqual({ committed: true });
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+  });
+
+  it("a badly typed endsAt (the parse throws): the consent still commits, consent tag only, the code returned and the mark written", async () => {
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+    const { familyId, requestId } = await childAwaiting();
+    const consentRequestId = liveConsentRequestId(familyId);
+    const now = Date.now() - 5_000;
+    const outcome = await confirmAt(familyId, now);
+    expect(outcome).toEqual({ committed: true, founderDecisionError: "parse_failed" });
+    const kid = db().store.get("users/kid")!;
+    expect(kid.entitlementTags).toEqual(CONSENT_ONLY);
+    expect(kid.activeFamilyId).toBe(familyId);
+    expect(db().store.get(`families/${familyId}/members/kid`)?.isChild).toBe(true);
+    expect(db().store.get(`families/${familyId}/pending/${requestId}`)?.status).toBe("approved");
+    // The mark, against the consent request id: the consent's time and a fixed code, nothing else.
+    expect(marks()).toEqual([`${FOUNDER_CONSENT_FAILURES_COLLECTION}/${consentRequestId}`]);
+    expect(db().store.get(`${FOUNDER_CONSENT_FAILURES_COLLECTION}/${consentRequestId}`)).toEqual({
+      founderDecisionFailedAtMillis: now,
+      founderDecisionErrorCode: "parse_failed",
+    });
+    // One log line, called with the code and the consent's time only.
+    expect(holder.founderLogCalls).toEqual([["parse_failed", now]]);
+    // The commit sends nothing: the nightly job tells support (founderAtConsentFailures.ts).
+    expect(holder.sentEmails).toEqual([]);
+  });
+
+  it("a programme record that cannot be READ: the consent still commits, consent tag only, code read_failed", async () => {
+    const { FakeTransaction } = await import("./testSupport/fakeFirestore");
+    const original = FakeTransaction.prototype.get;
+    const spy = vi
+      .spyOn(FakeTransaction.prototype, "get")
+      .mockImplementation(function (this: unknown, ref: any) {
+        if (ref?.path === PROGRAM_PATH) {
+          return Promise.reject(new Error(`read failed at users/kid in families/x`));
+        }
+        return (original as any).call(this, ref);
+      });
+    try {
+      const { familyId } = await childAwaiting();
+      const consentRequestId = liveConsentRequestId(familyId);
+      const now = Date.now();
+      const outcome = await confirmAt(familyId, now);
+      expect(outcome).toEqual({ committed: true, founderDecisionError: "read_failed" });
+      expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+      expect(db().store.get(`${FOUNDER_CONSENT_FAILURES_COLLECTION}/${consentRequestId}`)).toEqual({
+        founderDecisionFailedAtMillis: now,
+        founderDecisionErrorCode: "read_failed",
+      });
+      // No id and no raw error text reaches the log step.
+      expect(holder.founderLogCalls).toEqual([["read_failed", now]]);
+      const logged = JSON.stringify(holder.founderLogCalls);
+      for (const forbidden of [consentRequestId, familyId, "kid", "read failed", "users/"]) {
+        expect(logged).not.toContain(forbidden);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("the mark is in the very commit that holds the consent, not a later write (review 2026-12-16)", async () => {
+    // Look at the database the moment each transaction commits: the first commit that shows
+    // the child in the family must already show the mark. A mark written after the commit
+    // (a separate set) would pass the failed-commit test below but fails here.
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+    const { familyId } = await childAwaiting();
+    const consentRequestId = liveConsentRequestId(familyId);
+    const markPath = `${FOUNDER_CONSENT_FAILURES_COLLECTION}/${consentRequestId}`;
+    const { FakeTransaction } = await import("./testSupport/fakeFirestore");
+    const original = FakeTransaction.prototype.commit;
+    const seen: Array<{ consent: boolean; mark: boolean }> = [];
+    const spy = vi.spyOn(FakeTransaction.prototype, "commit").mockImplementation(function (this: unknown) {
+      (original as any).call(this);
+      seen.push({
+        consent: db().store.get("users/kid")?.activeFamilyId === familyId,
+        mark: db().store.get(markPath) !== undefined,
+      });
+    });
+    try {
+      expect(await confirmAt(familyId, Date.now())).toEqual({ committed: true, founderDecisionError: "parse_failed" });
+    } finally {
+      spy.mockRestore();
+    }
+    const first = seen.find((commit) => commit.consent);
+    expect(first).toEqual({ consent: true, mark: true });
+  });
+
+  it("the mark rides the consent's own commit: a failed commit leaves neither the consent nor the mark", async () => {
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+    const { familyId } = await childAwaiting();
+    db().failNextCommit({ message: "commit refused" });
+    await expect(confirmAt(familyId, Date.now())).rejects.toThrow("commit refused");
+    expect(db().store.get("users/kid")?.activeFamilyId).not.toBe(familyId);
+    expect(marks()).toEqual([]);
+    expect(holder.founderLogCalls).toEqual([]);
+  });
+
+  it("the mark survives the strip and the deletion of its consent request (R5)", async () => {
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+    const { familyId } = await childAwaiting();
+    const consentRequestId = liveConsentRequestId(familyId);
+    const now = Date.now();
+    await confirmAt(familyId, now);
+    const markPath = `${FOUNDER_CONSENT_FAILURES_COLLECTION}/${consentRequestId}`;
+    const mark = db().store.get(markPath);
+    const requestRef = db().collection(CONSENT_REQUESTS_COLLECTION).doc(consentRequestId) as never;
+
+    // The follow-up notice goes out while the link is still live: the request is stripped.
+    expect(
+      await finishConsentRequest(db() as never, requestRef, {
+        nowMillis: now + 1,
+        patch: { plusNoticeSentAtMillis: now + 1 },
+      })
+    ).toBe("strip");
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${consentRequestId}`)?.strippedAtMillis).toBe(now + 1);
+    expect(db().store.get(markPath)).toEqual(mark);
+
+    // The link lapses: the tombstone is deleted, the mark stays until the owner's fix.
+    const expiresAt = db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${consentRequestId}`)!.expiresAtMillis as number;
+    expect(await finishConsentRequest(db() as never, requestRef, { nowMillis: expiresAt + 1 })).toBe("delete");
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${consentRequestId}`)).toBeUndefined();
+    expect(db().store.get(markPath)).toEqual(mark);
+  });
+
+  it("uses the consent's own time, not the wall clock (review 2026-12-16)", async () => {
+    // Ended a day ago by the wall clock, still running at a consent two days ago: the
+    // consent's time decides. With `new Date()` in place of the consent time this fails.
+    const day = 24 * 60 * 60 * 1000;
+    db().seed(PROGRAM_PATH, { enabled: true, endsAt: Date.now() - day });
+    const { familyId } = await childAwaiting();
+    expect(await confirmAt(familyId, Date.now() - 2 * day)).toEqual({ committed: true });
+    expect(db().store.get("users/kid")?.entitlementTags).toEqual(BOTH_TAGS);
+  });
+
+  describe("member_flag (a member marked as a child later) gets no founder tag (review 2026-12-16)", () => {
+    function seedFlaggedMember(): void {
+      db().seed("families/famM", { name: "The Ms", creatorId: "captain", status: "active" });
+      db().seed("families/famM/members/captain", { role: "creator" });
+      db().seed("users/flagged", {
+        userName: "Flagged",
+        isChildAccount: true,
+        activeFamilyId: "famM",
+        entitlementTags: ["signedUpEquivalent"],
+      });
+      db().seed("families/famM/members/flagged", { role: "scout", isChild: true, consentPending: true });
+      db().seed(`${CONSENT_REQUESTS_COLLECTION}/mfL96`, {
+        kind: "member_flag",
+        familyId: "famM",
+        childUserId: "flagged",
+        guardianUid: "captain",
+        guardianRole: "creator",
+        guardianEmail: "captain@example.com",
+        expectedAgeOutYearMonth: 203801,
+        status: "pending",
+        expiresAtMillis: Date.now() + 60_000,
+        method: "email_plus",
+        assuranceLevel: 1,
+        ...launchEvidence(),
+      });
+    }
+
+    it.each([
+      ["the programme running (no record)", undefined],
+      ["a badly typed record", { enabled: true, endsAt: { toDate: "not a function" } }],
+    ])("%s: tags unchanged, no founderDecisionError", async (_label, record) => {
+      if (record) db().seed(PROGRAM_PATH, record);
+      seedFlaggedMember();
+      const outcome = await confirmGuardianConsent(db(), { familyId: "famM", childUserId: "flagged" });
+      expect(outcome).toEqual({ committed: true });
+      expect(db().store.get("users/flagged")?.entitlementTags).toEqual(["signedUpEquivalent"]);
+      expect(db().store.get("users/flagged/private/guardianship")?.familyId).toBe("famM");
+      expect(marks()).toEqual([]);
+    });
+  });
+
+  describe("every refusal is unchanged and writes no founder tag (programme running)", () => {
+    const cases: Array<[string, (familyId: string, requestId: string) => void]> = [
+      ["child_gone", () => db().store.delete("users/kid")],
+      ["already_member", (familyId) =>
+        db().store.set("users/kid", { ...db().store.get("users/kid")!, activeFamilyId: familyId })],
+      ["other_family", () =>
+        db().store.set("users/kid", { ...db().store.get("users/kid")!, activeFamilyId: "elsewhere" })],
+      ["row_gone", (familyId, requestId) => {
+        const rowPath = `families/${familyId}/pending/${requestId}`;
+        db().store.set(rowPath, { ...db().store.get(rowPath)!, status: "declined" });
+      }],
+      ["missing_age_out_marker", () => {
+        const { ageOutYearMonth: _drop, ...rest } = db().store.get("users/kid")!;
+        void _drop;
+        db().store.set("users/kid", rest);
+      }],
+      ["scope_selection_invalid", (familyId) => {
+        const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+        const path = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+        db().store.set(path, { ...db().store.get(path)!, scopeVector: "corrupt" });
+      }],
+    ];
+
+    it.each(cases)("%s (with a badly typed record: still no mark, no log line)", async (reason, breakIt) => {
+      db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+      const { familyId, requestId } = await childAwaiting();
+      breakIt(familyId, requestId);
+      const outcome = await confirmGuardianConsent(db(), { familyId, childUserId: "kid" });
+      expect(outcome).toEqual({ committed: false, reason });
+      expect(db().store.get("users/kid")?.entitlementTags).toBeUndefined();
+      expect(marks()).toEqual([]);
+      expect(holder.founderLogCalls).toEqual([]);
+    });
+
+    it("request_not_pending (a second click): the first commit's tags only, nothing more", async () => {
+      const { familyId } = await childAwaiting();
+      const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+      expect((await confirmGuardianConsent(db(), { familyId, childUserId: "kid" })).committed).toBe(true);
+      const before = db().store.get("users/kid");
+      // A badly typed record now must not produce an error on a refusal either.
+      db().seed(PROGRAM_PATH, { endsAt: { toDate: 1 } });
+      const again = await commitGuardianConfirmation(
+        db() as never,
+        db().collection(CONSENT_REQUESTS_COLLECTION).doc(found.requestId) as never,
+        {
+          familyId,
+          childUserId: "kid",
+          joinRequestId: found.data.joinRequestId as string,
+          guardianUid: "captain",
+          guardianRole: "creator",
+          newRole: "scout",
+          expectedAgeOutYearMonth: null,
+          assuranceLevel: 1,
+          kind: "join_admission",
+        },
+        Date.now()
+      );
+      expect(again).toEqual({ committed: false, reason: "request_not_pending" });
+      expect(db().store.get("users/kid")).toEqual(before);
+      expect(marks()).toEqual([]);
+      expect(holder.founderLogCalls).toEqual([]);
+    });
+  });
+
+  describe("the endpoint: no e-mail and no secret; the mark is the record (owner 2026-12-16)", () => {
+    function fakeResponse() {
+      const calls: { statusCode?: number; body?: string } = {};
+      const res = {
+        set: () => res,
+        status(code: number) {
+          calls.statusCode = code;
+          return res;
+        },
+        send(body: string) {
+          calls.body = body;
+          return res;
+        },
+      };
+      return { res, calls };
+    }
+
+    async function postLive(familyId: string) {
+      const found = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!;
+      const from = `${CONSENT_REQUESTS_COLLECTION}/${found.requestId}`;
+      db().store.set(`${CONSENT_REQUESTS_COLLECTION}/reqfounder`, db().store.get(from)!);
+      db().store.delete(from);
+      const token = formatConsentToken("reqfounder", found.data.pendingLinkNonce as string);
+      const { res, calls } = fakeResponse();
+      await confirmParentalConsent({ method: "POST", body: { t: token }, query: {} } as never, res as never);
+      return calls;
+    }
+
+    const supportEmails = () => holder.sentEmails.filter((e) => e.to === "support@roadtriproyale.com");
+
+    it("holds no secret: a plain onRequest, as before L96", () => {
+      const endpoint = (confirmParentalConsent as unknown as { __endpoint: Record<string, unknown> }).__endpoint;
+      expect(endpoint.httpsTrigger).toBeDefined();
+      expect(endpoint.secretEnvironmentVariables ?? []).toEqual([]);
+      // The probe sees secrets where they are bound (the plus-notice job holds both).
+      const plus = (deliverConsentPlusNotices as unknown as { __endpoint: Record<string, unknown> }).__endpoint;
+      expect((plus.secretEnvironmentVariables as Array<{ key: string }>).map((s) => s.key).sort()).toEqual([
+        "RESEND_API_KEY",
+        "WELCOME_EMAIL_FROM",
+      ]);
+    });
+
+    it("a working programme record: 200, both tags, no mark, no support e-mail", async () => {
+      const { familyId } = await childAwaiting();
+      const calls = await postLive(familyId);
+      expect(calls.statusCode).toBe(200);
+      expect(db().store.get("users/kid")?.entitlementTags).toEqual(BOTH_TAGS);
+      expect(marks()).toEqual([]);
+      expect(supportEmails()).toEqual([]);
+    });
+
+    it("a badly typed record: 200, consent tag only, the mark against the request id, no e-mail at all", async () => {
+      db().seed(PROGRAM_PATH, { enabled: true, endsAt: { toDate: "not a function" } });
+      const { familyId } = await childAwaiting();
+      const before = Date.now();
+      const sentBefore = holder.sentEmails.length;
+      const calls = await postLive(familyId);
+      expect(calls.statusCode).toBe(200);
+      expect(db().store.get("users/kid")?.activeFamilyId).toBe(familyId);
+      expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+      expect(marks()).toEqual([`${FOUNDER_CONSENT_FAILURES_COLLECTION}/reqfounder`]);
+      const mark = db().store.get(`${FOUNDER_CONSENT_FAILURES_COLLECTION}/reqfounder`)!;
+      expect(Object.keys(mark).sort()).toEqual(["founderDecisionErrorCode", "founderDecisionFailedAtMillis"]);
+      expect(mark.founderDecisionErrorCode).toBe("parse_failed");
+      expect(mark.founderDecisionFailedAtMillis).toBeGreaterThanOrEqual(before);
+      expect(holder.sentEmails.length).toBe(sentBefore);
+      expect(holder.founderLogCalls).toEqual([["parse_failed", mark.founderDecisionFailedAtMillis]]);
+    });
+
+    it("the programme on writes exactly what it writes when off: same count, same documents, one audit row (review 2026-12-16)", async () => {
+      // The tag rides in the one existing update of users/kid: no second write, no new
+      // document, no audit row of its own, anywhere in the endpoint.
+      const seeded = new Map([...db().store.entries()].map(([k, v]) => [k, structuredClone(v)]));
+      const shapes: Array<{ writes: number; paths: string[] }> = [];
+      for (const record of [undefined, { enabled: false }]) {
+        db().store.clear();
+        for (const [k, v] of seeded) db().store.set(k, structuredClone(v));
+        if (record) db().seed(PROGRAM_PATH, record);
+        const { familyId } = await childAwaiting();
+        const before = new Map([...db().store.entries()].map(([k, v]) => [k, JSON.stringify(v)]));
+        const writesBefore = db().writeCount;
+        expect((await postLive(familyId)).statusCode).toBe(200);
+        const changed = [...before.keys(), ...db().store.keys()].filter(
+          (k, i, all) =>
+            all.indexOf(k) === i && before.get(k) !== JSON.stringify(db().store.get(k) ?? null)
+        );
+        const auditRows = changed.filter((k) => k.startsWith("audit_logs/"));
+        expect(auditRows).toHaveLength(1);
+        expect(db().store.get(auditRows[0])?.subjectId).toBe("kid");
+        expect(db().store.get(auditRows[0])?.eventType).toBe("AUDIT_PARENTAL_CONSENT_GRANTED");
+        shapes.push({
+          writes: db().writeCount - writesBefore,
+          paths: changed.map((k) => k.split(familyId).join("F").replace(/auto_\d+/g, "auto")).sort(),
+        });
+      }
+      expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
+      expect(shapes[0]).toEqual(shapes[1]);
+    });
   });
 });

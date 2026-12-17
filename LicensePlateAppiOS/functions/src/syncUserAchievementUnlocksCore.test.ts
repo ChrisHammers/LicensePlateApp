@@ -127,6 +127,32 @@ describe("evaluateCandidateForSync", () => {
     expect(result.kind).toBe("accepted");
   });
 
+  // SRS L96 (owner 2026-12-16): a child gets the founder tag at consent; the same server check
+  // then accepts the Founder achievement for them, and it carries no XP.
+  it("accepts founder for a consented child whose record holds the tag, with 0 XP", () => {
+    const childRecord = {
+      isChildAccount: true,
+      activeFamilyId: "fam1",
+      wasEverInFamily: true,
+      entitlementTags: ["signedUpEquivalent", "founder"],
+    };
+    const ctx = buildEvaluationContextFromFirestore({}, false, undefined, childRecord, {});
+    const result = evaluateCandidateForSync("founder", 1, ctx, achievementCatalogEntry);
+    expect(result.kind).toBe("accepted");
+    if (result.kind !== "accepted") return;
+    expect(result.entry.xpReward).toBe(0);
+    const plan = planAchievementSyncTransaction({
+      userId: "child1",
+      achievementId: "founder",
+      entry: result.entry,
+      progressToStore: result.progressToStore,
+      existingAchievementExists: false,
+      existingAchievementData: undefined,
+      progressionData: {},
+    });
+    expect(plan.progressionWrite.shouldIncrementXp).toBe(false);
+  });
+
   it("rejects candidates that fail server evaluation", () => {
     const result = evaluateCandidateForSync("first_win", 1, baseContext(), achievementCatalogEntry);
     expect(result).toEqual({ kind: "rejected" });

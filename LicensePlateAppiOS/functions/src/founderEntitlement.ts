@@ -12,6 +12,14 @@ import {
 
 const db = admin.firestore();
 
+/**
+ * Founder for accounts with a sign-in method. SRS L96 (owner 2026-12-16): a CHILD gets the
+ * "founder" tag at parental consent instead, in `commitGuardianConfirmation`
+ * (consentRequests.ts), when the programme is running at the consent's time. Not through this
+ * callable: it still refuses callers with no sign-in method (a consented child is anonymous, a
+ * transferred child holds a custom token). Both read the same app_config/founder_program
+ * record with the same parse and rule.
+ */
 export const ensureFounderEntitlementIfEligible = enforcedCallable(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError("unauthenticated", "User must be authenticated");
@@ -23,6 +31,7 @@ export const ensureFounderEntitlementIfEligible = enforcedCallable(async (data, 
   // therefore UNCHANGED for every population — a child was ineligible before the transfer and
   // stays ineligible after it. The `reason` slug stays "anonymous" so the existing analytics
   // and audit consumers keep classifying this outcome exactly as they do today.
+  // L96 (owner 2026-12-16): children now get Founder at consent instead (see the header).
   if (isUncredentialedCaller(context)) {
     return { outcome: "ineligible", reason: "anonymous" };
   }

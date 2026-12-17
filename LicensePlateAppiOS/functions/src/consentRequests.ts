@@ -100,6 +100,13 @@ import {
   stageJoinRequestRetirement,
 } from "./pendingJoinRequestExpiry";
 import { finishConsentRequest } from "./admissionRequestRetention";
+import { isFounderProgramActive, parseFounderProgramConfig } from "./founderEntitlementCore";
+import {
+  FOUNDER_CONSENT_FAILURES_COLLECTION,
+  founderDecisionFailureMark,
+  logFounderDecisionFailedAtConsent,
+  type FounderDecisionErrorCode,
+} from "./founderAtConsentFailures";
 
 const resendApiKey = defineSecret("RESEND_API_KEY");
 const welcomeEmailFrom = defineSecret("WELCOME_EMAIL_FROM");
@@ -658,18 +665,61 @@ export interface ConfirmableRequest {
 }
 
 /**
+ * SRS L96 (owner 2026-12-16): is the Founder programme running at the consent's own time
+ * ("Fine using the consents time frame, if a child.")? Reads the same record
+ * `ensureFounderEntitlementIfEligible` reads, with the same parse and rule (a missing record
+ * = running, no end date). Never throws: a failed read or parse comes back as an error
+ * code, and the consent then commits without the founder tag ("Agreed, founder program can
+ * fail."). Only the fixed code is kept, never the error text: the text can hold a document
+ * path (owner 2026-12-16, "I don't want the account id in the email.").
+ */
+async function readFounderProgramAtConsent(
+  db: Firestore,
+  tx: admin.firestore.Transaction,
+  nowMillis: number
+): Promise<{ active: boolean; errorCode: FounderDecisionErrorCode | null }> {
+  let snap: admin.firestore.DocumentSnapshot;
+  try {
+    snap = await tx.get(db.collection("app_config").doc("founder_program"));
+  } catch {
+    return { active: false, errorCode: "read_failed" };
+  }
+  try {
+    const consentTime = new Date(nowMillis);
+    const config = parseFounderProgramConfig(snap.data(), consentTime);
+    return { active: isFounderProgramActive(config, consentTime), errorCode: null };
+  } catch {
+    return { active: false, errorCode: "parse_failed" };
+  }
+}
+
+/**
  * The FR-64 single transaction. Everything admission means happens here or not at all:
  * consent audit row + guardianship record + member doc + `activeFamilyId` + row
  * approved + request confirmed. AGEOUT FR-110(b): the consent record REQUIRES
  * `ageOutYearMonth` (stamped on `users/{uid}` at declaration); a child doc without one
  * refuses to confirm rather than minting an incomplete record.
+ *
+ * SRS L96 (owner 2026-12-16): the same commit gives the child the "founder" tag when the
+ * Founder programme is running at `nowMillis`. If the programme record cannot be read or
+ * parsed, the consent commits without the tag and `founderDecisionError` carries the error
+ * code. The same transaction then writes the mark `founder_consent_failures/{request id}`
+ * (time and code only; owner 2026-12-16, "Maybe hold it against the consent id"), so the
+ * mark exists exactly when such a consent went through; the nightly job
+ * `finishInterruptedClosings` counts the marks and e-mails support (founderAtConsentFailures.ts).
+ * Only a committed consent carries the code, and one log line with no id is written once,
+ * after the commit.
  */
 export async function commitGuardianConfirmation(
   db: Firestore,
   requestRef: admin.firestore.DocumentReference,
   request: ConfirmableRequest,
   nowMillis: number
-): Promise<{ committed: boolean; reason?: string }> {
+): Promise<{
+  committed: boolean;
+  reason?: string;
+  founderDecisionError?: FounderDecisionErrorCode;
+}> {
   if (request.kind === CONSENT_REQUEST_KIND.memberFlag) {
     return commitMemberFlagConfirmation(db, requestRef, request, nowMillis);
   }
@@ -683,11 +733,12 @@ export async function commitGuardianConfirmation(
   const guardianshipRef = childRef.collection("private").doc("guardianship");
   const auditRef = db.collection("audit_logs").doc();
 
-  return db.runTransaction(async (tx) => {
-    const [childDoc, rowDoc, freshRequest] = await Promise.all([
+  const outcome = await db.runTransaction(async (tx) => {
+    const [childDoc, rowDoc, freshRequest, founderProgram] = await Promise.all([
       tx.get(childRef),
       tx.get(rowRef),
       tx.get(requestRef),
+      readFounderProgramAtConsent(db, tx, nowMillis),
     ]);
 
     const guardianUid = committableGuardianUid(freshRequest.data(), nowMillis);
@@ -737,6 +788,8 @@ export async function commitGuardianConfirmation(
       familyId: request.familyId,
       isRetiredGeneral: false,
       isChild: true,
+      // L96: Founder at consent, in this same update of users/{child}; no other write.
+      founder: founderProgram.active,
     });
     const linkedPlatforms = sanitizedChildLinkedPlatforms(childData.linkedPlatforms);
     if (linkedPlatforms && linkedPlatforms.changed) {
@@ -797,8 +850,19 @@ export async function commitGuardianConfirmation(
       metadata: consentMetadata,
     });
 
-    return { committed: true };
+    if (founderProgram.errorCode === null) return { committed: true };
+    // L96 (owner 2026-12-16): the mark, in this same commit, keyed by the request id only.
+    tx.set(
+      db.collection(FOUNDER_CONSENT_FAILURES_COLLECTION).doc(requestRef.id),
+      founderDecisionFailureMark(founderProgram.errorCode, nowMillis)
+    );
+    return { committed: true, founderDecisionError: founderProgram.errorCode };
   });
+  // After the commit, so a retried transaction never logs twice and a refusal never logs.
+  if (outcome.founderDecisionError !== undefined) {
+    logFounderDecisionFailedAtConsent(outcome.founderDecisionError, nowMillis);
+  }
+  return outcome;
 }
 
 /**
