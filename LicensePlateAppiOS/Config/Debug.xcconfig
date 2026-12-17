@@ -1,0 +1,16 @@
+// Debug build settings for the whole project (every target, Debug only).
+// Release does not use this file.
+//
+// The simulator's App Check debug token stays out of git. It lives in
+// AppCheckDebugToken.local.xcconfig next to this file, which git ignores.
+// The shared scheme hands $(APP_CHECK_DEBUG_TOKEN) to the app as the
+// AppCheckDebugToken environment variable (AppCheckConfigurator reads it).
+//
+// The local file is one line:
+//   APP_CHECK_DEBUG_TOKEN = <token from Firebase console → App Check → Manage debug tokens>
+//
+// Without the local file the setting is empty, and the simulator falls back to
+// a random debug token that must be registered by hand. Physical devices,
+// TestFlight and the App Store do not use this token.
+
+#include? "AppCheckDebugToken.local.xcconfig"

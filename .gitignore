@@ -12,6 +12,7 @@ LicensePlateAppiOS/LicensePlateApp/GoogleMaps-Info.plist
 /LicensePlateAppiOS/docs
 /LicensePlateAppiOS/.cursor
 LicensePlateAppiOS/LicensePlateApp/RevenueCat-Info.plist
+LicensePlateAppiOS/Config/AppCheckDebugToken.local.xcconfig
 /LicensePlateAppiOS/functions/node_modules
 LicensePlateAppiOS/functions/firebase-debug.log
 LicensePlateAppiOS/LicensePlateApp.xcodeproj/xcshareddata/xcschemes/LicensePlateApp.xcscheme

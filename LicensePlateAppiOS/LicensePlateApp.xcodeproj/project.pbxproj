@@ -50,6 +50,7 @@
 		765D54212EC391DC00D4FED1 /* LicensePlateAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LicensePlateAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		765D542B2EC391DC00D4FED1 /* LicensePlateAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LicensePlateAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		76B62DE32F620DD300B34A50 /* LicensePlateApp.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = LicensePlateApp.xctestplan; sourceTree = "<group>"; };
+		76CF6A012FFA000000D11D3F /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -130,6 +131,7 @@
 			isa = PBXGroup;
 			children = (
 				76543EFC2FF9430C0032E19B /* I70-East-of-Denver-Drive.gpx */,
+				76CF6A022FFA000000D11D3F /* Config */,
 				76B62DE32F620DD300B34A50 /* LicensePlateApp.xctestplan */,
 				765D54142EC391DA00D4FED1 /* LicensePlateApp */,
 				765D54242EC391DC00D4FED1 /* LicensePlateAppTests */,
@@ -137,6 +139,14 @@
 				767F814B2EF2056C00D11D3F /* Frameworks */,
 				765D54132EC391DA00D4FED1 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		76CF6A022FFA000000D11D3F /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				76CF6A012FFA000000D11D3F /* Debug.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		765D54132EC391DA00D4FED1 /* Products */ = {
@@ -409,6 +419,7 @@
 /* Begin XCBuildConfiguration section */
 		765D54332EC391DC00D4FED1 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 76CF6A012FFA000000D11D3F /* Debug.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;

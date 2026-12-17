@@ -77,7 +77,7 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "AppCheckDebugToken"
-            value = "54CF5463-AEEF-4F39-98BD-A10F5941C7F8"
+            value = "$(APP_CHECK_DEBUG_TOKEN)"
             isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>

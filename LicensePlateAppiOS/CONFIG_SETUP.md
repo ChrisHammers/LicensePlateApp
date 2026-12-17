@@ -26,6 +26,14 @@ The bare id `roadtrip-royale` (no suffix) is **not** valid for Release builds.
 
 4. Optional generic fallback for Debug only: `GoogleService-Info.plist` (dev project), also gitignored.
 
+5. **Simulator App Check debug token** (added 2026-12-17). It was moved out of the shared scheme, because that file is in git. Create `Config/AppCheckDebugToken.local.xcconfig` (gitignored) with one line:
+
+   ```
+   APP_CHECK_DEBUG_TOKEN = <token>
+   ```
+
+   The token comes from Firebase Console → `roadtrip-royale-dev-d2652` → App Check → Apps → the iOS app → Manage debug tokens. `Config/Debug.xcconfig` (in git, no secret) reads this file, and only the project's **Debug** configuration uses `Debug.xcconfig`. The shared scheme passes `$(APP_CHECK_DEBUG_TOKEN)` to the app as the `AppCheckDebugToken` environment variable. Without the file the setting is empty: the simulator falls back to a random token, and callables answer 403 until that token is registered by hand. Physical devices (DeviceCheck), TestFlight and the App Store (App Attest) don't use it. Copy this file into every new checkout or worktree, like the plists.
+
 ## Verify locally
 
 ```bash
