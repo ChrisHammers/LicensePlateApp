@@ -17,7 +17,8 @@ import { enforcedCallable } from "./callableOptions";
 import { assertNotUnconsentedChild } from "./callableAuth";
 import {
   loadParticipationDefaultsForUser,
-  seedParticipantPrefsIfNeeded,
+  parseTripParticipantPrefsInput,
+  writeParticipantPrefsIfMissing,
 } from "./tripParticipantPrefs";
 import { tripMemberDocFields } from "./tripRosterWrites";
 
@@ -361,13 +362,27 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
     await batch.commit();
   }
 
-  // Seed owner participant prefs once from account participationDefaults (idempotent).
-  const seedBatch = db.batch();
-  const ownerDefaults = await loadParticipationDefaultsForUser(db, userId);
-  const seeded = await seedParticipantPrefsIfNeeded(seedBatch, ref, userId, ownerDefaults);
-  if (seeded) {
-    await seedBatch.commit();
-  }
+  // Owner participant prefs, written once, never over an existing record. SRS L108 part 3: the
+  // publish carries the owner's per-trip settings as the sibling field `ownerParticipantPrefs`
+  // (the New Trip screen's switches), and the record is written FROM THEM. Only when nothing
+  // valid was passed (an older build) is it seeded from the account's saved defaults, as before.
+  // It is the caller's OWN record, after assertNotUnconsentedChild and assertTripOwner above; the
+  // four booleans are read only by the owner's phones. An invalid field is ignored, not refused:
+  // every client caller of this callable swallows errors, and the sync queue relies on the game
+  // writes above.
+  const passedOwnerPrefs = parseTripParticipantPrefsInput(
+    data?.ownerParticipantPrefs as Record<string, unknown> | undefined
+  );
+  const ownerPrefsWritten = await writeParticipantPrefsIfMissing(
+    db,
+    ref,
+    userId,
+    passedOwnerPrefs ?? (await loadParticipationDefaultsForUser(db, userId)),
+    passedOwnerPrefs ? "user_edit" : "seeded_from_account_defaults"
+  );
+  // True only when the record was written from the passed values (the phone then knows the
+  // server holds what it sent). An older server returns no such field.
+  const ownerParticipantPrefsWritten = passedOwnerPrefs !== null && ownerPrefsWritten;
 
   const membersAfterPublish = await ref.collection("members").get();
   if (membersAfterPublish.empty) {
@@ -395,7 +410,7 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
     clientMetadata,
   });
 
-  return { success: true, syncVersion, keptStoredTerminalStatus };
+  return { success: true, syncVersion, keptStoredTerminalStatus, ownerParticipantPrefsWritten };
 });
 
 /**

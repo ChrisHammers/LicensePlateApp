@@ -16,19 +16,23 @@ final class QuickSoloTripService {
     private let lifecycleService: TripSessionLifecycleServiceProtocol
     private let tripEntitlementGate: TripEntitlementGate
     private let newTripDefaultsStore: NewTripDefaultsStoring
+    /// SRS L108 part 3: where the creator's per-trip settings are stored at Create.
+    private let participantPrefsStore: TripParticipantPrefsStore
 
     init(
         tripSessionRepository: TripSessionRepositoryProtocol = TripSessionRepository.shared,
         gameInstanceRepository: GameInstanceRepositoryProtocol = GameInstanceRepository.shared,
         lifecycleService: TripSessionLifecycleServiceProtocol = TripSessionLifecycleService.shared,
         tripEntitlementGate: TripEntitlementGate = .shared,
-        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore()
+        newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore(),
+        participantPrefsStore: TripParticipantPrefsStore = .shared
     ) {
         self.tripSessionRepository = tripSessionRepository
         self.gameInstanceRepository = gameInstanceRepository
         self.lifecycleService = lifecycleService
         self.tripEntitlementGate = tripEntitlementGate
         self.newTripDefaultsStore = newTripDefaultsStore
+        self.participantPrefsStore = participantPrefsStore
     }
 
     /// Creates a started solo license-plate trip using new-trip defaults. Offline-safe (local SwiftData).
@@ -56,7 +60,10 @@ final class QuickSoloTripService {
             ),
             startTripRightAway: true,
             tripSource: "quick_solo",
-            createdBy: createdBy
+            createdBy: createdBy,
+            // SRS L108 part 3: no New Trip screen here, so the trip gets the phone's copy of the
+            // account defaults, stored and passed the same way as from the New Trip screen.
+            creatorParticipantPrefs: defaults.participationDefaults.asParticipantPrefs()
         )
 
         let result = try TripSessionFactory.create(
@@ -65,7 +72,8 @@ final class QuickSoloTripService {
             gameInstanceRepository: gameInstanceRepository,
             lifecycleService: lifecycleService,
             tripEntitlementGate: tripEntitlementGate,
-            user: authService.currentUser
+            user: authService.currentUser,
+            participantPrefsStore: participantPrefsStore
         )
 
         guard let licensePlateGame = result.instances.first(where: { $0.definitionId == GameType.licensePlate.rawValue }) else {

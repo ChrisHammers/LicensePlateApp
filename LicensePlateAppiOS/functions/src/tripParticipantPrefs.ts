@@ -120,6 +120,30 @@ export async function seedParticipantPrefsIfNeeded(
   return true;
 }
 
+/**
+ * SRS L108 part 3: the OWNER's record at publish, written only when none exists yet (an
+ * existing record, seeded, written at create or edited, is never overwritten). Read and write
+ * share one transaction, so an upsert that lands between them is not overwritten either.
+ * Returns true when this call wrote the record.
+ */
+export async function writeParticipantPrefsIfMissing(
+  db: admin.firestore.Firestore,
+  sessionRef: admin.firestore.DocumentReference,
+  userId: string,
+  prefs: ParticipationDefaults,
+  source: TripParticipantPrefsSource
+): Promise<boolean> {
+  const prefsRef = sessionRef.collection("participant_prefs").doc(userId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(prefsRef);
+    if (snap.exists) {
+      return false;
+    }
+    tx.set(prefsRef, participantPrefsDocFields(userId, prefs, source));
+    return true;
+  });
+}
+
 export async function loadParticipationDefaultsForUser(
   db: admin.firestore.Firestore,
   userId: string

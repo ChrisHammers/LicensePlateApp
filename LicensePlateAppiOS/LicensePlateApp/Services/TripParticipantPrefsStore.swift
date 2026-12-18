@@ -56,7 +56,9 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         "tripParticipantPrefs.\(sessionId.uuidString).\(userId)"
     }
 
-    func prefs(sessionId: UUID, userId: String) -> TripParticipantPrefs {
+    /// SRS L108 part 3: the value stored on this phone for (trip, player), memory first, then
+    /// UserDefaults. Nil when nothing is stored (never the no-cache answer).
+    func storedPrefs(sessionId: UUID, userId: String) -> TripParticipantPrefs? {
         let key = cacheKey(sessionId: sessionId, userId: userId)
         if let cached = cache[key] {
             return cached
@@ -66,7 +68,11 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
             cache[key] = parsed
             return parsed
         }
-        return noCacheAnswer()
+        return nil
+    }
+
+    func prefs(sessionId: UUID, userId: String) -> TripParticipantPrefs {
+        storedPrefs(sessionId: sessionId, userId: userId) ?? noCacheAnswer()
     }
 
     func apply(sessionId: UUID, userId: String, prefs: TripParticipantPrefs) {

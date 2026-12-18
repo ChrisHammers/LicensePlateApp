@@ -248,6 +248,22 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
     /// (`TripEvictionDetectionPolicy`). Injectable for tests.
     var currentUserIdProvider: () -> String? = { Auth.auth().currentUser?.uid }
 
+    /// SRS L108 part 3: where the publisher's per-trip settings are read from (and, part 4,
+    /// marked uploaded). Injectable for tests.
+    var participantPrefsStoreProvider: () -> TripParticipantPrefsStore = { TripParticipantPrefsStore.shared }
+
+    /// SRS L108 part 3: the `ownerParticipantPrefs` value a publish carries: the per-trip settings
+    /// stored on this phone for the signed-in player, only when that player created the trip.
+    /// Nil: the field is left out, and the server seeds from the account's saved defaults as before.
+    nonisolated static func ownerParticipantPrefsToSend(
+        createdBy: String?,
+        signedInUid: String?,
+        stored: TripParticipantPrefs?
+    ) -> TripParticipantPrefs? {
+        guard let signedInUid, !signedInUid.isEmpty, createdBy == signedInUid else { return nil }
+        return stored
+    }
+
     /// §3.1.1 item 7 (2026-08-28): a retired (detached) uid never keys a cloud channel — and
     /// `purgeSocialStateForDetachedIdentity` explicitly tears these listeners down, so the
     /// launch/foreground re-assert must not put them straight back. Injectable for tests.
@@ -393,12 +409,27 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             gamesArr.append(try TripCanonicalSyncJSON.jsonObject(encodable: g))
         }
 
-        let fn = functions.httpsCallable("publishTripCanonicalState")
-        _ = try await fn.call([
+        var request: [String: Any] = [
             "tripSessionId": sessionId.uuidString,
             "session": sessionObj,
             "games": gamesArr,
-        ].addingClientMetadata())
+        ]
+        // SRS L108 part 3: the creator's per-trip settings ride as a SIBLING of `session` (never
+        // inside the gameplay payload), like `clientMetadata`. Every publish carries the value
+        // stored now, so it does not matter which publish of the trip reaches the server first;
+        // the server writes the owner's record from it only when none exists yet.
+        let signedInUid = currentUserIdProvider()
+        let prefsStore = participantPrefsStoreProvider()
+        let ownerPrefs = Self.ownerParticipantPrefsToSend(
+            createdBy: session.createdBy,
+            signedInUid: signedInUid,
+            stored: signedInUid.flatMap { prefsStore.storedPrefs(sessionId: sessionId, userId: $0) }
+        )
+        if let ownerPrefs {
+            request["ownerParticipantPrefs"] = ownerPrefs.callablePrefsMap
+        }
+        let fn = functions.httpsCallable("publishTripCanonicalState")
+        _ = try await fn.call(request.addingClientMetadata())
         // Creators never call `bootstrapMemberSession`; without listeners they miss peers’ `activity_events`.
         startIncrementalListeningIfNeeded(sessionId: sessionId)
     }

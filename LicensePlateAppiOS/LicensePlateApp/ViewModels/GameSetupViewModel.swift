@@ -37,6 +37,8 @@ final class GameSetupViewModel: ObservableObject {
     private let tripEntitlementGate: TripEntitlementGate
     private let authService: FirebaseAuthService
     private let newTripDefaultsStore: NewTripDefaultsStoring
+    /// SRS L108 part 3: where the creator's per-trip settings are stored at Create.
+    private let participantPrefsStore: TripParticipantPrefsStore
     /// Decided once when the screen opens. Existing games are never changed by it.
     private let competitiveModeAccess: CompetitiveModeAccess
 
@@ -88,7 +90,8 @@ final class GameSetupViewModel: ObservableObject {
         tripEntitlementGate: TripEntitlementGate = .shared,
         authService: FirebaseAuthService,
         newTripDefaultsStore: NewTripDefaultsStoring = UserDefaultsNewTripDefaultsStore(),
-        competitiveModeAccess: CompetitiveModeAccess? = nil
+        competitiveModeAccess: CompetitiveModeAccess? = nil,
+        participantPrefsStore: TripParticipantPrefsStore = .shared
     ) {
         self.context = context
         self.tripSessionRepository = tripSessionRepository
@@ -99,6 +102,7 @@ final class GameSetupViewModel: ObservableObject {
         self.tripEntitlementGate = tripEntitlementGate
         self.authService = authService
         self.newTripDefaultsStore = newTripDefaultsStore
+        self.participantPrefsStore = participantPrefsStore
         self.competitiveModeAccess = competitiveModeAccess ?? CompetitiveModeAccessPolicy.access(
             accountState: FirebaseAccountStateProvider.shared.currentAccountState(for: authService.currentUser),
             childSessionState: ChildRestrictedModeService.shared.childSessionState
@@ -236,7 +240,9 @@ final class GameSetupViewModel: ObservableObject {
             ),
             startTripRightAway: draft.startTripRightAway,
             tripSource: "trip_setup",
-            createdBy: createdBy
+            createdBy: createdBy,
+            // SRS L108 part 3: the New Trip screen's four per-trip switches are this trip's settings.
+            creatorParticipantPrefs: draft.creatorParticipantPrefs
         )
 
         do {
@@ -246,7 +252,15 @@ final class GameSetupViewModel: ObservableObject {
                 gameInstanceRepository: gameInstanceRepository,
                 lifecycleService: lifecycleService,
                 tripEntitlementGate: tripEntitlementGate,
-                user: authService.currentUser
+                user: authService.currentUser,
+                participantPrefsStore: participantPrefsStore
+            )
+            // SRS L108 part 3: the two "Show my active trip" switches are phone-wide map display
+            // values, as on Trip settings (`TripSettingsView` writes the same two keys). Written
+            // only when the trip was created.
+            newTripDefaultsStore.saveActiveTripMapDisplay(
+                large: draft.showMyActiveTripOnLargeMap,
+                small: draft.showMyActiveTripOnSmallMap
             )
             return result.session
         } catch let error as TripEntitlementGateError {

@@ -21,6 +21,20 @@ struct TripSetupDraft: Sendable, Hashable {
     let showMyActiveTripOnSmallMap: Bool
 }
 
+extension TripSetupDraft {
+    /// SRS L108 part 3: the four per-trip values the New Trip screen shows, as the creator's
+    /// settings for the new trip (stored at Create and passed in the create call).
+    var creatorParticipantPrefs: TripParticipantPrefs {
+        TripParticipantPrefs(
+            skipVoiceConfirmation: skipVoiceConfirmation,
+            saveLocationWhenMarkingPlates: saveLocationWhenMarkingPlates,
+            showMyLocationOnLargeMap: showMyLocationOnLargeMap,
+            trackMyLocationDuringTrip: trackMyLocationDuringTrip,
+            source: .userEdit
+        )
+    }
+}
+
 enum GameSetupContext: Sendable {
     case newTrip(TripSetupDraft)
     case addToExistingTrip(sessionId: UUID)

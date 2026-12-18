@@ -116,6 +116,17 @@ enum NewTripDefaultsBootstrap {
 protocol NewTripDefaultsStoring: AnyObject {
     func load() -> NewTripDefaults
     func save(_ snapshot: NewTripDefaults)
+    /// SRS L108 part 3: writes only the two phone-wide "Show my active trip" map values.
+    func saveActiveTripMapDisplay(large: Bool, small: Bool)
+}
+
+extension NewTripDefaultsStoring {
+    func saveActiveTripMapDisplay(large: Bool, small: Bool) {
+        var snapshot = load()
+        snapshot.showMyActiveTripOnLargeMap = large
+        snapshot.showMyActiveTripOnSmallMap = small
+        save(snapshot)
+    }
 }
 
 final class UserDefaultsNewTripDefaultsStore: NewTripDefaultsStoring {
@@ -153,5 +164,12 @@ final class UserDefaultsNewTripDefaultsStore: NewTripDefaultsStoring {
         defaults.set(snapshot.trackMyLocationDuringTrip, forKey: NewTripDefaultsKeys.trackMyLocationDuringTrip)
         defaults.set(snapshot.showMyActiveTripOnLargeMap, forKey: NewTripDefaultsKeys.showMyActiveTripOnLargeMap)
         defaults.set(snapshot.showMyActiveTripOnSmallMap, forKey: NewTripDefaultsKeys.showMyActiveTripOnSmallMap)
+    }
+
+    /// SRS L108 part 3: the same two keys `TripSettingsView` writes through `@AppStorage`; the
+    /// other nine values are not touched.
+    func saveActiveTripMapDisplay(large: Bool, small: Bool) {
+        defaults.set(large, forKey: NewTripDefaultsKeys.showMyActiveTripOnLargeMap)
+        defaults.set(small, forKey: NewTripDefaultsKeys.showMyActiveTripOnSmallMap)
     }
 }
