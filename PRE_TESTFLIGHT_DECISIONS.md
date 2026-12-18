@@ -15,6 +15,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 7 | Project fixes before the first archive | Nine choices made; the public-repo question answered by you | committed `cf91f27f`, `3836874d` |
 | 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | being built |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
+| 11 | Policy wording (children's text and the known changes) | **ASK**: your word on the English; seven points at the top of the review document | list ready, nothing applied |
 
 ---
 
@@ -179,3 +180,15 @@ It is not a secret. It is a public client identifier: it sits in plain text in t
 The whole unit target ran twice on it: 2,440 of 2,442 passed both times, 1 skipped by design, and 1 sync timing test failed each time (a different one each time, under load; see entry 10). The change touches no app code, only the project file, Info.plist, one test file and a setup document.
 
 **How to undo the public value before you push:** tell me; the commit is not pushed, so it can still be redone with the value in a local file.
+
+## 11. Policy wording: brought to you, not applied
+
+**Question.** The children's wording in the Privacy Policy and the known policy changes are 49 changes in 336 places (app, website, consent e-mails, retention policy; three languages). You told me to ask for wording when I am not confident. Apply it on my own, or bring it to you?
+
+**Chosen (11:04 EST): bring it to you.** Review document: `.claude/studies/2026-12-18/policy-changes-for-review.md`.
+
+**Why.** Three separate checks against the code each found sentences that were not true in every case (10, then 14, then 5). The last corrections were read again and came back clean, so I think the list is true now. But it changes what a parent reads in the consent texts, and seven points are choices between two policies, not wordings. Those are yours, and some are for your lawyer.
+
+**Choices I made inside the list** (each can be reversed; each is "say what the code does today", with the code change as the other option): what is sent before a parent agrees; the player marked as under 13 whose adult never confirms; trips that stay after an account is deleted; the two kinds of record no automatic deletion reaches; the consent version labels stay and only the two text hashes move; one date everywhere, December 18, 2026; the Terms section 2 is changed now although the age line may still move.
+
+**Where I said less on purpose** (the promise was only wrong in a rare case): "We do not collect a child's location" (see point 1 of the review document: I recommend the code change instead, so the stronger sentence can stay); the in-app right of the adult who gave consent after the child has left; "never deleted partway through its consent process" on the Retention page.
