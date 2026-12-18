@@ -347,3 +347,29 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 
 **The sweep list:** `.claude/studies/2026-12-18/buttons/SWEEP_LIST.md`. Nine things seen at the default text size; 61 places read in the code (not tried on a screen, and one group of them is probably a false alarm: see the note in the list).
 
+## 17. The words in the three tiles are never cut (your option A)
+
+**You wrote (2026-12-18, about 15:50 EST):** "Let's do A so it still hits the maximum size it can.  I may actually never want C because the buttons being below will mess the game screen up but we can review it post mvp."
+
+**Committed 16:28 EST as `dddd1e35`.** Whole unit target 2,594 of 2,595 passed, 1 skipped by design, 0 failed.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| How far a word in a tile may shrink | a lower fixed limit (for example 40%); no practical limit (10%) | No practical limit | "Never cut", as you wrote. A word shrinks only as far as its tile needs, so the limit matters only for a word that would otherwise be cut |
+| The numbers in the two count tiles | leave them at 70%; the same as the words | The same as the words | A three-digit number at the largest text size |
+| The row's height at the large text sizes | let it follow the words (the first build did this: a tile whose word shrinks came out lower, so the Spanish game screen's row was lower than the trip screen's and the middle tile's words became tiny; pictures 28 and 29); one height per screen and text size | One height per screen and text size | Your rule of about 13:38 EST: "It should be static per screen size." The two count tiles now take their height from a hidden number and caption that never shrink |
+| The Settings rows and the game screen's tab titles | give them the same "never cut"; leave them at 70% | Left at 70% | You approved A for the three tiles. See ASK |
+
+**What you will notice.** At the default text size: nothing. At the accessibility text sizes: no word is cut; a long word is smaller than a short one (ENCONTRADAS next to TOTAL, picture 30); the row is a little taller than this morning (about 13 points at the largest size on an iPhone 17e), because it is now as tall as when nothing has to shrink.
+
+**Seen on my simulator (iPhone 17e)**, English, Spanish and French, at the default text size and at the largest, trip screen and game screen: nothing is cut; the row has the same height on both screens and in the three languages (measured on the pictures); "Viaje no iniciado", "GAME ENDED" and "JEU TERMINÉ" are whole and wrap at the space; END / FIN is whole; a tap in a corner of the END tile opens its dialog. English also at one size smaller and at a middle accessibility size. Pictures: `.claude/studies/2026-12-18/buttons/` 28 and 29 (first build), 30 to 37 (final).
+
+**Not seen:** the START tile (a game added to a started trip starts at once; I found no way to reach that state), an iPad, a real phone.
+
+**Option C (the tiles under each other at the accessibility sizes):** not built. Your word is noted at SRS L64: you may never want it; a look after the MVP.
+
+**Found on the way, older than today's work: YOUR DECISION where it goes (SRS L114).** In a Competitive game the game screen is taller than the display. French at the default text size: the title and the date lie over the map and the tab bar is pushed partly off the bottom (picture 38). The build of this morning from before the tile change shows the same (picture 40), so it is not from today's tile work. English at the default size: the same, smaller: the title touches the top of the map (picture 41). At the largest text size nothing of that screen can be read (picture 39). Cause as read in the code: the standings block keeps room for four rows, and a row that wraps onto two lines counts double. Spanish was not looked at. Not designed, not built.
+
+**ASK.**
+1. The Settings rows and the tab titles: do you want "never cut" there too? A one-word title would then shrink further at the large sizes instead of ending in "…".
+2. The Competitive game screen (L114): before TestFlight or later? My reading: the default-size part is worth fixing before your family plays a Competitive game in French or Spanish; the largest-size part belongs with L64 (after release on your word).
