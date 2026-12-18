@@ -16,6 +16,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | being built |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 | 11 | Policy wording (children's text and the known changes) | **ASK**: your word on the English; seven points at the top of the review document | list ready, nothing applied |
+| 12 | Voice input and place names (L11) | Nine choices made; one **ASK** that does not block: move the rest of the non-UI code now or after TestFlight | committed `3b91a618`, `535dcd93`, `e0981074` |
 
 ---
 
@@ -192,3 +193,23 @@ The whole unit target ran twice on it: 2,440 of 2,442 passed both times, 1 skipp
 **Choices I made inside the list** (each can be reversed; each is "say what the code does today", with the code change as the other option): what is sent before a parent agrees; the player marked as under 13 whose adult never confirms; trips that stay after an account is deleted; the two kinds of record no automatic deletion reaches; the consent version labels stay and only the two text hashes move; one date everywhere, December 18, 2026; the Terms section 2 is changed now although the age line may still move.
 
 **Where I said less on purpose** (the promise was only wrong in a rare case): "We do not collect a child's location" (see point 1 of the review document: I recommend the code change instead, so the stronger sentence can stay); the in-app right of the adult who gave consent after the child has left; "never deleted partway through its consent process" on the Retention page.
+
+## 12. Voice input and place names (L11)
+
+Committed 11:11 EST as three commits: `3b91a618` (the voice logic out of the game screen, no visible change), `535dcd93` (the English wrong matches fixed), `e0981074` (place names in the app language). The whole unit target passed on them: 2,516 of 2,517, 1 skipped by design. Voice can only be tried on your phone: `.claude/studies/2026-12-18/l11-phone-script.md`.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| How much moves out of the game screen in the first commit? | the voice part only; everything that is not UI | The voice part only | See the ASK below |
+| A phrase holds a full place name and a short form ("Ohio … D C") | list order decides; the full name wins | The full name wins | A said name is the stronger signal |
+| Plate letters read aloud ("B C D 4 5 6", "X D C 1 2 3", "BC 1234") | they mark BC or DC (how the first build behaved); they mark nothing | They mark nothing | Letters off a plate are not a place. "D C", "B C" and "I saw a B C plate" still work |
+| "Michigander" was offered as Michoacán | leave it; offer Michigan; offer nothing | Offer nothing | Never the wrong place. Offering Michigan would bring back "Indianapolis offers Indiana" |
+| After Cancel | block the same phrase (old behaviour); allow it again | Allow it again, and Cancel empties the heard text | The old block was a bug; emptying the text stops a cancelled phrase from coming back by itself |
+| The loose four-letter rule ("the main one" offers Maine) | tighten now; keep until a phone trial | Keep | Nobody knows yet how the phone writes what it hears |
+| Spanish and French names where two forms are in use | see the list | The Academy forms in Spanish, Canadian usage in French | Listed in `.claude/studies/2026-12-18/l11-place-name-picks.md`; each is a one-line change |
+| The help line on the Voice tab | none; one line | One line; Spanish and French say "in English" | The list now shows Spanish and French names while voice takes English ones |
+| Long names on the trip summary | cut in the middle (as before); wrap | Wrap to two lines; at the largest text sizes the name sits above "Found by" | "Terre-Neuve-et-Labrador" lost its middle |
+
+**ASK (does not block).** On 2026-12-16 you wrote: "Let's include moving anything else that shouldn't be in UI code out." I moved the voice part. What is left is about 90 lines in the game screen, among them the code that marks a plate found, and about 920 lines in 12 other files. That is a large refactor of working code right before TestFlight, so I did not do it on my own. Now, or after TestFlight? I recommend after.
+
+**Not built on purpose:** voice in Spanish and French (after your phone trial); a switch to keep English names (only if you ask).
