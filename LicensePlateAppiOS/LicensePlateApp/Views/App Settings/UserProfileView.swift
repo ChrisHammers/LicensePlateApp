@@ -763,6 +763,10 @@ struct UserProfileView: View {
                                       RoundedRectangle(cornerRadius: 12, style: .continuous)
                                           .stroke(Color.Theme.primaryBlue, lineWidth: 2)
                                   )
+                                  // The whole outlined shape takes the tap, as on Sign Out below
+                                  // (owner 2026-12-18): without it the gap between the words and
+                                  // the arrow did nothing.
+                                  .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                               }
                               .buttonStyle(.plain)
                               .accessibleButton(
