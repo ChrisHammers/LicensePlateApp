@@ -146,6 +146,31 @@ struct TripParticipantPrefsStoreTests {
         #expect(defaults.bool(forKey: NewTripDefaultsKeys.skipVoiceConfirmation) == false)
         #expect(defaults.bool(forKey: NewTripDefaultsKeys.saveLocationWhenMarkingPlates) == true)
     }
+
+    /// SRS L108 part 2: a trip with nothing cached answers with the phone's copy of the account
+    /// defaults (Track and Save OFF here), never the built-in all-ON value; and `shared`'s
+    /// no-cache answer reads that copy from the defaults screen's store.
+    @Test func phoneCopyOfAccountDefaultsFollowsTheDefaultsScreen() throws {
+        let name = "test.ParticipantPrefsStore.phoneCopy.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        NewTripDefaultsBootstrap.registerFactoryDefaults(using: defaults)
+        defaults.set(false, forKey: NewTripDefaultsKeys.trackMyLocationDuringTrip)
+        defaults.set(false, forKey: NewTripDefaultsKeys.saveLocationWhenMarkingPlates)
+
+        let copy = TripParticipantPrefsStore.phoneCopyOfAccountDefaults(
+            from: UserDefaultsNewTripDefaultsStore(defaults: defaults)
+        )
+        #expect(copy == Self.trackOff)
+        #expect(copy != TripParticipantPrefs.default)
+
+        let sources = try EgressTripwireTests.appSources()
+        let source = try #require(sources["Services/TripParticipantPrefsStore.swift"])
+        let zeroArgumentBody = "static func phoneCopyOfAccountDefaults() -> TripParticipantPrefs {\n"
+            + "        phoneCopyOfAccountDefaults(from: UserDefaultsNewTripDefaultsStore())\n"
+            + "    }"
+        #expect(source.contains(zeroArgumentBody))
+    }
 }
 
 // MARK: - SRS L108 part 4: a per-trip choice the server does not have yet is kept and uploaded

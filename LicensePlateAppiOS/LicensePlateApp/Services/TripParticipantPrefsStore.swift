@@ -22,7 +22,12 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
     /// SRS L108: the phone's copy of the account's participation defaults (what the New Trip/Game
     /// Defaults screen shows; every account load writes through to it).
     static func phoneCopyOfAccountDefaults() -> TripParticipantPrefs {
-        UserDefaultsNewTripDefaultsStore().load().participationDefaults.asParticipantPrefs()
+        phoneCopyOfAccountDefaults(from: UserDefaultsNewTripDefaultsStore())
+    }
+
+    /// The same, read from the given store (testable with a suite-backed copy).
+    static func phoneCopyOfAccountDefaults(from store: NewTripDefaultsStoring) -> TripParticipantPrefs {
+        store.load().participationDefaults.asParticipantPrefs()
     }
 
     /// Bumped when any cached prefs change so views can refresh.
