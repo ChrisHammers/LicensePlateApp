@@ -1422,9 +1422,10 @@ struct LicensePlateGameViewModelTests {
         #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: true) == .alreadyFound(try region("us-oh")))
     }
 
-    /// Today the guard keeps the last phrase until an add completes (the view's 0.5 s reset):
-    /// "ohio " after "Ohio" is the same phrase once lowercased and trimmed, so it is skipped.
-    /// On the device: say "Ohio", press Cancel, say "Ohio" again → nothing happens.
+    /// The guard keeps the last phrase until an add completes (the view's 0.5 s reset) or the
+    /// player presses Cancel (since 2 of 3): "ohio " after "Ohio" is the same phrase once
+    /// lowercased and trimmed, so it is skipped. Visible only after a no-match or an already-found
+    /// match, where nothing would happen anyway.
     @Test func QUIRK_voiceSamePhraseSkippedUntilReset() throws {
         let viewModel = makePlayingVoiceHarness().viewModel
         #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(try region("us-oh")))
@@ -1444,6 +1445,41 @@ struct LicensePlateGameViewModelTests {
         #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
         viewModel.resetVoiceRepeatGuard()
         #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+    }
+
+    /// SRS L11, 2 of 3: Cancel clears the repeat guard at once, so the same name asks again.
+    /// On the device: say "Ohio", press Cancel, say "Ohio" again → the dialog shows again.
+    @Test func voiceCancelLetsSamePhraseAskAgain() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        let ohio = try region("us-oh")
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+        viewModel.voiceConfirmationDismissed()
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+        // Without a Cancel in between, the repeat is still skipped.
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .repeatedText)
+    }
+
+    /// SRS L11, 2 of 3 fix: after Cancel the game screen empties the heard text, so a re-run the
+    /// player did not start (a late recognizer result, a tab switch) reads empty text: no dialog,
+    /// and the guard stays clear, so saying the name again still asks.
+    @Test func voiceStrayRerunAfterCancelDoesNothing() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        let ohio = try region("us-oh")
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+        viewModel.voiceConfirmationDismissed()
+        #expect(viewModel.voiceCaptureOutcome(heardText: "", skipConfirmation: false) == .emptyText)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+    }
+
+    /// SRS L11, 2 of 3: the voice decision uses the corrected matcher, so a find of
+    /// West Virginia is reported as already found (it used to give Virginia's dialog).
+    @Test func voiceWestVirginiaAlreadyFoundIsReported() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        guard case .success = viewModel.submitDiscovery(regionID: "us-wv", inputMethod: .list) else {
+            Issue.record("Expected success")
+            return
+        }
+        #expect(viewModel.voiceCaptureOutcome(heardText: "West Virginia", skipConfirmation: false) == .alreadyFound(try region("us-wv")))
     }
 
     @Test func voiceDifferentPhraseNotBlocked() throws {

@@ -1320,6 +1320,14 @@ final class LicensePlateGameViewModel: ObservableObject {
         lastProcessedVoiceText = ""
     }
 
+    /// The player pressed Cancel in the voice confirmation dialog: the same name may be said
+    /// again at once (SRS L11, 2 of 3). The game screen empties the heard text at the same time,
+    /// so a re-run not started by the player (a late recognizer result, a tab switch) sees empty
+    /// text and does nothing.
+    func voiceConfirmationDismissed() {
+        resetVoiceRepeatGuard()
+    }
+
     /// Encode and persist draft to `game` (normalization applied in assembler). Clears draft on success.
     /// Owner-only: passengers must not mutate shared country scope.
     func commitLicensePlateScopeDraft() throws {

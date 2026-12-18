@@ -361,6 +361,10 @@ struct LicensePlateGameView: View {
                     onCancel: {
                         showVoiceMatchConfirmation = false
                         lastMatchedRegion = nil
+                        // Empty the heard text with the guard, so a stray end of listening
+                        // (a late recognizer result, a tab switch) re-runs on nothing.
+                        speechRecognizer.recognizedText = ""
+                        viewModel.voiceConfirmationDismissed()
                     },
                     skipConfirmation: Binding(
                         get: { viewModel.skipVoiceConfirmation },
