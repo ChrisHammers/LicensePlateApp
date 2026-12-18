@@ -62,7 +62,6 @@ struct LicensePlateGameView: View {
     @State private var selectedTab: Tab = .list
     @State private var lastMatchedRegion: PlateRegion?
     @State private var showVoiceMatchConfirmation = false
-    @State private var lastProcessedText: String = ""
     @State private var showSettings = false
     @State private var visibleCountry: PlateRegion.Country = .unitedStates
     @State private var showFullScreenMap = false
@@ -241,8 +240,8 @@ struct LicensePlateGameView: View {
             if showFullScreenMap {
                 FullScreenMapView(
                     tripSessionId: viewModel.sessionId,
-                    enabledCountries: gameScopedEnabledCountries,
-                    enabledRegionIds: gameScopedTargetRegionIds,
+                    enabledCountries: viewModel.scopedEnabledCountries,
+                    enabledRegionIds: viewModel.scopedTargetRegionIds,
                     foundRegionIDs: viewModel.displayFoundRegionIDsForMap,
                     foundRegions: viewModel.foundRegions,
                     finderIdentities: viewModel.finderIdentitiesByUserId,
@@ -270,7 +269,7 @@ struct LicensePlateGameView: View {
             }
             
             // Initialize camera position based on game-scoped enabled countries (only once on appear)
-            let countries = gameScopedEnabledCountries
+            let countries = viewModel.scopedEnabledCountries
             let center: CLLocationCoordinate2D
             let zoom: Float
 
@@ -347,7 +346,7 @@ struct LicensePlateGameView: View {
                 micListeningPulseScale = 1.0
                 // When listening stops, process the final recognized text
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    processRecognizedText(speechRecognizer.recognizedText)
+                    handleVoiceCaptureEnded(speechRecognizer.recognizedText)
                 }
             }
         }
@@ -376,39 +375,13 @@ struct LicensePlateGameView: View {
         GameType(rawValue: viewModel.game.definitionId)?.displayName ?? viewModel.game.definitionId
     }
 
-    /// Game-scoped enabled countries (and regions) for board/progress. Uses game's license-plate config when available; else North America default.
-    private var gameLicensePlateConfig: LicensePlateGameConfig {
-        viewModel.game.licensePlateConfig() ?? LicensePlateGameConfig(
-            selectedCountriesRawValues: [
-                PlateRegion.Country.unitedStates.rawValue,
-                PlateRegion.Country.canada.rawValue,
-                PlateRegion.Country.mexico.rawValue
-            ],
-            territoryOptions: LicensePlateTerritoryOptions()
-        )
-    }
-
-    private var gameScopedTargetRegionIds: Set<String> {
-        LicensePlateScopeCalculator.targetRegionIdSet(for: gameLicensePlateConfig)
-    }
-
-    private var gameScopedEnabledCountries: [PlateRegion.Country] {
-        let targetIds = gameScopedTargetRegionIds
-        return Array(Set(PlateRegion.all.filter { targetIds.contains($0.id) }.map(\.country)))
-    }
-
     private var headerFoundValue: String {
         "\(viewModel.displayFoundCountForHeader)"
     }
 
-    /// Remaining count: game-scoped completion goal when license-plate; else target ID count.
+    /// Remaining count (rule in `LicensePlateGameViewModel.remainingCountForHeader`).
     private var headerRemainingValue: String {
-        let foundCount = viewModel.displayFoundCountForHeader
-        if viewModel.game.licensePlateConfig() != nil {
-            let goal = LicensePlateScopeCalculator.completionGoal(for: gameLicensePlateConfig)
-            return "\(max(0, goal - foundCount))"
-        }
-        return "\(max(0, gameScopedTargetRegionIds.count - foundCount))"
+        "\(viewModel.remainingCountForHeader)"
     }
 
     private var currentUserId: String {
@@ -425,8 +398,8 @@ struct LicensePlateGameView: View {
           // Map view (game-scoped)
           RegionMapView(
               tripSessionId: viewModel.sessionId,
-              enabledCountries: gameScopedEnabledCountries,
-              enabledRegionIds: gameScopedTargetRegionIds,
+              enabledCountries: viewModel.scopedEnabledCountries,
+              enabledRegionIds: viewModel.scopedTargetRegionIds,
               foundRegionIDs: viewModel.displayFoundRegionIDsForMap,
               foundRegions: viewModel.foundRegions,
               visibleCountry: visibleCountry,
@@ -1068,7 +1041,7 @@ struct LicensePlateGameView: View {
   
     private var regionList: some View {
         // Filter regions by game-scoped target IDs (countries + territory / DC options).
-        let targetIds = gameScopedTargetRegionIds
+        let targetIds = viewModel.scopedTargetRegionIds
         let filteredGroups = PlateRegion.groupedByCountry().compactMap { group -> (country: PlateRegion.Country, regions: [PlateRegion])? in
             let regions = group.regions.filter { targetIds.contains($0.id) }
             guard !regions.isEmpty else { return nil }
@@ -1151,8 +1124,7 @@ struct LicensePlateGameView: View {
     private func toggle(regionID: String) {
         guard viewModel.isGamePlayActive else { return }
         FeedbackService.shared.toggleRegion()
-        let row = viewModel.plateRowPresentationsByRegionId[regionID]
-        let isCurrentlyFound = row?.isVisuallyFound ?? viewModel.foundRegions.contains(where: { $0.regionID == regionID })
+        let isCurrentlyFound = viewModel.isRegionShownAsFound(regionID)
         if isCurrentlyFound {
             setNotFound(regionID: regionID, usingTab: .list)
         } else {
@@ -1462,211 +1434,20 @@ struct LicensePlateGameView: View {
         }
     }
     
-    private func processRecognizedText(_ text: String) {
-        // Don't process if trip is not active
-        guard viewModel.isGamePlayActive else { return }
-        
-        let normalizedText = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedText.isEmpty else { return }
-        
-        // Prevent processing the same text multiple times
-        if normalizedText == lastProcessedText {
-            #if DEBUG
-            print("⏭️ [Speech Match] Skipping duplicate text: '\(normalizedText)'")
-            #endif
-            return
-        }
-        lastProcessedText = normalizedText
-        
-        // Normalize whitespace - replace multiple spaces with single space
-        let cleanedText = normalizedText.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        
-        // Split text into words for better matching
-        let words = cleanedText.components(separatedBy: " ").filter { !$0.isEmpty }
-        
-        #if DEBUG
-        print("🔍 [Speech Match] Processing recognized text: '\(cleanedText)'")
-        print("🔍 [Speech Match] Words extracted: \(words)")
-        #endif
-        
-        // Try to find a matching region - prioritize exact matches and better matches
-        var bestMatch: PlateRegion?
-        var bestMatchScore = 0
-        
-        // Only search in game-scoped target regions (respect territory / DC options).
-        let enabledRegions = PlateRegion.all.filter { gameScopedTargetRegionIds.contains($0.id) }
-
-        for region in enabledRegions {
-            let normalizedRegionName = region.name.lowercased()
-            let regionWords = normalizedRegionName.components(separatedBy: " ").filter { !$0.isEmpty }
-            
-            // Check for exact match (highest priority)
-            if cleanedText == normalizedRegionName {
-                #if DEBUG
-                print("✅ [Speech Match] EXACT MATCH: '\(cleanedText)' == '\(normalizedRegionName)' -> \(region.name)")
-                #endif
-                addRegionIfNotFound(region)
-                return
-            }
-            
-            // Check if the recognized text contains the full region name
-            if cleanedText.contains(normalizedRegionName) {
-                #if DEBUG
-                print("✅ [Speech Match] CONTAINS MATCH: '\(cleanedText)' contains '\(normalizedRegionName)' -> \(region.name)")
-                #endif
-                addRegionIfNotFound(region)
-                return
-            }
-            
-            // For multi-word regions, we need stricter matching
-            // Check if all words match exactly or very closely
-            if regionWords.count > 1 {
-                // For multi-word regions, require ALL words to match
-                // Use a fresh copy of words for each region check
-                var availableWords = words
-                var matchedWords = 0
-                var matchedWordDetails: [String] = []
-                var allWordsMatched = true
-                
-                for regionWord in regionWords {
-                    var foundMatch = false
-                    var matchType = ""
-                    var matchedWord: String? = nil
-                    
-                    // Find the first available word that matches
-                    for (index, word) in availableWords.enumerated() {
-                        // Exact match (preferred)
-                        if word == regionWord {
-                            foundMatch = true
-                            matchType = "exact"
-                            matchedWord = word
-                            availableWords.remove(at: index)
-                            break
-                        }
-                    }
-                    
-                    // If no exact match, try fuzzy matching only for very similar words
-                    if !foundMatch {
-                        for (index, word) in availableWords.enumerated() {
-                            // Only allow fuzzy matching if words are very similar (same length or very close)
-                            let lengthDiff = abs(word.count - regionWord.count)
-                            if lengthDiff <= 2 && word.count >= 3 && regionWord.count >= 3 {
-                                // Check if first 4 characters match (more strict than 3)
-                                let wordPrefix = String(word.prefix(min(4, word.count)))
-                                let regionPrefix = String(regionWord.prefix(min(4, regionWord.count)))
-                                
-                                if wordPrefix == regionPrefix {
-                                    foundMatch = true
-                                    matchType = "fuzzy-prefix"
-                                    matchedWord = word
-                                    availableWords.remove(at: index)
-                                    break
-                                }
-                            }
-                        }
-                    }
-                    
-                    if foundMatch {
-                        matchedWords += 1
-                        matchedWordDetails.append("'\(regionWord)' (matched via \(matchType) with '\(matchedWord ?? "")')")
-                    } else {
-                        allWordsMatched = false
-                        matchedWordDetails.append("'\(regionWord)' (NO MATCH)")
-                    }
-                }
-                
-                // Only consider it a match if ALL words matched
-                if allWordsMatched && matchedWords == regionWords.count {
-                    #if DEBUG
-                    print("🔍 [Speech Match] Candidate: \(region.name) - Matched \(matchedWords)/\(regionWords.count) words")
-                    print("   Details: \(matchedWordDetails.joined(separator: ", "))")
-                    #endif
-                    
-                    if matchedWords > bestMatchScore {
-                        bestMatch = region
-                        bestMatchScore = matchedWords
-                        #if DEBUG
-                        print("   ⭐ New best match (multi-word): \(region.name) with score \(bestMatchScore)")
-                        #endif
-                    }
-                } else if matchedWords > 0 {
-                    #if DEBUG
-                    print("⚠️ [Speech Match] Partial: \(region.name) - Only matched \(matchedWords)/\(regionWords.count) words")
-                    print("   Details: \(matchedWordDetails.joined(separator: ", "))")
-                    #endif
-                }
-            } else {
-                // Single word regions - use original logic but be more strict
-                let regionWord = regionWords[0]
-                var foundMatch = false
-                var matchType = ""
-                
-                let wordMatches = words.contains { word in
-                    // Exact match
-                    if word == regionWord {
-                        foundMatch = true
-                        matchType = "exact"
-                        return true
-                    }
-                    // Fuzzy match only if very similar
-                    if word.count >= 3 && regionWord.count >= 3 {
-                        let lengthDiff = abs(word.count - regionWord.count)
-                        if lengthDiff <= 2 {
-                            let wordPrefix = String(word.prefix(min(4, word.count)))
-                            let regionPrefix = String(regionWord.prefix(min(4, regionWord.count)))
-                            if wordPrefix == regionPrefix {
-                                foundMatch = true
-                                matchType = "fuzzy-prefix"
-                                return true
-                            }
-                        }
-                    }
-                    return false
-                }
-                
-                if wordMatches {
-                    if 1 > bestMatchScore {
-                        bestMatch = region
-                        bestMatchScore = 1
-                        #if DEBUG
-                        print("   ⭐ New best match (single word): \(region.name)")
-                        #endif
-                    }
-                }
-            }
-        }
-        
-        // If we found a good match, use it
-        if let match = bestMatch {
-            #if DEBUG
-            print("✅ [Speech Match] FINAL MATCH: \(match.name) with score \(bestMatchScore)")
-            #endif
-            addRegionIfNotFound(match)
-        } else {
-            #if DEBUG
-            print("❌ [Speech Match] NO MATCH FOUND for '\(cleanedText)'")
-            #endif
-        }
-    }
-    
-    private func addRegionIfNotFound(_ region: PlateRegion) {
-        let row = viewModel.plateRowPresentationsByRegionId[region.id]
-        let alreadyFound = row?.isVisuallyFound ?? viewModel.foundRegions.contains(where: { $0.regionID == region.id })
-        if !alreadyFound {
+    /// Presents the view model's decision for the text heard when the mic was released.
+    /// The matching and the decision live in `VoiceRegionMatcher` and the view model (SRS L11).
+    private func handleVoiceCaptureEnded(_ text: String) {
+        switch viewModel.handleVoiceCaptureEnded(heardText: text) {
+        case .askToConfirm(let region):
             lastMatchedRegion = region
-            
-            // Check if user wants to skip confirmation
-            if viewModel.skipVoiceConfirmation {
-                // Auto-add without confirmation
-              confirmAddRegion(region, usingTab: .voice)
-            } else {
-                // Show confirmation popup
-                showVoiceMatchConfirmation = true
-            }
-        } else {
-            #if DEBUG
-            print("ℹ️ [Speech Match] Region \(region.name) already found, skipping")
-            #endif
+            // Show confirmation popup
+            showVoiceMatchConfirmation = true
+        case .addNow(let region):
+            lastMatchedRegion = region
+            // Auto-add without confirmation
+            confirmAddRegion(region, usingTab: .voice)
+        case .notPlaying, .emptyText, .repeatedText, .noMatch, .alreadyFound:
+            break
         }
     }
     
@@ -1678,7 +1459,7 @@ struct LicensePlateGameView: View {
         // Clear recognized text and reset processed text after a short delay
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             speechRecognizer.recognizedText = ""
-            lastProcessedText = ""
+            viewModel.resetVoiceRepeatGuard()
         }
     }
 

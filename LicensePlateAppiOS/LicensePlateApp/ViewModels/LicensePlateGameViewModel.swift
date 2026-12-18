@@ -36,6 +36,25 @@ enum DiscoverySubmitResult {
     case failure(Error)
 }
 
+/// What the game screen does with the text heard when the mic was released (SRS L11).
+/// The view model decides; the view only presents (`askToConfirm` opens the dialog, `addNow` adds).
+enum VoiceCaptureOutcome: Equatable {
+    /// The game is not in play; the repeat guard is not set.
+    case notPlaying
+    /// Nothing was heard (empty or whitespace); the repeat guard is not set.
+    case emptyText
+    /// The same phrase (lowercased, trimmed) as the last one processed; skipped.
+    case repeatedText
+    /// No in-scope region matched.
+    case noMatch
+    /// The matched region is already shown as found; nothing to do.
+    case alreadyFound(PlateRegion)
+    /// Show the confirmation dialog for this region.
+    case askToConfirm(PlateRegion)
+    /// The player turned confirmation off: add this region at once.
+    case addNow(PlateRegion)
+}
+
 @MainActor
 final class LicensePlateGameViewModel: ObservableObject {
 
@@ -93,6 +112,8 @@ final class LicensePlateGameViewModel: ObservableObject {
     private var shownFairnessRejectionEventIds = Set<String>()
     /// Prevents interleaved `applyFairnessToastBacklogFromEventLog(` init `Task` vs tests / hydration) from splitting backlog work and advancing the watermark to only the first rejection.) and runs from duplicating toast rows.
     private var isApplyingFairnessToastBacklog = false
+    /// Voice repeat guard (SRS L11): the last heard phrase processed, lowercased and trimmed.
+    private var lastProcessedVoiceText = ""
     var isTripCreator: Bool {
         let currentUserID = authService.currentUser?.firebaseUID ?? authService.currentUser?.id
         guard let id = currentUserID else { return false }
@@ -135,6 +156,40 @@ final class LicensePlateGameViewModel: ObservableObject {
             return plateRowPresentationsByRegionId.filter { $0.value.isVisuallyFound }.map(\.key)
         }
         return foundRegions.map(\.regionID)
+    }
+
+    /// Game-scoped license-plate config for board, map, voice and progress: the game's own config,
+    /// else the North America default. Moved from `LicensePlateGameView` (SRS L11).
+    var scopedLicensePlateConfig: LicensePlateGameConfig {
+        game.licensePlateConfig() ?? defaultLicensePlateGameConfig()
+    }
+
+    /// Target region ids for this game (countries + territory / DC options).
+    var scopedTargetRegionIds: Set<String> {
+        LicensePlateScopeCalculator.targetRegionIdSet(for: scopedLicensePlateConfig)
+    }
+
+    /// Countries with at least one target region. Unordered, as the game screen has always had it.
+    var scopedEnabledCountries: [PlateRegion.Country] {
+        let targetIds = scopedTargetRegionIds
+        return Array(Set(PlateRegion.all.filter { targetIds.contains($0.id) }.map(\.country)))
+    }
+
+    /// Header "Remaining": the game-scoped completion goal minus found when the game has a
+    /// license-plate config; else the target id count minus found. Never below zero.
+    var remainingCountForHeader: Int {
+        let foundCount = displayFoundCountForHeader
+        if game.licensePlateConfig() != nil {
+            let goal = LicensePlateScopeCalculator.completionGoal(for: scopedLicensePlateConfig)
+            return max(0, goal - foundCount)
+        }
+        return max(0, scopedTargetRegionIds.count - foundCount)
+    }
+
+    /// The found rule the list and voice share: the projection row when there is one, else `foundRegions`.
+    func isRegionShownAsFound(_ regionID: String) -> Bool {
+        let row = plateRowPresentationsByRegionId[regionID]
+        return row?.isVisuallyFound ?? foundRegions.contains(where: { $0.regionID == regionID })
     }
 
     /// Games on this trip (for optional “remove this game” when the trip has multiple).
@@ -1220,6 +1275,49 @@ final class LicensePlateGameViewModel: ObservableObject {
                 prefs: prefs
             )
         }
+    }
+
+    // MARK: - Voice input (SRS L11)
+
+    /// Decision for the text heard when the mic was released; reads the player's skip-confirmation preference.
+    func handleVoiceCaptureEnded(heardText: String) -> VoiceCaptureOutcome {
+        voiceCaptureOutcome(heardText: heardText, skipConfirmation: self.skipVoiceConfirmation)
+    }
+
+    /// Testable core of `handleVoiceCaptureEnded`. Order, as the game screen has always done it:
+    /// play check, empty check, repeat guard (set before matching), match in the game's scope,
+    /// found rule, then add or confirm. `skipConfirmation` is read only for a not-yet-found match.
+    func voiceCaptureOutcome(heardText: String, skipConfirmation: @autoclosure () -> Bool) -> VoiceCaptureOutcome {
+        // Don't process if trip is not active
+        guard isGamePlayActive else { return .notPlaying }
+
+        let normalizedText = heardText.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else { return .emptyText }
+
+        // Prevent processing the same text multiple times
+        if normalizedText == lastProcessedVoiceText {
+            #if DEBUG
+            print("⏭️ [Speech Match] Skipping duplicate text: '\(normalizedText)'")
+            #endif
+            return .repeatedText
+        }
+        lastProcessedVoiceText = normalizedText
+
+        guard let region = VoiceRegionMatcher.match(normalizedText, inScope: scopedTargetRegionIds) else {
+            return .noMatch
+        }
+        if isRegionShownAsFound(region.id) {
+            #if DEBUG
+            print("ℹ️ [Speech Match] Region \(region.name) already found, skipping")
+            #endif
+            return .alreadyFound(region)
+        }
+        return skipConfirmation() ? .addNow(region) : .askToConfirm(region)
+    }
+
+    /// Lets the same phrase be processed again. The game screen calls it 0.5 s after an add.
+    func resetVoiceRepeatGuard() {
+        lastProcessedVoiceText = ""
     }
 
     /// Encode and persist draft to `game` (normalization applied in assembler). Clears draft on success.

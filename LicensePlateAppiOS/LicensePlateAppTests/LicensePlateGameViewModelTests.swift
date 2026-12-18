@@ -1308,4 +1308,264 @@ struct LicensePlateGameViewModelTests {
         #expect(viewModel.fairnessToasts.isEmpty)
         #expect(mockGameLifecycle.resetGameCallCount == 1)
     }
+
+    // MARK: - Voice input (SRS L11, 1 of 3): the decision moved out of LicensePlateGameView.
+    // A test named QUIRK_… pins today's behaviour on purpose; commit 2 of L11 may flip it.
+
+    private struct VoiceHarness {
+        let viewModel: LicensePlateGameViewModel
+        let sessionRepo: MockTripSessionRepository
+        let eventRepo: MockTripActivityEventRepository
+    }
+
+    private func makeVoiceHarness(
+        session: TripSession,
+        game: GameInstance,
+        currentUser: AppUser? = AppUser(id: "user1", userName: "U", firebaseUID: "user1"),
+        seededEvents: [TripActivityEvent] = []
+    ) -> VoiceHarness {
+        let sessionRepo = MockTripSessionRepository()
+        sessionRepo.seed(session)
+        let gameRepo = MockGameInstanceRepository()
+        gameRepo.seed(game)
+        let eventRepo = MockTripActivityEventRepository()
+        for event in seededEvents {
+            try? eventRepo.append(event)
+        }
+        let auth = FirebaseAuthService()
+        auth.currentUser = currentUser
+        let viewModel = LicensePlateGameViewModel(
+            session: session,
+            game: game,
+            tripSessionRepository: sessionRepo,
+            gameInstanceRepository: gameRepo,
+            tripActivityEventRepository: eventRepo,
+            lifecycleService: MockTripSessionLifecycleService(),
+            tripActivityEventRecording: TripActivityEventRecordingService(
+                tripActivityEventRepository: eventRepo,
+                syncCoordinator: MockSyncCoordinator()
+            ),
+            authService: auth
+        )
+        return VoiceHarness(viewModel: viewModel, sessionRepo: sessionRepo, eventRepo: eventRepo)
+    }
+
+    /// Started trip, started game with no license-plate config (all 101 regions in scope).
+    private func makePlayingVoiceHarness() -> VoiceHarness {
+        let sessionId = UUID()
+        return makeVoiceHarness(
+            session: makeSession(id: sessionId, startedAt: Date()),
+            game: makeGame(sessionId: sessionId, lifecycleState: .started)
+        )
+    }
+
+    private func region(_ id: String) throws -> PlateRegion {
+        try #require(PlateRegion.all.first { $0.id == id })
+    }
+
+    @Test func voiceIgnoredWhenGameNotPlaying() throws {
+        let sessionId = UUID()
+        let harness = makeVoiceHarness(
+            session: makeSession(id: sessionId, startedAt: nil),
+            game: makeGame(sessionId: sessionId, lifecycleState: .created)
+        )
+        #expect(harness.viewModel.isGamePlayActive == false)
+        #expect(harness.viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .notPlaying)
+        #expect(harness.eventRepo.appendedEvents().isEmpty)
+    }
+
+    @Test func voiceEmptyTextIgnored() {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.voiceCaptureOutcome(heardText: "   ", skipConfirmation: false) == .emptyText)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "", skipConfirmation: false) == .emptyText)
+    }
+
+    /// The view model only decides; the add goes through the view's `setFound` → `submitDiscovery`.
+    @Test func voiceMatchAsksToConfirm() throws {
+        let harness = makePlayingVoiceHarness()
+        let outcome = harness.viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false)
+        #expect(outcome == .askToConfirm(try region("us-oh")))
+        #expect(harness.eventRepo.appendedEvents().isEmpty)
+    }
+
+    @Test func voiceMatchAddsNowWhenSkipOn() throws {
+        let harness = makePlayingVoiceHarness()
+        let outcome = harness.viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: true)
+        #expect(outcome == .addNow(try region("us-oh")))
+        #expect(harness.eventRepo.appendedEvents().isEmpty)
+    }
+
+    /// The skip preference is read only when a not-yet-found match exists (as the game screen did).
+    @Test func voiceSkipPreferenceReadOnlyForANewMatch() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        var reads = 0
+        func skip() -> Bool { reads += 1; return false }
+        _ = viewModel.voiceCaptureOutcome(heardText: "hello", skipConfirmation: skip())
+        #expect(reads == 0)
+        guard case .success = viewModel.submitDiscovery(regionID: "us-tx", inputMethod: .list) else {
+            Issue.record("Expected success")
+            return
+        }
+        _ = viewModel.voiceCaptureOutcome(heardText: "Texas", skipConfirmation: skip())
+        #expect(reads == 0)
+        _ = viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: skip())
+        #expect(reads == 1)
+    }
+
+    @Test func voiceAlreadyFoundIsReported() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        guard case .success = viewModel.submitDiscovery(regionID: "us-oh", inputMethod: .list) else {
+            Issue.record("Expected success")
+            return
+        }
+        #expect(viewModel.isRegionShownAsFound("us-oh"))
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: true) == .alreadyFound(try region("us-oh")))
+    }
+
+    /// Today the guard keeps the last phrase until an add completes (the view's 0.5 s reset):
+    /// "ohio " after "Ohio" is the same phrase once lowercased and trimmed, so it is skipped.
+    /// On the device: say "Ohio", press Cancel, say "Ohio" again → nothing happens.
+    @Test func QUIRK_voiceSamePhraseSkippedUntilReset() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(try region("us-oh")))
+        #expect(viewModel.voiceCaptureOutcome(heardText: "ohio ", skipConfirmation: false) == .repeatedText)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .repeatedText)
+    }
+
+    @Test func voiceRepeatGuardAlsoAfterNoMatch() {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.voiceCaptureOutcome(heardText: "hello", skipConfirmation: false) == .noMatch)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "hello", skipConfirmation: false) == .repeatedText)
+    }
+
+    @Test func voiceResetAllowsSamePhraseAgain() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        let ohio = try region("us-oh")
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+        viewModel.resetVoiceRepeatGuard()
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(ohio))
+    }
+
+    @Test func voiceDifferentPhraseNotBlocked() throws {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(try region("us-oh")))
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Texas", skipConfirmation: false) == .askToConfirm(try region("us-tx")))
+    }
+
+    /// The play check comes before the guard, so text heard while not playing does not block it later.
+    @Test func voiceNotPlayingDoesNotArmGuard() throws {
+        let sessionId = UUID()
+        let harness = makeVoiceHarness(
+            session: makeSession(id: sessionId, startedAt: nil),
+            game: makeGame(sessionId: sessionId, lifecycleState: .started)
+        )
+        #expect(harness.viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .notPlaying)
+
+        harness.sessionRepo.seed(makeSession(id: sessionId, startedAt: Date()))
+        harness.viewModel.refreshSession()
+        #expect(harness.viewModel.isGamePlayActive)
+        #expect(harness.viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .askToConfirm(try region("us-oh")))
+    }
+
+    @Test func voiceUsesGameScope() throws {
+        let sessionId = UUID()
+        let game = try makeCanadaProvincesOnlyGame(sessionId: sessionId, gameId: UUID())
+        let viewModel = makeVoiceHarness(session: makeSession(id: sessionId, startedAt: Date()), game: game).viewModel
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .noMatch)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ontario", skipConfirmation: false) == .askToConfirm(try region("ca-on")))
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Yukon", skipConfirmation: false) == .noMatch)
+    }
+
+    @Test func scopedTargetIdsDefaultIsAll101() {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.game.licensePlateConfig() == nil)
+        #expect(viewModel.scopedTargetRegionIds.count == 101)
+        #expect(viewModel.scopedTargetRegionIds == Set(PlateRegion.all.map(\.id)))
+        #expect(Set(viewModel.scopedEnabledCountries) == [.unitedStates, .canada, .mexico])
+        #expect(viewModel.scopedEnabledCountries.count == 3)
+    }
+
+    @Test func scopedPropertiesFollowGameConfig() throws {
+        let sessionId = UUID()
+        let game = try makeCanadaProvincesOnlyGame(sessionId: sessionId, gameId: UUID())
+        let viewModel = makeVoiceHarness(session: makeSession(id: sessionId, startedAt: Date()), game: game).viewModel
+        #expect(viewModel.scopedLicensePlateConfig.selectedCountries == [.canada])
+        #expect(viewModel.scopedTargetRegionIds.count == 10)
+        #expect(viewModel.scopedTargetRegionIds.contains("ca-yt") == false)
+        #expect(viewModel.scopedEnabledCountries == [.canada])
+    }
+
+    @Test func remainingCountForHeaderBothBranches() throws {
+        // No license-plate config: the target id count (101) minus found.
+        let defaultViewModel = makePlayingVoiceHarness().viewModel
+        #expect(defaultViewModel.remainingCountForHeader == 101)
+
+        // With a config: the completion goal (10 provinces) minus found.
+        let sessionId = UUID()
+        let game = try makeCanadaProvincesOnlyGame(sessionId: sessionId, gameId: UUID())
+        let viewModel = makeVoiceHarness(session: makeSession(id: sessionId, startedAt: Date()), game: game).viewModel
+        #expect(viewModel.remainingCountForHeader == 10)
+        guard case .success = viewModel.submitDiscovery(regionID: "ca-on", inputMethod: .list) else {
+            Issue.record("Expected success")
+            return
+        }
+        #expect(viewModel.remainingCountForHeader == 9)
+    }
+
+    /// Signed-in viewer: every target region has a projection row, so the row answers.
+    @Test func isRegionShownAsFoundReadsTheProjectionRow() {
+        let viewModel = makePlayingVoiceHarness().viewModel
+        #expect(viewModel.plateRowPresentationsByRegionId["us-oh"] != nil)
+        #expect(viewModel.isRegionShownAsFound("us-oh") == false)
+        guard case .success = viewModel.submitDiscovery(regionID: "us-oh", inputMethod: .list) else {
+            Issue.record("Expected success")
+            return
+        }
+        #expect(viewModel.plateRowPresentationsByRegionId["us-oh"]?.isVisuallyFound == true)
+        #expect(viewModel.isRegionShownAsFound("us-oh"))
+        #expect(viewModel.isRegionShownAsFound("us-tx") == false)
+    }
+
+    private func regionFoundEvent(sessionId: UUID, gameId: UUID, regionId: String, finder: String) -> TripActivityEvent {
+        TripActivityEvent(id: "find-\(finder)-\(regionId)", sessionId: sessionId, kind: .regionFound, actorId: finder, payload: [
+            TripActivityEventPayloadKey.regionId: regionId,
+            TripActivityEventPayloadKey.gameInstanceId: gameId.uuidString,
+            TripActivityEventPayloadKey.participantId: finder,
+            TripActivityEventPayloadKey.inputMethod: FoundRegion.InputMethod.list.rawValue
+        ])
+    }
+
+    /// No signed-in user → no projection rows, so `foundRegions` decides (the `??` fallback).
+    @Test func isRegionShownAsFoundFallsBackToFoundRegionsWhenThereAreNoRows() throws {
+        let sessionId = UUID()
+        let game = makeGame(sessionId: sessionId, lifecycleState: .started)
+        let viewModel = makeVoiceHarness(
+            session: makeSession(id: sessionId, startedAt: Date()),
+            game: game,
+            currentUser: nil,
+            seededEvents: [regionFoundEvent(sessionId: sessionId, gameId: game.id, regionId: "us-oh", finder: "user1")]
+        ).viewModel
+        #expect(viewModel.plateRowPresentationsByRegionId.isEmpty)
+        #expect(viewModel.foundRegions.contains { $0.regionID == "us-oh" })
+        #expect(viewModel.isRegionShownAsFound("us-oh"))
+        #expect(viewModel.isRegionShownAsFound("us-tx") == false)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "Ohio", skipConfirmation: false) == .alreadyFound(try region("us-oh")))
+    }
+
+    /// A row that disagrees with `foundRegions` wins: another player's find of us-ca is in
+    /// `foundRegions`, but the viewer's row says not found, so voice asks to confirm (as the
+    /// game screen did at f80a7d68, LicensePlateGameView.swift:1155 and :1654).
+    @Test func isRegionShownAsFoundFollowsTheRowWhenItDisagreesWithFoundRegions() throws {
+        let sessionId = UUID()
+        let game = makeGame(sessionId: sessionId, lifecycleState: .started)
+        let viewModel = makeVoiceHarness(
+            session: makeSession(id: sessionId, startedAt: Date()),
+            game: game,
+            seededEvents: [regionFoundEvent(sessionId: sessionId, gameId: game.id, regionId: "us-ca", finder: "user2")]
+        ).viewModel
+        #expect(viewModel.foundRegions.contains { $0.regionID == "us-ca" })
+        #expect(viewModel.plateRowPresentationsByRegionId["us-ca"]?.isVisuallyFound == false)
+        #expect(viewModel.isRegionShownAsFound("us-ca") == false)
+        #expect(viewModel.voiceCaptureOutcome(heardText: "California", skipConfirmation: false) == .askToConfirm(try region("us-ca")))
+    }
 }
