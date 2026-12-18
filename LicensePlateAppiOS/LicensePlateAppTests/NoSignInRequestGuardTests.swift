@@ -9,10 +9,12 @@
 //  No backend.
 //
 
+import Combine
 import Foundation
 import Testing
 import FirebaseCore
 import FirebaseFirestore
+import FirebaseFunctions
 @testable import LicensePlateApp
 
 private final class FakeRegistration: NSObject, ListenerRegistration {
@@ -630,6 +632,43 @@ struct NoSignInRequestGuardPinTests {
         #expect(Self.count("access: access, check, key: key, place: place,", in: answer) == 2)
         #expect(answer.contains("static let live = SignedInCloudAccess(signedInUid: { Auth.auth().currentUser?.uid })"))
     }
+
+    /// L105, the old family trip: one guard before both trip listeners, read from the uid the
+    /// listeners are keyed to. Not the cache-replaying overload (it could feed a re-register loop
+    /// through the hydration signal).
+    @Test func tripListenersAreGatedBeforeRegistration() throws {
+        let source = try Self.code("Services/TripCanonicalRemoteSyncService.swift")
+        // The protocol declares the same name first; read the class's own function.
+        let classStart = try #require(source.range(of: "final class TripCanonicalRemoteSyncService"))
+        let start = try Self.body("startIncrementalListeningIfNeeded", in: String(source[classStart.lowerBound...]))
+        Self.expectOrder(
+            [#"TripEndSyncDiagnostics.log("listen: already registered"#, "return",
+             "let listenerUserId = currentUserIdProvider()",
+             "guard SignedInCloudAccess.decision(.any, key: nil, signedInUid: listenerUserId) else {",
+             #"SignedInCloudAccess.traceSkip(place: "trip_listeners", check: .any)"#, "return",
+             "Firestore.firestore()",
+             ".addSnapshotListener { [weak self]"],
+            in: start, "startIncrementalListeningIfNeeded")
+        #expect(Self.count(".addSnapshotListener { [weak self]", in: start) == 2)
+        #expect(Self.count("currentUserIdProvider()", in: start) == 1, "the uid is read once")
+        #expect(!start.contains("ifAllowedBy"), "not the cache-replaying overload")
+    }
+
+    @Test func fairnessMarkIsGated() throws {
+        let source = try Self.code("Services/FairnessAckWatermarkRemoteService.swift")
+        #expect(source.contains("static let shared = FairnessAckWatermarkRemoteService(cloudAccess: .live)"))
+        #expect(source.contains("cloudAccess: SignedInCloudAccess = .allowsEverything"))
+        let read = try Self.body("fetchWatermark", in: source)
+        Self.expectOrder(
+            [#"guard cloudAccess.allows(.any, place: "fairness_mark_read") else { throw NoSignInRequestSkipped() }"#,
+             "ref.getDocument()"],
+            in: read, "fetchWatermark")
+        let call = try Self.body("pushWatermark", in: source)
+        Self.expectOrder(
+            [#"guard cloudAccess.allows(.any, place: "fairness_mark_call") else { throw NoSignInRequestSkipped() }"#,
+             "httpsCallable("],
+            in: call, "pushWatermark")
+    }
 }
 
 // MARK: - The real Firestore overloads (hosted: the app's Firebase configuration)
@@ -743,5 +782,143 @@ struct UserRepositoryNoSignInTests {
         await repository(uid: nil).refreshUsersFromFirestoreIfPresent(userIds: ["l105-u1", "l105-u2"])
         await settle(until: { false })
         #expect(counter.posted == 0)
+    }
+}
+
+// MARK: - Trip listeners of a kept multiplayer trip (no Firebase)
+
+/// L105, the old family trip: a player whose sign-in ended still holds a multiplayer trip. With
+/// no sign-in nothing is registered, so nothing is refused, retired, evicted or re-registered.
+@MainActor
+struct TripListenerNoSignInTests {
+
+    private final class Signals { var count = 0 }
+
+    private func unreachableFunctions() -> Functions {
+        Issue.record("the trip listener gate must not reach the callable layer")
+        return Functions.functions()
+    }
+
+    private func makeService(uid: @escaping () -> String?) -> TripCanonicalRemoteSyncService {
+        let sync = TripCanonicalRemoteSyncService(
+            tripSessionRepository: MockTripSessionRepository(),
+            gameInstanceRepository: MockGameInstanceRepository(),
+            tripActivityEventRepository: MockTripActivityEventRepository(),
+            functions: unreachableFunctions()
+        )
+        sync.currentUserIdProvider = uid
+        sync.evictionHandler = { _, _, _ in Issue.record("no eviction may run with no sign-in") }
+        return sync
+    }
+
+    @Test func noSignInRegistersNoTripListener() async {
+        let sync = makeService { nil }
+        defer { sync.removeAllIncrementalListeners() }
+        let signals = Signals()
+        let token = sync.hydrationSignal.sink { _ in signals.count += 1 }
+        defer { token.cancel() }
+        let sessionId = UUID()
+
+        sync.startIncrementalListeningIfNeeded(sessionId: sessionId)
+        // Before any await: no server answer can reach the main actor yet, so a registration
+        // would still be in the registry here (after the settle, today's refusal retires it).
+        #expect(!sync.isIncrementallyListening(sessionId: sessionId), "nothing was registered")
+        await settle(until: { false })
+
+        #expect(!sync.isIncrementallyListening(sessionId: sessionId))
+        #expect(signals.count == 0, "no hydration signal")
+    }
+
+    @Test func repeatedOpensWithNoSignInStayQuiet() async {
+        let sync = makeService { nil }
+        defer { sync.removeAllIncrementalListeners() }
+        let signals = Signals()
+        let token = sync.hydrationSignal.sink { _ in signals.count += 1 }
+        defer { token.cancel() }
+        let sessionId = UUID()
+
+        for _ in 0..<3 {
+            sync.startIncrementalListeningIfNeeded(sessionId: sessionId)
+            #expect(!sync.isIncrementallyListening(sessionId: sessionId), "nothing was registered")
+            await settle(until: { false })
+        }
+
+        #expect(!sync.isIncrementallyListening(sessionId: sessionId))
+        #expect(signals.count == 0)
+    }
+
+    /// Registering needs Firebase, so this pins the Firebase-free half: the skip leaves no state
+    /// behind (the registry is the only thing that makes a later start a no-op, and it is empty),
+    /// the re-assert's eligibility returns the trip for the new uid, and the guard lets it pass.
+    @Test func aSignInAfterwardIsNotBlockedByTheEarlierSkip() {
+        let box = UidBox()
+        let sync = makeService { box.uid }
+        defer { sync.removeAllIncrementalListeners() }
+        let sessionId = UUID()
+
+        sync.startIncrementalListeningIfNeeded(sessionId: sessionId)
+        #expect(!sync.isIncrementallyListening(sessionId: sessionId))
+
+        box.uid = "kid-1"
+        let kept = TripSession(
+            id: sessionId,
+            name: "Family trip",
+            status: .active,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            createdBy: "parent-1",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_100),
+            participants: [
+                TripParticipant(userId: "parent-1", role: .owner),
+                TripParticipant(userId: "kid-1", role: .member),
+            ]
+        )
+        let eligible = LiveTripListenerEligibility.sessionIdsNeedingListeners(
+            sessions: [kept],
+            userId: "kid-1",
+            authenticatedUserId: sync.currentUserIdProvider(),
+            isCloudSyncHeld: false
+        )
+        #expect(eligible == [sessionId])
+        #expect(SignedInCloudAccess.decision(.any, key: nil, signedInUid: sync.currentUserIdProvider()))
+        #expect(!sync.isIncrementallyListening(sessionId: sessionId), "nothing remembers the skip")
+    }
+}
+
+// MARK: - The fairness mark (hosted: the app's Firebase configuration)
+
+@MainActor
+struct FairnessMarkNoSignInTests {
+
+    private func noSignInService() -> FairnessAckWatermarkRemoteService {
+        FairnessAckWatermarkRemoteService(cloudAccess: SignedInCloudAccess(signedInUid: { nil }))
+    }
+
+    @Test func theReadThrowsTheLocalRefusal() async {
+        guard FirebaseApp.app() != nil else {
+            Issue.record("Firebase is not configured in the test host; the service cannot be built")
+            return
+        }
+        let service = noSignInService()
+        await #expect(throws: NoSignInRequestSkipped.self) {
+            _ = try await service.fetchWatermark(tripSessionId: UUID(), gameInstanceId: UUID(), userId: "kid-1")
+        }
+    }
+
+    @Test func theCallThrowsTheLocalRefusal() async {
+        guard FirebaseApp.app() != nil else {
+            Issue.record("Firebase is not configured in the test host; the service cannot be built")
+            return
+        }
+        let service = noSignInService()
+        await #expect(throws: NoSignInRequestSkipped.self) {
+            try await service.pushWatermark(tripSessionId: UUID(), gameInstanceId: UUID(), lastAckAt: Date())
+        }
+    }
+
+    /// The pure decision only: a signed-in player passes both places (no request is made here).
+    @Test func aSignedInPlayerIsNotStopped() {
+        let access = SignedInCloudAccess(signedInUid: { "kid-1" })
+        #expect(access.allows(.any, place: "fairness_mark_read"))
+        #expect(access.allows(.any, place: "fairness_mark_call"))
     }
 }

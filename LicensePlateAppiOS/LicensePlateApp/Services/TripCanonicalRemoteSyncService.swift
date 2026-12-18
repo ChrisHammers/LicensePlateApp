@@ -811,10 +811,16 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             return
         }
 
+        let listenerUserId = currentUserIdProvider()
+        // SRS L105: no trip listener with no sign-in (today the server refuses both and they are retired).
+        guard SignedInCloudAccess.decision(.any, key: nil, signedInUid: listenerUserId) else {
+            SignedInCloudAccess.traceSkip(place: "trip_listeners", check: .any)
+            return
+        }
+
         let db = Firestore.firestore()
         let sessionRef = db.collection("trip_sessions").document(sid)
 
-        let listenerUserId = currentUserIdProvider()
         TripEndSyncDiagnostics.log("listen: registering \(sid.prefix(8)) as \(listenerUserId ?? "nil")")
 
         let gamesReg = sessionRef.collection("games").addSnapshotListener { [weak self] snapshot, error in

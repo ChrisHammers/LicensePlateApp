@@ -70,7 +70,7 @@ enum XpServerScopeKey {
     /// `:153`, `:189`; `Services/TripSessionFactory.swift:106`) — and it reads `sessionId` from the
     /// `trip_sessions/{sessionId}` document id, which this client also writes as `UUID.uuidString`
     /// (`Services/TripCanonicalRemoteSyncService.swift:363`,
-    /// `Services/FairnessAckWatermarkRemoteService.swift:25`,
+    /// `Services/FairnessAckWatermarkRemoteService.swift:27`,
     /// `Services/TripParticipantPrefsStore.swift:79`). So `uuidString` here matches what the server
     /// wrote, with no case folding on either side. `regionId` and the `yyyy-MM-dd` day key travel
     /// verbatim and carry no case question.
