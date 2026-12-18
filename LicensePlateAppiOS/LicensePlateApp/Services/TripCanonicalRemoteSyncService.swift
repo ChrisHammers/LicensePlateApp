@@ -264,6 +264,21 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         return stored
     }
 
+    /// SRS L108 part 3: the same, read from the per-trip store for (this trip, the signed-in
+    /// player). The publish calls this, so the store read itself is under test.
+    static func ownerParticipantPrefsToSend(
+        store: TripParticipantPrefsStore,
+        sessionId: UUID,
+        createdBy: String?,
+        signedInUid: String?
+    ) -> TripParticipantPrefs? {
+        ownerParticipantPrefsToSend(
+            createdBy: createdBy,
+            signedInUid: signedInUid,
+            stored: signedInUid.flatMap { store.storedPrefs(sessionId: sessionId, userId: $0) }
+        )
+    }
+
     /// SRS L108 part 4: true when the publish response says the server wrote the owner's record
     /// from the `ownerParticipantPrefs` sent. An older server sends no such field: false.
     nonisolated static func publishWroteOwnerParticipantPrefs(_ responseData: Any?) -> Bool {
@@ -427,9 +442,10 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         let signedInUid = currentUserIdProvider()
         let prefsStore = participantPrefsStoreProvider()
         let ownerPrefs = Self.ownerParticipantPrefsToSend(
+            store: prefsStore,
+            sessionId: sessionId,
             createdBy: session.createdBy,
-            signedInUid: signedInUid,
-            stored: signedInUid.flatMap { prefsStore.storedPrefs(sessionId: sessionId, userId: $0) }
+            signedInUid: signedInUid
         )
         if let ownerPrefs {
             request["ownerParticipantPrefs"] = ownerPrefs.callablePrefsMap

@@ -314,6 +314,22 @@ struct CreatorTripPrefsAtCreateTests {
         #expect(S.ownerParticipantPrefsToSend(createdBy: "u1", signedInUid: "u1", stored: nil) == nil)
     }
 
+    /// The publish reads the store for (this trip, the signed-in player): a stored value is sent
+    /// to its creator's publish; a passenger, no sign-in, another trip or nothing stored sends none.
+    @Test func ownerParticipantPrefsToSendReadsTheStore() {
+        let store = TripParticipantPrefsStore(defaults: freshDefaults(), noCacheAnswer: { Self.draftPrefs })
+        let sessionId = UUID()
+        typealias S = TripCanonicalRemoteSyncService
+        // Nothing stored: no field (the no-cache answer is never sent).
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: "u1", signedInUid: "u1") == nil)
+
+        store.apply(sessionId: sessionId, userId: "u1", prefs: Self.draftPrefs)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: "u1", signedInUid: "u1") == Self.draftPrefs)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: "u1", signedInUid: "u2") == nil)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: "u1", signedInUid: nil) == nil)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: UUID(), createdBy: "u1", signedInUid: "u1") == nil)
+    }
+
     /// The field is a SIBLING of `session` (never inside the gameplay payload), set before the
     /// client metadata is added, like `clientMetadata` itself.
     @Test func thePublishSendsThePrefsBesideTheSession() throws {
@@ -324,7 +340,10 @@ struct CreatorTripPrefsAtCreateTests {
             "guard !cloudSyncHoldProvider() else { return }",
             #""games": gamesArr,"#,
             "Self.ownerParticipantPrefsToSend(",
+            "store: prefsStore,",
+            "sessionId: sessionId,",
             "createdBy: session.createdBy,",
+            "signedInUid: signedInUid",
             #"request["ownerParticipantPrefs"] = ownerPrefs.callablePrefsMap"#,
             "fn.call(request.addingClientMetadata())",
         ]
