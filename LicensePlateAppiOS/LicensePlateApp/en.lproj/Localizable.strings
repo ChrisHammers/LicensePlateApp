@@ -1585,6 +1585,8 @@
 "family.child.sticky_notice_body" = "This account is already marked as a child. Say whether they are still under 13 before approving — approval cannot continue without your answer.";
 "family.child.unknown_notice_title" = "Confirm child status";
 "family.child.unknown_notice_body" = "We could not check this account's child status. Say whether they are under 13 before approving.";
+"family.child.declared_notice_title" = "This player is marked as under 13";
+"family.child.declared_notice_body" = "Approve them as a child (we will email you to confirm), or decline.";
 "family.child.choice_label" = "Is this member a child (under 13)?";
 "family.child.choice_hint" = "Required before you can approve";
 "family.child.choice_is_child" = "Yes, under 13";
@@ -1688,6 +1690,7 @@
 "family.pending.expires_in_days" = "Expires in %d days";
 "family.child.error.signed_out" = "You are not signed in. Sign in and try again.";
 "family.child.error.server" = "The server couldn't finish that change. Try again in a moment.";
+"family.child.error.family_too_new" = "Your family is too new to mark this player as 13 or older. Approve them as a child instead, or give them a new share code once your family is 3 days old.";
 
 /* FR-84 (F-41) — parent-initiated device transfer. Guardian side. */
 "family.child.manage_transfer" = "Move to a new device…";

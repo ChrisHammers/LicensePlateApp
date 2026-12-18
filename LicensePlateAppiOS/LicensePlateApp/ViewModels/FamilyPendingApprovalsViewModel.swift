@@ -6,6 +6,7 @@
 import Foundation
 import SwiftData
 import Combine
+import UIKit
 
 @MainActor
 final class FamilyPendingApprovalsViewModel: ObservableObject {
@@ -278,7 +279,12 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
                 switch resolved {
                 case .some(true): state = .alreadyChild
                 case .some(false): state = .notChild
-                case .none: state = .unknown
+                // SRS L102 review: an unreadable read never downgrades a row the server
+                // itself has shown to be a child (the child_clear_evidence_required
+                // refusal); a refresh would otherwise put the "could not check" card back.
+                case .none:
+                    state = self.childTargetStates[request.requestId] == .alreadyChild
+                        ? .alreadyChild : .unknown
                 }
                 self.applyTargetState(state, requestId: request.requestId)
             }
@@ -288,6 +294,16 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
     /// Per-row slice of the surface deadline. Short enough that a wedged or denied row cannot
     /// starve the rows behind it, long enough to cover an ordinary cold `users/{uid}` read.
     private static let perRowChildResolveDeadline: TimeInterval = 6
+
+    /// Speaks the notice the child card shows (same keys as `FamilyPendingApprovals`).
+    private static func announceChildCard() {
+        let prefix = ChildApprovalPolicy.allowsClearAtApproval
+            ? "family.child.sticky_notice" : "family.child.declared_notice"
+        let title = (prefix + "_title").localized
+        let body = (prefix + "_body").localized
+        let text = title + ". " + body
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
 
     private func applyTargetState(_ state: ChildApprovalTargetState, requestId: String) {
         let previous = childTargetStates[requestId]
@@ -379,13 +395,30 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
             // FR-25 race: the target was flagged after our read (or their doc was never
             // readable). Convert the server's rejection into the explicit-choice state
             // instead of surfacing a raw error the manager cannot act on.
-            if approve, FamilyChildApprovalRejection.isMissingExplicitChildDeclaration(error) {
+            // SRS L102: the same for "not a child" sent for a target the server knows is
+            // flagged (the parent could not read it, so the card was `.unknown`): no alert
+            // with the server's English sentence; the row becomes the child card.
+            if approve,
+               FamilyChildApprovalRejection.isMissingExplicitChildDeclaration(error)
+                || FamilyChildApprovalRejection.isChildClearEvidenceRequired(error) {
+                // SRS L102: while the clear is allowed here, a "No, 13 or older" the parent
+                // chose on the yes/no card stays and the card opens the reason-and-boxes
+                // section for it; otherwise the answer is cleared and only "Yes, under 13"
+                // or Decline is left. (A `.notChild` row's `false` is the seeded toggle,
+                // not a chosen answer, so it is cleared as before.)
+                let keepsNotChildAnswer = ChildApprovalPolicy.allowsClearAtApproval
+                    && FamilyChildApprovalRejection.isChildClearEvidenceRequired(error)
+                    && declaration?.isChild == false
+                    && childTargetState(for: request).requiresExplicitDeclaration
                 applyTargetState(.alreadyChild, requestId: request.requestId)
                 var draft = childDraft(for: request)
-                draft.isChild = nil
+                draft.isChild = keepsNotChildAnswer ? false : nil
                 draft.consent.reset()
                 draft.correction.reset()
                 childDrafts[request.requestId] = draft
+                // SRS L102 review: the alert used to be read aloud; say what the card now
+                // says, so a VoiceOver parent knows their answer was replaced.
+                Self.announceChildCard()
                 return false
             }
             // The request was already resolved (approved/declined elsewhere, or its doc
@@ -396,6 +429,14 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
                 childDrafts.removeValue(forKey: request.requestId)
                 childTargetStates.removeValue(forKey: request.requestId)
                 await refreshPendingRequests()
+                return false
+            }
+            // SRS L102: a complete correction refused because the family is too new
+            // (FR-66(b) seasoning): one translated sentence, never the English server text.
+            // The card stays as it is; the parent can approve as a child or decline.
+            if approve, FamilyChildApprovalRejection.isFamilyTooNewForChildClear(error) {
+                errorMessage = FamilyChildApprovalRejection.familyTooNewMessageKey.localized
+                showError = true
                 return false
             }
             // F-21 (FR-65): the server refused this build's consent text or scope selection;

@@ -237,9 +237,13 @@ describe("CB-7 link (b): the flag clear is not attestation-free", () => {
     const { familyId, requestId } = await launderedJoinRequest();
 
     // Exactly what the old chain sent: a bare `isChild: false`.
+    // SRS L102: the callable passes the refusal's details on intact.
     await expect(
       run.approve("attackerAdult", { familyId, requestId, isChild: false })
-    ).rejects.toMatchObject({ code: "failed-precondition" });
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      details: { reason: "child_clear_evidence_required" },
+    });
 
     expect(childFlagOf("attackerChild")).toBe(true);
     expect(db().store.get(`families/${familyId}/members/attackerChild`)).toBeUndefined();
@@ -273,6 +277,8 @@ describe("CB-7 link (b): the flag clear is not attestation-free", () => {
     ).rejects.toMatchObject({
       code: "failed-precondition",
       message: GUARDIAN_CLEAR_SEASONING_MESSAGE,
+      // SRS L102: the callable passes the seasoning refusal's details on intact.
+      details: { reason: "family_too_new_for_child_clear" },
     });
 
     expect(childFlagOf("attackerChild")).toBe(true);

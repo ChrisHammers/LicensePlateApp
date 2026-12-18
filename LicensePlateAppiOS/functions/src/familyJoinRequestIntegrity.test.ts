@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { FakeFirestore } from "./testSupport/fakeFirestore";
 import {
+  FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON,
   GUARDIAN_CLEAR_SEASONING_MESSAGE,
   GUARDIAN_CLEAR_SEASONING_WINDOW_MS,
   JOIN_REQUEST_LINEAGE_MISSING_MESSAGE,
@@ -303,6 +304,22 @@ describe("assertGuardianClearSeasoning", () => {
     ).rejects.toMatchObject({
       code: "failed-precondition",
       message: GUARDIAN_CLEAR_SEASONING_MESSAGE,
+    });
+  });
+
+  it("SRS L102: the refusal carries details.reason family_too_new_for_child_clear", async () => {
+    expect(FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON).toBe("family_too_new_for_child_clear");
+    await expect(
+      assertGuardianClearSeasoning(db as never, {
+        familyId: "fam1",
+        approverUserId: "captain",
+        targetUserId: "joiner",
+        requestData: { createdAt: created + 60_000 },
+      })
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: GUARDIAN_CLEAR_SEASONING_MESSAGE,
+      details: { reason: "family_too_new_for_child_clear" },
     });
   });
 

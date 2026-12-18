@@ -1555,6 +1555,8 @@
 "family.child.sticky_notice_body" = "Ce compte est déjà marqué comme compte d'enfant. Indiquez s'il a toujours moins de 13 ans avant d'approuver : l'approbation ne peut pas continuer sans votre réponse.";
 "family.child.unknown_notice_title" = "Confirmez le statut d'enfant";
 "family.child.unknown_notice_body" = "Nous n'avons pas pu vérifier le statut de ce compte. Indiquez s'il a moins de 13 ans avant d'approuver.";
+"family.child.declared_notice_title" = "Ce joueur est marqué comme ayant moins de 13 ans";
+"family.child.declared_notice_body" = "Approuvez-le comme enfant (nous vous enverrons un courriel pour confirmer) ou refusez la demande.";
 "family.child.choice_label" = "Ce membre est-il un enfant (moins de 13 ans)?";
 "family.child.choice_hint" = "Obligatoire avant de pouvoir approuver";
 "family.child.choice_is_child" = "Oui, moins de 13 ans";
@@ -1659,6 +1661,7 @@
 "family.pending.expires_in_days" = "Expire dans %d jours";
 "family.child.error.signed_out" = "Vous n'êtes pas connecté. Connectez-vous et réessayez.";
 "family.child.error.server" = "Le serveur n'a pas pu terminer ce changement. Réessayez dans un moment.";
+"family.child.error.family_too_new" = "Votre famille est trop récente pour indiquer que ce joueur a 13 ans ou plus. Approuvez-le plutôt comme enfant, ou donnez-lui un nouveau code de partage quand votre famille aura 3 jours.";
 
 /* FR-84 (F-41) — transfert d'appareil lancé par le parent. Côté tuteur. */
 "family.child.manage_transfer" = "Transférer vers un autre appareil…";

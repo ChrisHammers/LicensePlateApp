@@ -190,23 +190,110 @@ struct ChildApprovalPolicyTests {
         )
     }
 
+    /// SRS L102: the reason-and-boxes path, as it works with `allowsClearAtApproval` ON.
+    /// Passing the switch explicitly keeps this test proving the old path while it is off.
     @Test func clearingAStickyFlagNeedsAReasonAndBothAcknowledgments() {
         var draft = ChildApprovalDraft(isChild: false)
-        #expect(ChildApprovalPolicy.showsCorrectionBlock(state: .alreadyChild, draft: draft))
-        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+        #expect(ChildApprovalPolicy.showsCorrectionBlock(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
 
         draft.correction.reason = .childTurned13
-        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
 
         draft.correction.statusAcknowledged = true
-        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
 
         draft.correction.guardianAffirmed = true
-        #expect(ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+        #expect(ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
 
         // A reason is not optional even with both boxes ticked.
         draft.correction.reason = nil
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
+    }
+
+    // MARK: SRS L102 switch (allowsClearAtApproval)
+
+    @Test func clearAtApprovalIsSwitchedOn() {
+        // Owner 2026-12-17: "The checkboxes would allow the approval sheet to work? If they
+        // do then yes I want them." Flip to false for "only Yes or Decline" (tested below).
+        #expect(ChildApprovalPolicy.allowsClearAtApproval == true)
+
+        // The live entry points follow the switch: "No" may be chosen for a flagged target,
+        // the reason-and-boxes block shows, and Approve waits for it.
+        #expect(ChildApprovalPolicy.canChooseNotChild(state: .alreadyChild))
+        var draft = ChildApprovalDraft(isChild: false)
+        #expect(ChildApprovalPolicy.showsCorrectionBlock(state: .alreadyChild, draft: draft))
         #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+        draft.correction = ChildCorrectionDraft(
+            reason: .flagSetInError, statusAcknowledged: true, guardianAffirmed: true
+        )
+        #expect(ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft))
+    }
+
+    /// The switch-OFF behaviour, proven through the explicit parameter so it holds whichever
+    /// way the switch is set.
+    @Test func switchOffFlaggedTargetOffersOnlyYesOrDecline() {
+        #expect(!ChildApprovalPolicy.canChooseNotChild(state: .alreadyChild, allowsClearAtApproval: false))
+        #expect(ChildApprovalPolicy.canChooseNotChild(state: .unknown, allowsClearAtApproval: false))
+        #expect(ChildApprovalPolicy.canChooseNotChild(state: .notChild, allowsClearAtApproval: false))
+
+        // Even a fully filled correction never approves, and the block never shows.
+        var draft = ChildApprovalDraft(isChild: false)
+        #expect(
+            !ChildApprovalPolicy.showsCorrectionBlock(
+                state: .alreadyChild, draft: draft, allowsClearAtApproval: false
+            )
+        )
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: false))
+        draft.correction = ChildCorrectionDraft(
+            reason: .childTurned13, statusAcknowledged: true, guardianAffirmed: true
+        )
+        #expect(
+            !ChildApprovalPolicy.showsCorrectionBlock(
+                state: .alreadyChild, draft: draft, allowsClearAtApproval: false
+            )
+        )
+        #expect(
+            !ChildApprovalPolicy.canApprove(
+                state: .alreadyChild, draft: draft, allowsClearAtApproval: false
+            )
+        )
+
+        // "Yes, under 13" with fresh consent still approves.
+        var yes = ChildApprovalDraft(isChild: true)
+        yes.consent = ChildConsentDraft(consentAcknowledged: true, guardianAffirmed: true)
+        #expect(ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: yes, allowsClearAtApproval: false))
+
+        // The .unknown card is unchanged: "No" may be chosen and approves on its own.
+        #expect(
+            ChildApprovalPolicy.canApprove(
+                state: .unknown, draft: ChildApprovalDraft(isChild: false), allowsClearAtApproval: false
+            )
+        )
+    }
+
+    @Test func switchOnRestoresTheReasonAndBoxesPath() {
+        #expect(ChildApprovalPolicy.canChooseNotChild(state: .alreadyChild, allowsClearAtApproval: true))
+        #expect(ChildApprovalPolicy.canChooseNotChild(state: .unknown, allowsClearAtApproval: true))
+        #expect(!ChildApprovalPolicy.canChooseNotChild(state: .alreadyChild, allowsClearAtApproval: false))
+
+        var draft = ChildApprovalDraft(isChild: false)
+        #expect(
+            ChildApprovalPolicy.showsCorrectionBlock(
+                state: .alreadyChild, draft: draft, allowsClearAtApproval: true
+            )
+        )
+        #expect(!ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
+        draft.correction = ChildCorrectionDraft(
+            reason: .flagSetInError, statusAcknowledged: true, guardianAffirmed: true
+        )
+        #expect(ChildApprovalPolicy.canApprove(state: .alreadyChild, draft: draft, allowsClearAtApproval: true))
+        // Still scoped to known flagged targets.
+        #expect(
+            !ChildApprovalPolicy.showsCorrectionBlock(
+                state: .unknown, draft: ChildApprovalDraft(isChild: false), allowsClearAtApproval: true
+            )
+        )
     }
 
     @Test func theCorrectionBlockIsScopedToKnownFlaggedTargets() {
@@ -666,6 +753,59 @@ struct FamilyChildApprovalRejectionTests {
         #expect(!FamilyChildApprovalRejection.requiresAppUpdate(
             callableError(.failedPrecondition, "consent_text_outdated")
         ))
+    }
+
+    // MARK: SRS L102: the approval-time clear refusal reads details.reason
+
+    @Test func recognizesTheChildClearEvidenceRequiredReasonOnBothCodes() {
+        #expect(FamilyChildApprovalRejection.childClearEvidenceRequiredReason == "child_clear_evidence_required")
+        // Acknowledgments missing (failed-precondition) and correctionReason missing (invalid-argument).
+        #expect(FamilyChildApprovalRejection.isChildClearEvidenceRequired(reasonError("child_clear_evidence_required")))
+        #expect(FamilyChildApprovalRejection.isChildClearEvidenceRequired(
+            reasonError("child_clear_evidence_required", code: .invalidArgument)
+        ))
+        // It is not an app-update refusal.
+        #expect(!FamilyChildApprovalRejection.requiresAppUpdate(reasonError("child_clear_evidence_required")))
+    }
+
+    @Test func childClearMatcherIgnoresTextOtherReasonsCodesAndDomains() {
+        #expect(!FamilyChildApprovalRejection.isChildClearEvidenceRequired(reasonError("consent_text_outdated")))
+        #expect(!FamilyChildApprovalRejection.isChildClearEvidenceRequired(
+            reasonError("child_clear_evidence_required", code: .permissionDenied)
+        ))
+        #expect(!FamilyChildApprovalRejection.isChildClearEvidenceRequired(
+            reasonError("child_clear_evidence_required", domain: "Other")
+        ))
+        // The English sentence alone never counts.
+        #expect(!FamilyChildApprovalRejection.isChildClearEvidenceRequired(
+            callableError(
+                .failedPrecondition,
+                "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed"
+            )
+        ))
+    }
+
+    @Test func recognizesTheFamilyTooNewReasonOnlyAsAFailedPreconditionDetail() {
+        #expect(FamilyChildApprovalRejection.familyTooNewForChildClearReason == "family_too_new_for_child_clear")
+        #expect(FamilyChildApprovalRejection.familyTooNewMessageKey == "family.child.error.family_too_new")
+        #expect(FamilyChildApprovalRejection.isFamilyTooNewForChildClear(reasonError("family_too_new_for_child_clear")))
+        #expect(!FamilyChildApprovalRejection.isFamilyTooNewForChildClear(
+            reasonError("family_too_new_for_child_clear", code: .invalidArgument)
+        ))
+        #expect(!FamilyChildApprovalRejection.isFamilyTooNewForChildClear(
+            reasonError("family_too_new_for_child_clear", domain: "Other")
+        ))
+        #expect(!FamilyChildApprovalRejection.isFamilyTooNewForChildClear(reasonError("child_clear_evidence_required")))
+        // The English sentence alone (an older server) never counts.
+        #expect(!FamilyChildApprovalRejection.isFamilyTooNewForChildClear(
+            callableError(.failedPrecondition, "This family is too new to change a member's child status.")
+        ))
+        #expect(!FamilyChildApprovalRejection.requiresAppUpdate(reasonError("family_too_new_for_child_clear")))
+        // Localized: never the bare key.
+        #expect(
+            FamilyChildApprovalRejection.familyTooNewMessageKey.localized
+                != FamilyChildApprovalRejection.familyTooNewMessageKey
+        )
     }
 
     /// Both callables' error surfaces show the one update line. The Mark-as-a-child path

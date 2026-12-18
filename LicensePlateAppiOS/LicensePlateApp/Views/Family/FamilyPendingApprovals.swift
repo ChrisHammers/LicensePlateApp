@@ -404,6 +404,9 @@ struct PendingApprovalRow: View {
     @ViewBuilder
     private var stickyNotice: some View {
         let isSticky = childTargetState == .alreadyChild
+        // SRS L102: while a flagged target cannot be cleared here, the notice says what is
+        // left (approve as a child, or decline) instead of asking for a yes/no.
+        let isDeclaredOnly = isSticky && !ChildApprovalPolicy.allowsClearAtApproval
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: isSticky ? "figure.child" : "questionmark.circle")
                 .font(.system(size: 16, weight: .semibold))
@@ -411,7 +414,9 @@ struct PendingApprovalRow: View {
                 .accessibleDecorative()
             VStack(alignment: .leading, spacing: 4) {
                 Text(
-                    (isSticky
+                    (isDeclaredOnly
+                        ? "family.child.declared_notice_title"
+                        : isSticky
                         ? "family.child.sticky_notice_title"
                         : "family.child.unknown_notice_title").localized
                 )
@@ -419,7 +424,9 @@ struct PendingApprovalRow: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 Text(
-                    (isSticky
+                    (isDeclaredOnly
+                        ? "family.child.declared_notice_body"
+                        : isSticky
                         ? "family.child.sticky_notice_body"
                         : "family.child.unknown_notice_body").localized
                 )
@@ -468,6 +475,11 @@ struct PendingApprovalRow: View {
 
     private func choiceTile(isChildAnswer: Bool) -> some View {
         let isSelected = childDraft.isChild == isChildAnswer
+        // SRS L102: "No, 13 or older" stays on screen for a flagged target but cannot be
+        // chosen while `ChildApprovalPolicy.allowsClearAtApproval` is off. Disabled, so
+        // VoiceOver reads it as dimmed; greyed, and the notice above says why.
+        let isLocked = !isChildAnswer
+            && !ChildApprovalPolicy.canChooseNotChild(state: childTargetState)
         let title = (isChildAnswer
             ? "family.child.choice_is_child"
             : "family.child.choice_not_child").localized
@@ -499,8 +511,7 @@ struct PendingApprovalRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.5 : 1)
+        .opacity(isDisabled || isLocked ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(
@@ -508,8 +519,11 @@ struct PendingApprovalRow: View {
                 ? "family.child.a11y.checked".localized
                 : "family.child.a11y.unchecked".localized
         )
-        .accessibilityHint("family.child.choice_hint".localized)
+        .accessibilityHint(isLocked ? "" : "family.child.choice_hint".localized)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        // Last, after the accessibility modifiers: `.accessibilityElement(children: .ignore)`
+        // builds a new element, and a `.disabled` before it is not exposed (no "dimmed").
+        .disabled(isDisabled || isLocked)
     }
 
     private var pendingApprovalAccessibilityLabel: String {
@@ -704,7 +718,10 @@ struct PendingApprovalRow: View {
     .environment(\.dynamicTypeSize, .accessibility2)
 }
 
-/// FR-66(b): the state that used to approve with one tap and now cannot.
+/// FR-66(b): the state that used to approve with one tap and now cannot. SRS L102: also the
+/// card right after the server refused a bare "No, 13 or older" (child_clear_evidence_required):
+/// the answer stays "No", the reason and the two boxes are open, Approve waits for them. The
+/// correction block shows here only while `ChildApprovalPolicy.allowsClearAtApproval` is on.
 #Preview("Approval row — clearing a sticky flag") {
     List {
         PendingApprovalRow(
@@ -819,6 +836,37 @@ struct PendingApprovalRow: View {
     .environment(\.dynamicTypeSize, .accessibility3)
 }
 
+/// SRS L102: the card after the server's evidence refusal, at a large text size: the answer
+/// "No, 13 or older" kept, the notice, the reason picker and both confirm boxes, Approve off.
+/// With `allowsClearAtApproval` off the same row shows the declared-child notice and a greyed
+/// "No, 13 or older" instead (the answer is then cleared, see the view model).
+#Preview("Approval row — after the evidence refusal, accessibility size") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-3c", familyId: "fam", userId: "u3c", requestedBy: "u3c", method: .code),
+            childTargetState: .alreadyChild,
+            childDraft: ChildApprovalDraft(isChild: false),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
+}
+
+/// SRS L102: with `allowsClearAtApproval` off this shows the declared-child notice and the
+/// greyed "No, 13 or older"; with it on, the sticky notice and both answers.
 #Preview("Approval row — sticky child target") {
     List {
         PendingApprovalRow(

@@ -410,6 +410,12 @@ export const GUARDIAN_CLEAR_SEASONING_MESSAGE =
   "can approve instead, or try again once the family is older.";
 
 /**
+ * SRS L102: `details.reason` on the seasoning refusal, so the phone can show its own
+ * translated sentence instead of the English message above (code and message unchanged).
+ */
+export const FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON = "family_too_new_for_child_clear";
+
+/**
  * Firestore `Timestamp` | `Date` | epoch millis -> millis. Anything else (notably a
  * `FieldValue.serverTimestamp()` sentinel that has not resolved yet) reads as unknown.
  */
@@ -520,7 +526,8 @@ export async function assertGuardianClearSeasoning(
   if (!decision.ok) {
     throw new functions.https.HttpsError(
       "failed-precondition",
-      GUARDIAN_CLEAR_SEASONING_MESSAGE
+      GUARDIAN_CLEAR_SEASONING_MESSAGE,
+      { reason: FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON }
     );
   }
 }

@@ -193,7 +193,10 @@ struct FamilyPendingApprovalsChildDeclarationTests {
         #expect(harness.world.respondCallCount == 0)
     }
 
-    @Test func stickyTargetApprovedAsNotAChildRecordsTheGuardianCorrection() async throws {
+    /// SRS L102: runs only while `ChildApprovalPolicy.allowsClearAtApproval` is on (kept, not
+    /// deleted, so flipping the switch re-proves the old path end to end).
+    @Test(.enabled(if: ChildApprovalPolicy.allowsClearAtApproval))
+    func stickyTargetApprovedAsNotAChildRecordsTheGuardianCorrection() async throws {
         let harness = try makeHarness(targetFlag: .some(true))
         await harness.viewModel.resolveChildTargetStates()
         let vm = harness.viewModel
@@ -218,6 +221,25 @@ struct FamilyPendingApprovalsChildDeclarationTests {
             }
             return false
         })
+    }
+
+    /// SRS L102, switch off: even a fully filled correction never reaches the server for a
+    /// flagged target; only "Yes, under 13" (or Decline) is left.
+    @Test(.enabled(if: !ChildApprovalPolicy.allowsClearAtApproval))
+    func stickyTargetCannotBeClearedAtApprovalWhileTheSwitchIsOff() async throws {
+        let harness = try makeHarness(targetFlag: .some(true))
+        await harness.viewModel.resolveChildTargetStates()
+        let vm = harness.viewModel
+
+        vm.setIsChild(false, for: harness.request)
+        vm.setCorrectionReason(.childTurned13, for: harness.request)
+        vm.setCorrectionAcknowledged(true, for: harness.request)
+        vm.setCorrectionGuardianAffirmed(true, for: harness.request)
+        #expect(!vm.canApprove(request: harness.request))
+
+        let approved = await vm.approve(request: harness.request)
+        #expect(approved == false)
+        #expect(harness.world.respondCallCount == 0)
     }
 
     @Test func answeringYesAfterStartingACorrectionDiscardsTheCorrectionDraft() async throws {
@@ -319,6 +341,190 @@ struct FamilyPendingApprovalsChildDeclarationTests {
         #expect(harness.viewModel.errorMessage == nil)
         #expect(harness.viewModel.childTargetState(for: harness.request) == .alreadyChild)
         #expect(harness.viewModel.childDraft(for: harness.request).isChild == nil)
+    }
+
+    /// SRS L102: the parent could not read the asker's record (`.unknown`), answered "No, 13
+    /// or older", and the server refused the clear with details.reason
+    /// child_clear_evidence_required. No alert with the English sentence; the row becomes the
+    /// child card. Switch on (default): the answer stays "No" and the reason-and-boxes section
+    /// opens. Switch off: the answer is cleared and "No" cannot be chosen.
+    @Test func theServersChildClearRefusalBecomesTheChildCardNotAnError() async throws {
+        for code in [FunctionsErrorCode.failedPrecondition, .invalidArgument] {
+            let harness = try makeHarness(targetFlag: .some(nil))
+            await harness.viewModel.resolveChildTargetStates()
+            let vm = harness.viewModel
+            #expect(vm.childTargetState(for: harness.request) == .unknown)
+            vm.setIsChild(false, for: harness.request)
+            #expect(vm.canApprove(request: harness.request))
+
+            harness.world.respondError = NSError(
+                domain: FunctionsErrorDomain,
+                code: code.rawValue,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed",
+                    FunctionsErrorDetailsKey: ["reason": "child_clear_evidence_required"]
+                ]
+            )
+
+            let approved = await vm.approve(request: harness.request)
+            #expect(approved == false)
+            #expect(harness.world.respondCallCount == 1)
+            #expect(vm.showError == false)
+            #expect(vm.errorMessage == nil)
+            #expect(vm.childTargetState(for: harness.request) == .alreadyChild)
+            let draft = vm.childDraft(for: harness.request)
+            #expect(draft.isChild == (ChildApprovalPolicy.allowsClearAtApproval ? false : nil))
+            #expect(
+                ChildApprovalPolicy.showsCorrectionBlock(state: .alreadyChild, draft: draft)
+                    == ChildApprovalPolicy.allowsClearAtApproval
+            )
+            #expect(draft.consent == ChildConsentDraft())
+            #expect(draft.correction == ChildCorrectionDraft())
+            #expect(!vm.canApprove(request: harness.request))
+            #expect(
+                ChildApprovalPolicy.canChooseNotChild(state: vm.childTargetState(for: harness.request))
+                    == ChildApprovalPolicy.allowsClearAtApproval
+            )
+        }
+    }
+
+    /// SRS L102 review: a refresh (another row decided, pull-to-refresh, a late open-time
+    /// read) re-reads the still-unreadable record; the row must stay the child card, not
+    /// fall back to "could not check" with "No" selectable. A readable `false` still moves it.
+    @Test func aRefreshAfterTheChildClearRefusalKeepsTheChildCard() async throws {
+        let harness = try makeHarness(targetFlag: .some(nil))
+        await harness.viewModel.resolveChildTargetStates()
+        let vm = harness.viewModel
+        vm.setIsChild(false, for: harness.request)
+        harness.world.respondError = NSError(
+            domain: FunctionsErrorDomain,
+            code: FunctionsErrorCode.failedPrecondition.rawValue,
+            userInfo: [FunctionsErrorDetailsKey: ["reason": "child_clear_evidence_required"]]
+        )
+        _ = await vm.approve(request: harness.request)
+        #expect(vm.childTargetState(for: harness.request) == .alreadyChild)
+
+        await vm.resolveChildTargetStates()
+        #expect(vm.childTargetState(for: harness.request) == .alreadyChild)
+        #expect(
+            vm.childDraft(for: harness.request).isChild
+                == (ChildApprovalPolicy.allowsClearAtApproval ? false : nil)
+        )
+        #expect(!vm.canApprove(request: harness.request))
+
+        harness.world.resolvedFlags[harness.request.userId] = .some(false)
+        await vm.resolveChildTargetStates()
+        #expect(vm.childTargetState(for: harness.request) == .notChild)
+    }
+
+    /// SRS L102, switch on: after the evidence refusal the parent completes the reason and both
+    /// boxes; the second Approve sends the full correction payload and the correction event
+    /// fires, exactly as for a target read as a child up front.
+    @Test(.enabled(if: ChildApprovalPolicy.allowsClearAtApproval))
+    func afterTheEvidenceRefusalACompleteCorrectionSendsTheFullPayload() async throws {
+        let harness = try makeHarness(targetFlag: .some(nil))
+        await harness.viewModel.resolveChildTargetStates()
+        let vm = harness.viewModel
+        vm.setIsChild(false, for: harness.request)
+        harness.world.respondError = NSError(
+            domain: FunctionsErrorDomain,
+            code: FunctionsErrorCode.failedPrecondition.rawValue,
+            userInfo: [FunctionsErrorDetailsKey: ["reason": "child_clear_evidence_required"]]
+        )
+        _ = await vm.approve(request: harness.request)
+        #expect(!vm.canApprove(request: harness.request))
+
+        // Incomplete section: Approve stays off and nothing is sent.
+        vm.setCorrectionReason(.flagSetInError, for: harness.request)
+        vm.setCorrectionAcknowledged(true, for: harness.request)
+        #expect(!vm.canApprove(request: harness.request))
+        #expect(await vm.approve(request: harness.request) == false)
+        #expect(harness.world.respondCallCount == 1)
+
+        vm.setCorrectionGuardianAffirmed(true, for: harness.request)
+        #expect(vm.canApprove(request: harness.request))
+        harness.world.respondError = nil
+        #expect(await vm.approve(request: harness.request))
+        #expect(harness.world.respondCallCount == 2)
+
+        let declaration = harness.world.respondCalls.last?.declaration
+        #expect(declaration?.isChild == false)
+        let payload = FamilyChildStatusPayload.respondToPendingRequest(
+            familyId: "fam-1",
+            requestId: harness.request.requestId,
+            approve: true,
+            declaration: declaration
+        )
+        #expect(payload["isChild"] as? Bool == false)
+        #expect(payload["correctionReason"] as? String == "flag_set_in_error")
+        #expect(payload["consentAcknowledged"] as? Bool == true)
+        #expect(payload["guardianAffirmed"] as? Bool == true)
+        #expect(harness.analytics.loggedEvents.contains { event in
+            if case .familyChildStatusCorrected(let reason) = event {
+                return reason == "flag_set_in_error"
+            }
+            return false
+        })
+    }
+
+    /// SRS L102: a complete correction refused because the family is too new (FR-66(b)
+    /// seasoning). One translated sentence in the alert, never the English server text; the
+    /// card stays as it was so the parent can approve as a child or decline.
+    @Test func theNewFamilyRefusalShowsTheTranslatedSentence() async throws {
+        let harness = try makeHarness(targetFlag: .some(true))
+        await harness.viewModel.resolveChildTargetStates()
+        let vm = harness.viewModel
+        vm.setIsChild(false, for: harness.request)
+        vm.setCorrectionReason(.childTurned13, for: harness.request)
+        vm.setCorrectionAcknowledged(true, for: harness.request)
+        vm.setCorrectionGuardianAffirmed(true, for: harness.request)
+        let before = vm.childDraft(for: harness.request)
+        let english = "This family is too new to change a member's child status. Another adult in "
+            + "the family can approve instead, or try again once the family is older."
+        harness.world.respondError = NSError(
+            domain: FunctionsErrorDomain,
+            code: FunctionsErrorCode.failedPrecondition.rawValue,
+            userInfo: [
+                NSLocalizedDescriptionKey: english,
+                FunctionsErrorDetailsKey: ["reason": "family_too_new_for_child_clear"]
+            ]
+        )
+
+        _ = await vm.approve(request: harness.request)
+        #expect(harness.world.respondCallCount == (ChildApprovalPolicy.allowsClearAtApproval ? 1 : 0))
+        guard ChildApprovalPolicy.allowsClearAtApproval else { return }
+        #expect(vm.showError)
+        #expect(vm.errorMessage == "family.child.error.family_too_new".localized)
+        #expect(vm.errorMessage != "family.child.error.family_too_new")
+        #expect(vm.errorMessage != english)
+        #expect(vm.childTargetState(for: harness.request) == .alreadyChild)
+        #expect(vm.childDraft(for: harness.request) == before)
+        #expect(!harness.analytics.loggedEvents.contains { event in
+            if case .familyChildStatusCorrected = event { return true }
+            return false
+        })
+    }
+
+    /// SRS L102: an older server sends the evidence refusal with no details; the phone keeps
+    /// today's alert with the server's sentence (and does not switch the card).
+    @Test func anOldServersEvidenceRefusalFallsBackToTheAlert() async throws {
+        let harness = try makeHarness(targetFlag: .some(nil))
+        await harness.viewModel.resolveChildTargetStates()
+        let vm = harness.viewModel
+        vm.setIsChild(false, for: harness.request)
+        let english = "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed"
+        harness.world.respondError = NSError(
+            domain: FunctionsErrorDomain,
+            code: FunctionsErrorCode.failedPrecondition.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: english]
+        )
+
+        _ = await vm.approve(request: harness.request)
+        #expect(vm.showError)
+        #expect(vm.errorMessage == english)
+        #expect(vm.childTargetState(for: harness.request) == .unknown)
+        #expect(vm.childDraft(for: harness.request).isChild == false)
     }
 
     @Test func otherFailuresStillSurfaceAsErrors() async throws {

@@ -14,6 +14,7 @@ import {
   CONSENT_NOTICE_TEXT_VERSION,
   CONSENT_POLICY_VERSIONS,
   CONSENT_SCOPES_INVALID_REASON,
+  CHILD_CLEAR_EVIDENCE_REQUIRED_REASON,
   CONSENT_SCOPE_CATALOG,
   CONSENT_SCOPE_IDS,
   CONSENT_SCOPE_PRACTICE_VERSIONS,
@@ -701,6 +702,40 @@ describe("evaluateApprovalChildDeclaration (FR-1 / FR-25)", () => {
         })
       ).toEqual({ kind: "clear_new_guardian", correctionReason });
     }
+  });
+
+  it("SRS L102: both refusals of the clear carry details.reason child_clear_evidence_required", () => {
+    expect(CHILD_CLEAR_EVIDENCE_REQUIRED_REASON).toBe("child_clear_evidence_required");
+    const clearAttempt = (patch: Record<string, unknown>) =>
+      evaluateApprovalChildDeclaration({
+        ...base,
+        payloadIsChild: false,
+        targetIsChildAccount: true,
+        ...patch,
+      });
+
+    // The exact request the phone sends from the "could not check" card: isChild false, nothing else.
+    expect(clearAttempt({})).toEqual({
+      kind: "reject",
+      code: "failed-precondition",
+      message:
+        "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed",
+      details: { reason: "child_clear_evidence_required" },
+    });
+
+    // Acknowledged, but no enumerated reason: the sibling refusal, same reason, code unchanged.
+    const noReason = clearAttempt({ consentAcknowledged: true, guardianAffirmed: true });
+    expect(noReason.kind === "reject" && noReason.code).toBe("invalid-argument");
+    expect(noReason.kind === "reject" && noReason.details).toEqual({
+      reason: "child_clear_evidence_required",
+    });
+  });
+
+  it("SRS L102: the other refusals of the approval gate carry no child-clear reason", () => {
+    const missing = evaluateApprovalChildDeclaration({ ...base, targetIsChildAccount: true });
+    expect(missing.kind === "reject" && missing.details).toBeUndefined();
+    const grantNoAck = evaluateApprovalChildDeclaration({ ...base, payloadIsChild: true });
+    expect(grantNoAck.kind === "reject" && grantNoAck.details).toBeUndefined();
   });
 
   it("FR-66(b): an unflagged target is still a no-op, evidence or not", () => {

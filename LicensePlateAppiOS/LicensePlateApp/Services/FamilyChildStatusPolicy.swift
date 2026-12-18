@@ -166,6 +166,28 @@ struct ChildApprovalDraft: Equatable, Sendable {
 }
 
 enum ChildApprovalPolicy {
+    /// SRS L102: whether a parent may clear an existing child flag while approving a join
+    /// request. ON (owner, 2026-12-17: "The checkboxes would allow the approval sheet to work?
+    /// If they do then yes I want them."): for a target marked as a child (`.alreadyChild`)
+    /// "No, 13 or older" opens the reason-and-boxes section (FR-25 new-guardian correction,
+    /// FR-66(b)) and Approve waits for it to be complete. OFF gives the other behaviour, kept
+    /// in the code and tested: "No, 13 or older" cannot be chosen, the correction block is not
+    /// shown, and the parent approves as a child or declines ("only Yes or Decline").
+    /// The server accepts the correction path either way; this switch only shows or hides it.
+    nonisolated static let allowsClearAtApproval = true
+
+    /// Whether the "No, 13 or older" answer may be chosen for a target in `state`.
+    static func canChooseNotChild(state: ChildApprovalTargetState) -> Bool {
+        canChooseNotChild(state: state, allowsClearAtApproval: allowsClearAtApproval)
+    }
+
+    static func canChooseNotChild(
+        state: ChildApprovalTargetState,
+        allowsClearAtApproval: Bool
+    ) -> Bool {
+        allowsClearAtApproval || state != .alreadyChild
+    }
+
     /// Whether Approve may be enabled. Mirrors `evaluateApprovalChildDeclaration`:
     /// - explicit declaration required for sticky/unknown targets;
     /// - `isChild == true` is a consent capture and needs both acknowledgments;
@@ -176,16 +198,34 @@ enum ChildApprovalPolicy {
     /// not be read (FR-12 denies peer reads of a non-family child's doc), so demanding a
     /// correction from every unreadable target would put that ceremony in front of ordinary
     /// adult approvals. If the target does turn out to be flagged, the server rejects and
-    /// `FamilyPendingApprovalsViewModel` re-resolves the row to `.alreadyChild`, which then
-    /// shows the block on the second pass.
+    /// `FamilyPendingApprovalsViewModel` re-resolves the row to `.alreadyChild` (SRS L102: on
+    /// `details.reason` child_clear_evidence_required), which then shows the block on the second
+    /// pass, or, while `allowsClearAtApproval` is off, leaves only "Yes, under 13" or Decline.
     static func canApprove(state: ChildApprovalTargetState, draft: ChildApprovalDraft) -> Bool {
+        canApprove(state: state, draft: draft, allowsClearAtApproval: allowsClearAtApproval)
+    }
+
+    static func canApprove(
+        state: ChildApprovalTargetState,
+        draft: ChildApprovalDraft,
+        allowsClearAtApproval: Bool
+    ) -> Bool {
         guard let isChild = draft.isChild else {
             return !state.requiresExplicitDeclaration
         }
         if isChild {
             return draft.consent.isComplete
         }
-        return showsCorrectionBlock(state: state, draft: draft) ? draft.correction.isComplete : true
+        // SRS L102: with the switch off, "not a child" is never an approvable answer for a
+        // flagged target (defensive: the view does not let it be chosen).
+        guard canChooseNotChild(state: state, allowsClearAtApproval: allowsClearAtApproval) else {
+            return false
+        }
+        return showsCorrectionBlock(
+            state: state,
+            draft: draft,
+            allowsClearAtApproval: allowsClearAtApproval
+        ) ? draft.correction.isComplete : true
     }
 
     /// Whether the consent block is shown (the manager said "yes, a child").
@@ -194,11 +234,20 @@ enum ChildApprovalPolicy {
     }
 
     /// Whether the FR-66(b) correction block is shown — clearing a flag we KNOW is set.
+    /// SRS L102: never while `allowsClearAtApproval` is off.
     static func showsCorrectionBlock(
         state: ChildApprovalTargetState,
         draft: ChildApprovalDraft
     ) -> Bool {
-        state == .alreadyChild && draft.isChild == false
+        showsCorrectionBlock(state: state, draft: draft, allowsClearAtApproval: allowsClearAtApproval)
+    }
+
+    static func showsCorrectionBlock(
+        state: ChildApprovalTargetState,
+        draft: ChildApprovalDraft,
+        allowsClearAtApproval: Bool
+    ) -> Bool {
+        allowsClearAtApproval && state == .alreadyChild && draft.isChild == false
     }
 }
 
@@ -452,6 +501,32 @@ enum FamilyChildApprovalRejection {
             return nil
         }
         return details["reason"] as? String
+    }
+
+    /// SRS L102: `details.reason` on both refusals of the approval-time clear of a child-marked
+    /// target (`evaluateApprovalChildDeclaration`): acknowledgments missing (failed-precondition)
+    /// or correctionReason missing (invalid-argument).
+    static let childClearEvidenceRequiredReason = "child_clear_evidence_required"
+
+    /// SRS L102: `details.reason` on the FR-66(b) seasoning refusal of a complete correction
+    /// (`assertGuardianClearSeasoning`: no second adult, and the request came less than 72 hours
+    /// after the family). Shown as one translated sentence instead of the English message.
+    static let familyTooNewForChildClearReason = "family_too_new_for_child_clear"
+    static let familyTooNewMessageKey = "family.child.error.family_too_new"
+
+    static func isFamilyTooNewForChildClear(_ error: Error) -> Bool {
+        failedPreconditionReason(error) == familyTooNewForChildClearReason
+    }
+
+    static func isChildClearEvidenceRequired(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        guard nsError.domain == FunctionsErrorDomain else { return false }
+        let code = FunctionsErrorCode(rawValue: nsError.code)
+        guard code == .failedPrecondition || code == .invalidArgument,
+              let details = nsError.userInfo[FunctionsErrorDetailsKey] as? [String: Any] else {
+            return false
+        }
+        return details["reason"] as? String == childClearEvidenceRequiredReason
     }
 
     static func isMissingExplicitChildDeclaration(_ error: Error) -> Bool {

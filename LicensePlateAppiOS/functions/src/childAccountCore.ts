@@ -465,6 +465,13 @@ function reject(
 export const CONSENT_TEXT_OUTDATED_REASON = "consent_text_outdated";
 /** `details.reason` when the client's scope selection fails `validateConsentScopeSelection`. */
 export const CONSENT_SCOPES_INVALID_REASON = "consent_scopes_invalid";
+/**
+ * `details.reason` on the two refusals of the approval-time clear of a child-marked target
+ * (`evaluateApprovalChildDeclaration`: acknowledgments missing, or correctionReason missing).
+ * SRS L102: the phone keys off it to put the card in its child state instead of raising an
+ * alert with the English message.
+ */
+export const CHILD_CLEAR_EVIDENCE_REQUIRED_REASON = "child_clear_evidence_required";
 // Their HttpsError messages live in `consentNoticeStrings.ts` (notice.reject.*), under
 // CONSENT_NOTICE_TEXT_VERSION.
 
@@ -732,7 +739,8 @@ export function evaluateApprovalChildDeclaration(input: {
   if (input.consentAcknowledged !== true || input.guardianAffirmed !== true) {
     return reject(
       "failed-precondition",
-      "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed"
+      "Clearing a child flag on approval requires consentAcknowledged and guardianAffirmed",
+      { reason: CHILD_CLEAR_EVIDENCE_REQUIRED_REASON }
     );
   }
   if (
@@ -743,7 +751,8 @@ export function evaluateApprovalChildDeclaration(input: {
       "invalid-argument",
       `Clearing child status requires correctionReason in [${CHILD_STATUS_CORRECTION_REASONS.join(
         ", "
-      )}]`
+      )}]`,
+      { reason: CHILD_CLEAR_EVIDENCE_REQUIRED_REASON }
     );
   }
   return { kind: "clear_new_guardian", correctionReason: input.correctionReason };
