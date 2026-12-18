@@ -793,6 +793,10 @@ struct UserProfileView: View {
                                       RoundedRectangle(cornerRadius: 12, style: .continuous)
                                           .stroke(Color.red, lineWidth: 2)
                                   )
+                                  // The whole outlined shape takes the tap (owner 2026-12-18). A plain
+                                  // button is hit only on its label's drawn parts: without this the
+                                  // empty middle (the Spacer inside an outline) did nothing.
+                                  .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                               }
                               // Plain style: in a List row, default-style buttons all fire on a
                               // single row tap — sign-out must not trigger from the delete button.
