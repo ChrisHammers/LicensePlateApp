@@ -9,14 +9,15 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 1 | All commits today | "Full tests" = the whole iOS unit target plus the whole server and rule suites before a commit goes into your tree | in force |
 | 2 | Approval sheet (L102) | Two wording improvements in Spanish and French taken into the commit | committed `4ffe0b33` |
 | 3 | Dev | After each commit that changes the server, dev gets the same code from your checkout, by name | in force |
-| 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | being designed |
+| 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | committed, see entry 13 |
 | 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
 | 6 | Old family trip (L105) | Two small side effects accepted; committed without a second-device walk | committed `2f6b5de9` |
 | 7 | Project fixes before the first archive | Nine choices made; the public-repo question answered by you | committed `cf91f27f`, `3836874d` |
-| 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | being built |
+| 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | committed, see entry 13 |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 | 11 | Policy wording (children's text and the known changes) | **ASK**: your word on the English; seven points at the top of the review document | list ready, nothing applied |
 | 12 | Voice input and place names (L11) | Nine choices made; one **ASK** that does not block: move the rest of the non-UI code now or after TestFlight | committed `3b91a618`, `535dcd93`, `e0981074` |
+| 13 | Location defaults (L108), as built | Twelve choices made; the one you may want to reverse: a sign-out puts the New Trip/Game Defaults back to the standard values. One **ASK** that does not block: the four trip switches per player, or the Driver's for everyone | committed, ten commits `6e7fd374` to `e01755ca` |
 
 ---
 
@@ -213,3 +214,36 @@ Committed 11:11 EST as three commits: `3b91a618` (the voice logic out of the gam
 **ASK (does not block).** On 2026-12-16 you wrote: "Let's include moving anything else that shouldn't be in UI code out." I moved the voice part. What is left is about 90 lines in the game screen, among them the code that marks a plate found, and about 920 lines in 12 other files. That is a large refactor of working code right before TestFlight, so I did not do it on my own. Now, or after TestFlight? I recommend after.
 
 **Not built on purpose:** voice in Spanish and French (after your phone trial); a switch to keep English names (only if you ask).
+
+## 13. Location defaults (L108), as built
+
+Committed 12:01 EST as ten commits, `6e7fd374` to `e01755ca`. What you asked for is in: the New Trip screen's switches are the trip's settings from the first second and are passed in the create call; a trip with nothing saved uses your defaults; the defaults come down when you sign in on a phone. Tests on the final stack: whole unit target 2,578 of 2,579 passed, 1 skipped by design, 0 failed; server 1,761 of 1,761; rules 240 of 240. Walked on my simulator against dev; the pictures are in `.claude/studies/2026-12-18/l108/` (6 to 12). Not walked: quick solo, a trip created offline, a guest whose player id changes, two real phones.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| **After a sign-out, what do the New Trip/Game Defaults show?** | the previous player's values (as today); the app's standard values | **The standard values.** Signing in brings the account's own values back. The three phone-only switches (hold to talk, the two "show my active trip on the map") stay | Found by the final review: since L108 the phone's copy is what a trip uses and what is uploaded for an account that has none saved. Without this, account B on the same phone used account A's values and got them written into its own account. Seen on the simulator: B now gets the standard values, A's record is untouched |
+| The source written on the server record made from the passed values | `user_edit`; a new value; "seeded" | `user_edit` | Nothing reads the source to decide anything; no new value to teach every reader |
+| Pass the switches for a child too? | pass as they are; force location off; do not pass | Pass as they are | They are four on/off values, no location. The child protections on the phone and the server strip location whatever the switches say |
+| The two "Show my active trip on the large/small map" switches on the New Trip screen | write them phone-wide at Create (as the Trip settings screen does); hide them; make them per trip | Phone-wide at Create | You asked that switches work and are not hidden. Side effect: every active trip's map and the next New Trip screen follow that choice |
+| A setting changed while the phone is offline | lose it at the next load (as before); keep it and upload it | Keep it, marked "not uploaded yet", and upload it | Otherwise an offline change silently flips back |
+| The same trip setting changed offline on two phones of one account | the last upload wins; compare times | The last upload wins | Rare; comparing times needs a new server field |
+| The app sends switches the server cannot read (a broken or older build) | ignore them and use the saved defaults; refuse the whole publish | Ignore them | Refusing would also drop the game data the same call carries |
+| Two loads of the account's settings at once (Home and sign-in) | the last one started wins; no guard | The last one started wins; a load for an account that is no longer signed in does nothing | A late answer for the signed-out account must not reach the next account. The second half is the review's first finding, fixed in `f03669fe` |
+| A guest's or child's player id changes (a child's share code, a sign-up that gets a new id) | the trip's settings start again from the defaults; they follow the player | They follow the player | A trip made with "save location" off must not turn it on by itself. Sixth part, `ec4a0666` |
+| Joining a trip by invite | unchanged (the server uses the joiner's own saved defaults); pass the Driver's | Unchanged | There is no New Trip screen for a joiner. See the ASK below |
+| Quick solo | the phone's copy of your defaults | The phone's copy of your defaults | There is no screen to choose on |
+| The notification switches | fetch at sign-in too; leave | Fetch at sign-in too | The same gap and one line |
+
+**Undo for the first row:** one line in `LocalUserDataPurgeService.clearUserScopedUserDefaults` (commit `e01755ca`). I would then also have to stop the upload into an account with nothing saved, or the screen and the server disagree again.
+
+**Known limits I left (later list, none is new with L108 unless marked):**
+- A trip setting changed while an older read of the same setting is still on its way can flip back. Before L108 every load did this; now only this narrow case.
+- Two quick changes of a trip setting can reach the server out of order; the server keeps the later arrival.
+- A setting changed offline after the trip was first published reaches the server only when a trip screen loads again. The phone itself keeps using it.
+- A passenger's phone, or your second phone, uses its own account defaults for the moment before the trip's record arrives.
+- An unconsented child who changed the defaults and then signs out starts again from the standard values (the child's values were never uploaded; the sign-out wipes the child's trips as well). New with the first row.
+- Settings saves by a player with no sign-in still go out and are refused (already "later" on your word in L105).
+
+**Dev devices:** every phone that uses dev needs the new build. An older build still saves the defaults to the old place; once a new build has saved the account's defaults, the older build takes those again at its next load, so a change made on the older build does not stick. Nothing else breaks.
+
+**ASK (does not block).** You wrote: "If I am joining a trip why do my settings matter? Only the driver can create a game." Today the four switches are per player: they decide what that player's own phone records and shows (location with that player's finds, that player's route on that player's phone, that player's dot, that player's voice confirmation). The Driver's choice does not switch a passenger's location on or off. Keep it per player (as built), or should the Driver's choice apply to everyone on the trip? I recommend per player: a passenger's location should be the passenger's (or the passenger's parent's) choice.
