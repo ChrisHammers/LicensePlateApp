@@ -393,3 +393,155 @@ struct TripParticipantPrefsPendingUploadTests {
         #expect(voice.contains("TripParticipantPrefsStore.shared.apply(sessionId: sessionId, userId: uid, prefs: prefs, pendingUpload: true)"))
     }
 }
+
+/// SRS L108 part 6: when the phone's player id changes for the same player, that player's
+/// per-trip settings move with the play (`FirebaseAuthService.rebindLocalPlayIdentity`).
+@MainActor
+struct TripParticipantPrefsRebindTests {
+
+    private func freshDefaults() -> UserDefaults {
+        let name = "test.L108.rebind.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private static let oldId = "3F2E1D00-0000-0000-0000-00000000AAAA"
+    private static let newId = "firebase-uid-1"
+
+    private static let switchesOff = TripParticipantPrefs(
+        skipVoiceConfirmation: true,
+        saveLocationWhenMarkingPlates: false,
+        showMyLocationOnLargeMap: true,
+        trackMyLocationDuringTrip: false,
+        source: .userEdit
+    )
+    private static let other = TripParticipantPrefs(
+        skipVoiceConfirmation: false,
+        saveLocationWhenMarkingPlates: true,
+        showMyLocationOnLargeMap: false,
+        trackMyLocationDuringTrip: true,
+        source: .userEdit
+    )
+
+    @Test func entriesMoveToTheNewIdAndTheOldOnesAreGone() {
+        let defaults = freshDefaults()
+        let store = TripParticipantPrefsStore(defaults: defaults)
+        let s1 = UUID()
+        let s2 = UUID()
+        store.apply(sessionId: s1, userId: Self.oldId, prefs: Self.switchesOff)
+        store.apply(sessionId: s2, userId: Self.oldId, prefs: Self.other, pendingUpload: true)
+        // Another player's entry on the same trip, and an id that only ends like the old one.
+        store.apply(sessionId: s1, userId: "co-rider", prefs: Self.other)
+        store.apply(sessionId: s1, userId: "x\(Self.oldId)", prefs: Self.other)
+        let revisionBefore = store.revision
+
+        store.rebind(from: Self.oldId, to: Self.newId)
+
+        #expect(store.storedPrefs(sessionId: s1, userId: Self.newId) == Self.switchesOff)
+        #expect(store.storedPrefs(sessionId: s2, userId: Self.newId) == Self.other)
+        #expect(store.storedPrefs(sessionId: s1, userId: Self.oldId) == nil)
+        #expect(store.storedPrefs(sessionId: s2, userId: Self.oldId) == nil)
+        #expect(store.storedPrefs(sessionId: s1, userId: "co-rider") == Self.other)
+        #expect(store.storedPrefs(sessionId: s1, userId: "x\(Self.oldId)") == Self.other)
+        #expect(store.revision == revisionBefore + 1)
+        // An app restart reads the same from UserDefaults.
+        let restarted = TripParticipantPrefsStore(defaults: defaults)
+        #expect(restarted.storedPrefs(sessionId: s1, userId: Self.newId) == Self.switchesOff)
+        #expect(restarted.storedPrefs(sessionId: s1, userId: Self.oldId) == nil)
+    }
+
+    @Test func movedEntriesAreMarkedNotUploadedYet() {
+        let defaults = freshDefaults()
+        let store = TripParticipantPrefsStore(defaults: defaults)
+        let sessionId = UUID()
+        // Taken from the server under the old id (no mark): the new id's server record is only
+        // a seed, so the moved value must upload.
+        store.apply(sessionId: sessionId, userId: Self.oldId, prefs: Self.switchesOff)
+        #expect(!store.isPendingUpload(sessionId: sessionId, userId: Self.oldId))
+
+        store.rebind(from: Self.oldId, to: Self.newId)
+
+        #expect(store.isPendingUpload(sessionId: sessionId, userId: Self.newId))
+        let seed = TripParticipantPrefs.default
+        #expect(TripParticipantPrefsStore.loadOutcome(
+            read: .record(seed),
+            stored: store.storedPrefs(sessionId: sessionId, userId: Self.newId),
+            storedIsPendingUpload: store.isPendingUpload(sessionId: sessionId, userId: Self.newId),
+            fallback: seed,
+            backfillIfMissing: true
+        ) == .upload(Self.switchesOff))
+    }
+
+    @Test func anEntryTheNewIdAlreadyHasIsKept() {
+        let defaults = freshDefaults()
+        let store = TripParticipantPrefsStore(defaults: defaults)
+        let shared = UUID()
+        let onlyOld = UUID()
+        store.apply(sessionId: shared, userId: Self.oldId, prefs: Self.switchesOff, pendingUpload: true)
+        store.apply(sessionId: onlyOld, userId: Self.oldId, prefs: Self.switchesOff)
+        store.apply(sessionId: shared, userId: Self.newId, prefs: Self.other)
+
+        store.rebind(from: Self.oldId, to: Self.newId)
+
+        #expect(store.storedPrefs(sessionId: shared, userId: Self.newId) == Self.other)
+        #expect(!store.isPendingUpload(sessionId: shared, userId: Self.newId))
+        #expect(store.storedPrefs(sessionId: shared, userId: Self.oldId) == nil)
+        #expect(store.storedPrefs(sessionId: onlyOld, userId: Self.newId) == Self.switchesOff)
+        #expect(TripParticipantPrefsStore(defaults: defaults).storedPrefs(sessionId: shared, userId: Self.oldId) == nil)
+    }
+
+    @Test func theSameIdAnEmptyIdOrNothingStoredChangesNothing() {
+        let defaults = freshDefaults()
+        let store = TripParticipantPrefsStore(defaults: defaults)
+        let sessionId = UUID()
+        store.apply(sessionId: sessionId, userId: Self.oldId, prefs: Self.switchesOff)
+        let revisionBefore = store.revision
+
+        store.rebind(from: Self.oldId, to: Self.oldId)
+        store.rebind(from: "", to: Self.newId)
+        store.rebind(from: Self.oldId, to: "")
+        store.rebind(from: "never-played", to: Self.newId)
+
+        #expect(store.storedPrefs(sessionId: sessionId, userId: Self.oldId) == Self.switchesOff)
+        #expect(!store.isPendingUpload(sessionId: sessionId, userId: Self.oldId))
+        #expect(store.storedPrefs(sessionId: sessionId, userId: Self.newId) == nil)
+        #expect(store.storedPrefs(sessionId: sessionId, userId: "") == nil)
+        #expect(store.revision == revisionBefore)
+    }
+
+    /// The trip's `createdBy` is re-keyed with the play, so the publish of part 3 sends the
+    /// moved choice for the new id (before part 6 it found nothing and sent no field).
+    @Test func afterARebindThePublishSendsTheMovedChoiceForTheNewId() {
+        let store = TripParticipantPrefsStore(defaults: freshDefaults(), noCacheAnswer: { .default })
+        let sessionId = UUID()
+        typealias S = TripCanonicalRemoteSyncService
+        store.apply(sessionId: sessionId, userId: Self.oldId, prefs: Self.switchesOff, pendingUpload: true)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: Self.newId, signedInUid: Self.newId) == nil)
+
+        store.rebind(from: Self.oldId, to: Self.newId)
+
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: Self.newId, signedInUid: Self.newId) == Self.switchesOff)
+        #expect(S.ownerParticipantPrefsToSend(store: store, sessionId: sessionId, createdBy: Self.oldId, signedInUid: Self.oldId) == nil)
+    }
+
+    /// The store's rebind runs inside the one identity re-key, beside the outbox rebind, with the
+    /// same ids and before the SwiftData rows move.
+    @Test func theIdentityRekeyMovesTheSettingsBesideTheOutbox() throws {
+        let source = try SessionEndPathPinTests.authServiceSource()
+        let body = try #require(SessionEndPathPinTests.functionBody(named: "rebindLocalPlayIdentity", in: source))
+        let order = [
+            "LocalPlayIdentityRebindPolicy.shouldRebind(",
+            "RewardDeliveryOutbox.shared.rebind(from: previousUserId, to: newUserId)",
+            "TripParticipantPrefsStore.shared.rebind(from: previousUserId, to: newUserId)",
+            "LocalPlayIdentityRepository.shared.rebindLocalPlayIdentity(",
+        ]
+        var cursor = body.startIndex
+        for item in order {
+            let range = try #require(body.range(of: item, range: cursor..<body.endIndex), "missing or out of order: \(item)")
+            cursor = range.upperBound
+        }
+        // Nowhere else in the auth service: the reset and detach paths start a new player.
+        #expect(source.components(separatedBy: "TripParticipantPrefsStore.shared.rebind(").count == 2)
+    }
+}

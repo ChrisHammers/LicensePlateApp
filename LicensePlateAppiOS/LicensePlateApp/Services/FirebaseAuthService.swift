@@ -916,6 +916,9 @@ class FirebaseAuthService: ObservableObject {
         // `rebindLocalPlayIdentity` throw, e.g. `noModelContext`) would otherwise skip it and leave
         // exactly the orphaned marks this line exists to prevent. Moving marks is harmless.
         RewardDeliveryOutbox.shared.rebind(from: previousUserId, to: newUserId)
+        // SRS L108 part 6: the per-trip settings (UserDefaults keyed by trip and player id) follow
+        // the player the same way, so a trip made with a switch off keeps it under the new id.
+        TripParticipantPrefsStore.shared.rebind(from: previousUserId, to: newUserId)
         do {
             // Same `ModelContext` this service saves the `AppUser` through, so the rebind and
             // the identity swap share one transaction boundary — and so the rebind still

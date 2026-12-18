@@ -181,6 +181,38 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         revision += 1
     }
 
+    /// SRS L108 part 6: the phone's player id changed for the SAME player (the guest's uid is
+    /// minted, a guest signs up, a child's share code provisions or moves the account), so each
+    /// per-trip entry of `oldId` moves to `newId`, marked "not uploaded yet": the server has
+    /// nothing under `newId` but its seed, and the next load uploads the moved choice instead.
+    /// An entry `newId` already has for the same trip is kept (the old one is dropped). Called
+    /// only where `FirebaseAuthService.rebindLocalPlayIdentity` moves the play itself.
+    func rebind(from oldId: String, to newId: String) {
+        guard !oldId.isEmpty, !newId.isEmpty, oldId != newId else { return }
+        let prefix = "tripParticipantPrefs."
+        let oldSuffix = ".\(oldId)"
+        let uuidLength = 36
+        let oldKeys = Set(defaults.dictionaryRepresentation().keys).union(cache.keys).filter {
+            $0.hasPrefix(prefix) && $0.hasSuffix(oldSuffix) && $0.count == prefix.count + uuidLength + oldSuffix.count
+        }
+        guard !oldKeys.isEmpty else { return }
+        for oldKey in oldKeys {
+            let sessionPart = oldKey.dropFirst(prefix.count).prefix(uuidLength)
+            let newKey = "\(prefix)\(sessionPart).\(newId)"
+            if cache[newKey] == nil, defaults.dictionary(forKey: newKey) == nil,
+               let moved = cache[oldKey] ?? defaults.dictionary(forKey: oldKey).map(TripParticipantPrefs.fromFirestoreMap) {
+                var stored: [String: Any] = moved.callablePrefsMap
+                stored["source"] = moved.source.rawValue
+                stored[Self.pendingUploadKey] = true
+                defaults.set(stored, forKey: newKey)
+                cache[newKey] = moved
+            }
+            defaults.removeObject(forKey: oldKey)
+            cache.removeValue(forKey: oldKey)
+        }
+        revision += 1
+    }
+
     func resetForSignOut() {
         cache.removeAll()
         revision += 1
