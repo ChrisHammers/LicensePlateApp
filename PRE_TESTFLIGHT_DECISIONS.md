@@ -13,7 +13,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
 | 6 | Old family trip (L105) | Two small side effects accepted; committed without a second-device walk | committed `2f6b5de9` |
 | 7 | Project fixes before the first archive | Nine choices made; one **ASK**: a production identifier in the public repo | built, waiting for your answer |
-| 8 | Location defaults (L108) | **ASK**: go for the fix; hide, wire or leave the New Trip switches | built in a work tree, waiting |
+| 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | being built |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 
 ---
@@ -153,3 +153,19 @@ Built and checked in a work tree as two commits; not in your tree yet because of
 **Chosen (09:41 EST).** Treated as a second timing flake of the same suite; not fixed today. I run fewer things at once, and before each commit I run that suite again when the Mac is quieter.
 
 **Why.** It passes when run alone on a quiet machine and the changes under test do not touch the sync code. Fixing timing tests is its own piece of work. It is on the later list.
+
+## 8 (answered 09:59 EST). Location defaults (L108): your direction
+
+You wrote: each settings screen must be consistent with itself and work as stated; the defaults must come down when you log in on a new device; and "instead of the server using its settings the call to create the trip/game should PASS what is set … I would rather make sure the settings are passed to the server when we create a trip."
+
+So the hide is dropped, and L108 is five parts:
+1. The defaults save goes where it is read.
+2. A trip with nothing loaded uses your defaults, not "all on".
+3. The New Trip screen's switches are applied to the trip on the phone at Create (online or offline) and passed in the create call. The server stores what it is given; it uses your saved defaults only when nothing is passed (an older build).
+4. A per-trip choice the server does not have yet is kept on the phone and uploaded.
+5. The defaults and the notification switches are fetched at sign-in.
+
+**Choices I made inside it** (tell me if you want any changed):
+- The two "Show my active trip on the large/small map" switches on the New Trip screen will do at Create what the same switches do on the Trip settings screen (they are phone-wide display settings today).
+- Joining a trip by invite is not changed: there is no New Trip screen there, so the server uses the joiner's own saved defaults.
+- The notification switches get the same "fetch at sign-in" as the defaults, because it is the same gap and one line.
