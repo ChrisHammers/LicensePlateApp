@@ -373,3 +373,27 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 **ASK.**
 1. The Settings rows and the tab titles: do you want "never cut" there too? A one-word title would then shrink further at the large sizes instead of ending in "…".
 2. The Competitive game screen (L114): before TestFlight or later? My reading: the default-size part is worth fixing before your family plays a Competitive game in French or Spanish; the largest-size part belongs with L64 (after release on your word).
+
+## 18. The Competitive game screen fits the display again (SRS L114)
+
+**You wrote (2026-12-18, about 16:55 EST):** "Yes let's fix this now."
+
+**Committed 17:51 EST as `96131dab`.** Whole unit target 2,600 of 2,601 passed, 1 skipped by design, 0 failed.
+
+**What was wrong.** Two things together made the screen taller than the display in a Competitive game. (1) The Voice tab stays in the layout while another tab is shown, and it could never get shorter than about 319 points. (2) The standings block was four times the measured height of one row, so a row that wraps onto two lines (French, Spanish) doubled it.
+
+**A correction to what I told you.** I wrote that the fault "is not from today". That was too strong. The picture I compared with was taken with a build that already held today's place-name hint on the Voice tab (L11, `e0981074`), and that hint raised the Voice tab's minimum height by about 44 points. By the study's arithmetic the screen was already too tall before today (about 21 points in English, about 72 in French), but nobody saw that on a screen. So: an older fault that my L11 commit of today made larger.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| The Voice tab when the screen is too short for it | cut it off at the bottom (hides "Heard:", speech errors and, with speech turned off, the Open Settings button); let the whole tab scroll (a moving finger on the microphone could scroll instead of record); let only the part below the microphone scroll | Only the part below the microphone scrolls, and only when it does not fit | Nothing is cut and the press-and-hold on the microphone is untouched. When there is room the tab looks as before (compared on the simulator with the build before) |
+| The height of the standings block | four times the measured row (doubles when a row wraps); one fixed height | One fixed height: four one-line rows | Your own design made the block a fixed size; it now is one in every language. A row that wraps keeps wrapping and scrolls inside the block; no word is cut, nothing shrinks |
+| How tall that fixed height is | room for exactly four rows with their gaps (taller than English had); the height English had (about three rows show) | The height English had | English looks exactly as before, and the plate list keeps as much room as possible |
+| Before the standings have loaded | nothing, then a jump (as before); an empty band of the fixed height | An empty band | The screen no longer jumps |
+
+**What you will notice.** A Competitive game's screen fits in English, Spanish and French (pictures 47, 50, 51; before: 38, 41). On a small phone the plate list of a Competitive game is short: about two rows show under the header. That is the room that is left; it was hidden before because the screen ran off both ends. If you want more list there, the standings block or the map would have to give some height: your choice, nothing built.
+
+**Seen on my simulator (iPhone 17e):** default text size, Competitive game, English, Spanish, French: the card starts under the title bar, the tab bar is whole, the card is the same height in the three languages. Voice tab of the Competitive game with speech turned off (French): the lower part scrolls and Open Settings can be reached (picture 48). Voice tab of an ordinary game: identical to the build before (picture 52). Largest text size, Competitive game: readable again (picture 49; it was an empty card, picture 39).
+
+**Not seen:** the Voice tab with speech permission on (my simulator cannot grant it), so the hint, "Heard:" and a recording were not looked at; a game with several players; an iPad; a real phone.
+
