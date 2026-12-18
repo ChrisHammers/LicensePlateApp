@@ -4,6 +4,7 @@ import { writeAuditLog } from "./audit";
 import { normalizeClientMetadata } from "./clientMetadata";
 import { enforcedCallable } from "./callableOptions";
 import { isUncredentialedCaller } from "./callableAuth";
+import { stampSignUpDateBestEffort } from "./signUpDate";
 import {
   FOUNDER_TAG,
   decideFounderGrant,
@@ -19,6 +20,10 @@ const db = admin.firestore();
  * callable: it still refuses callers with no sign-in method (a consented child is anonymous, a
  * transferred child holds a custom token). Both read the same app_config/founder_program
  * record with the same parse and rule.
+ *
+ * SRS L109: this call also sets the sign-up date (signUpDate.ts), seconds after the sign-up,
+ * before the Founder decision and whatever the programme's state. It must stay if the
+ * programme ends.
  */
 export const ensureFounderEntitlementIfEligible = enforcedCallable(async (data, context) => {
   if (!context.auth) {
@@ -37,6 +42,7 @@ export const ensureFounderEntitlementIfEligible = enforcedCallable(async (data, 
   }
 
   const userId = context.auth.uid;
+  await stampSignUpDateBestEffort(db, context, "ensureFounderEntitlementIfEligible");
   const clientMetadata = normalizeClientMetadata(data?.clientMetadata);
   const userRef = db.collection("users").doc(userId);
   const configRef = db.collection("app_config").doc("founder_program");

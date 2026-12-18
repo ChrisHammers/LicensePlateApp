@@ -57,6 +57,18 @@ export function isUncredentialedCaller(context: CallableContext): boolean {
   return typeof provider === "string" && UNCREDENTIALED_SIGN_IN_PROVIDERS.includes(provider);
 }
 
+/**
+ * SRS L109: the positive test "this session has a sign-in method". Returns the provider only
+ * for a non-empty string outside `UNCREDENTIALED_SIGN_IN_PROVIDERS`; null for anonymous,
+ * custom, a missing, non-string or empty claim, and no auth. Unlike `isUncredentialedCaller`
+ * a missing claim is NOT treated as credentialed: the sign-up date may only be set on proof.
+ */
+export function credentialedSignInProvider(context: CallableContext): string | null {
+  const provider = context.auth?.token?.firebase?.sign_in_provider;
+  if (typeof provider !== "string" || provider.length === 0) return null;
+  return UNCREDENTIALED_SIGN_IN_PROVIDERS.includes(provider) ? null : provider;
+}
+
 /** Rejects credential-less accounts (anonymous, custom); requires email/OAuth-linked sign-in. */
 export function assertRegisteredAccount(context: CallableContext): string {
   const userId = assertAuthenticated(context);

@@ -7,6 +7,7 @@ import {
   assertNotUnconsentedChild,
   assertRegisteredAccount,
   assertRegisteredAccountOrDeclaredChild,
+  credentialedSignInProvider,
 } from "./callableAuth";
 import { FakeFirestore } from "./testSupport/fakeFirestore";
 
@@ -252,5 +253,45 @@ describe("assertNotUnconsentedChild (COPPA FR-28)", () => {
     await expect(
       assertNotUnconsentedChild(asFirestore(db), "nobody")
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("credentialedSignInProvider (SRS L109)", () => {
+  function withProvider(provider: unknown): functions.https.CallableContext {
+    return makeContext({
+      uid: "someone",
+      token: { firebase: { sign_in_provider: provider } },
+    } as unknown as functions.https.CallableContext["auth"]);
+  }
+
+  it.each(["password", "google.com", "apple.com"])("returns %s for a credentialed session", (provider) => {
+    expect(credentialedSignInProvider(withProvider(provider))).toBe(provider);
+  });
+
+  it.each(["anonymous", "custom"])("returns null for an uncredentialed %s session", (provider) => {
+    expect(credentialedSignInProvider(withProvider(provider))).toBeNull();
+  });
+
+  it("returns null when the sign_in_provider claim is missing", () => {
+    expect(
+      credentialedSignInProvider(
+        makeContext({ uid: "someone", token: { firebase: {} } } as unknown as functions.https.CallableContext["auth"])
+      )
+    ).toBeNull();
+    expect(
+      credentialedSignInProvider(
+        makeContext({ uid: "someone", token: {} } as unknown as functions.https.CallableContext["auth"])
+      )
+    ).toBeNull();
+  });
+
+  it("returns null for a non-string or empty claim", () => {
+    expect(credentialedSignInProvider(withProvider(42))).toBeNull();
+    expect(credentialedSignInProvider(withProvider(null))).toBeNull();
+    expect(credentialedSignInProvider(withProvider(""))).toBeNull();
+  });
+
+  it("returns null with no auth", () => {
+    expect(credentialedSignInProvider(makeContext(undefined))).toBeNull();
   });
 });

@@ -1171,6 +1171,94 @@ describe("FR-73(a): private/fcm writes are barred to unconsented children", () =
 });
 
 // ---------------------------------------------------------------------------
+// SRS L109 — the sign-up date users/{uid}.signedUpAt is server-only (owner 2026-12-17: on the
+// main record). It is in the two server-controlled lists of users/{userId}, so no client can
+// create the record with it, add it, change it or remove it. Controls keep a denial from
+// passing for the wrong reason: the same owner session CAN save an allowed field on the same
+// record in the same test, and a rules-disabled read shows the seeded value.
+// ---------------------------------------------------------------------------
+
+describe("L109: users/{uid}.signedUpAt is closed to every client", () => {
+  const dated = "users/dated109";
+  const undated = "users/undated109";
+  const signedUpAt = Timestamp.fromMillis(1_800_000_000_000);
+
+  beforeEach(async () => {
+    await seed({
+      [dated]: { userName: "Dated", signedUpAt },
+      [undated]: { userName: "Undated" },
+      "users/other109": { userName: "Other" },
+    });
+  });
+
+  it("control: the seeded value is there (read with rules disabled)", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const snap = await getDoc(doc(context.firestore() as unknown as Firestore, dated));
+      expect((snap.data()?.signedUpAt as Timestamp).toMillis()).toBe(1_800_000_000_000);
+    });
+  });
+
+  it("the owner cannot create the user record with signedUpAt; the same create without it passes", async () => {
+    const owner = registered("fresh109");
+    await assertFails(
+      setDoc(doc(owner, "users/fresh109"), { userName: "Fresh", signedUpAt: Timestamp.fromMillis(1) })
+    );
+    await assertFails(
+      setDoc(doc(owner, "users/fresh109"), { userName: "Fresh", signedUpAt: null })
+    );
+    await assertSucceeds(setDoc(doc(owner, "users/fresh109"), { userName: "Fresh" }));
+  });
+
+  it("the owner cannot add it to a record that has none; the same owner can save another field", async () => {
+    const owner = registered("undated109");
+    const ref = doc(owner, undated);
+    await assertFails(updateDoc(ref, { signedUpAt: Timestamp.fromMillis(1) }));
+    await assertFails(setDoc(ref, { signedUpAt: Timestamp.fromMillis(1) }, { merge: true }));
+    await assertFails(setDoc(ref, { signedUpAt: null }, { merge: true }));
+    await assertSucceeds(setDoc(ref, { friendCount: 1 }, { merge: true }));
+  });
+
+  it("the owner cannot change or remove it; re-sending the held value and other saves pass", async () => {
+    const owner = registered("dated109");
+    const ref = doc(owner, dated);
+    await assertFails(updateDoc(ref, { signedUpAt: Timestamp.fromMillis(1) }));
+    await assertFails(setDoc(ref, { signedUpAt: Timestamp.fromMillis(1) }, { merge: true }));
+    await assertFails(updateDoc(ref, { signedUpAt: deleteField() }));
+    await assertFails(setDoc(ref, { signedUpAt: deleteField() }, { merge: true }));
+    // A whole-record set without merge that leaves the field out removes it: refused.
+    await assertFails(setDoc(ref, { userName: "Dated" }));
+    // The app's own profile save shape (merge, the field never sent) still passes.
+    await assertSucceeds(setDoc(ref, { userName: "Dated", friendCount: 2 }, { merge: true }));
+    await assertSucceeds(updateDoc(ref, { signedUpAt }));
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const snap = await getDoc(doc(context.firestore() as unknown as Firestore, dated));
+      expect((snap.data()?.signedUpAt as Timestamp).toMillis()).toBe(1_800_000_000_000);
+      expect(snap.data()?.friendCount).toBe(2);
+    });
+  });
+
+  it("an anonymous owner cannot add it either; the same session can save another field", async () => {
+    await seed({ "users/guest109": { userName: "Guest" } });
+    const ref = doc(anonymous("guest109"), "users/guest109");
+    await assertFails(updateDoc(ref, { signedUpAt: Timestamp.fromMillis(1) }));
+    await assertSucceeds(setDoc(ref, { friendCount: 1 }, { merge: true }));
+  });
+
+  it("another registered account cannot add, change or remove it", async () => {
+    const stranger = registered("other109");
+    await assertFails(updateDoc(doc(stranger, undated), { signedUpAt: Timestamp.fromMillis(1) }));
+    await assertFails(updateDoc(doc(stranger, dated), { signedUpAt: Timestamp.fromMillis(1) }));
+    await assertFails(updateDoc(doc(stranger, dated), { signedUpAt: deleteField() }));
+    await assertSucceeds(setDoc(doc(stranger, "users/other109"), { friendCount: 1 }, { merge: true }));
+  });
+
+  it("another registered account can read it, like the rest of an adult's profile", async () => {
+    const snap = await assertSucceeds(getDoc(doc(registered("other109"), dated)));
+    expect((snap.data()?.signedUpAt as Timestamp).toMillis()).toBe(1_800_000_000_000);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // F-21 slice 2 — the per-child scope state on private/guardianship is server-only.
 // Regression tests: they pass on the rules as they stood before slice 2 (guardianship is
 // outside the private/ allowlist) and pin that the new consentScopes fields stay there.

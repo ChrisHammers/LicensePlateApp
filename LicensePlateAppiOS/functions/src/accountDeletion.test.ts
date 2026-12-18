@@ -230,3 +230,24 @@ describe("executeAccountDeletionForUser — device transfer codes go with the ac
     expect((rows[0].metadata as Record<string, unknown>).removedTransferCodeCount).toBe(3);
   });
 });
+
+describe("executeAccountDeletionForUser — SRS L109: the sign-up date goes with the account", () => {
+  it("removes users/{uid}, and its signedUpAt with it; no copy is kept anywhere", async () => {
+    const db = new FakeFirestore();
+    seedDeletableUser(db, "uid1");
+    db.seed("users/uid1", { activeFamilyId: "fam1", signedUpAt: 1_800_000_000_000 });
+    db.seed("users/uid1/private/contact", { email: "adult@example.test" });
+
+    await executeAccountDeletionForUser(
+      asFirestore(db),
+      { userId: "uid1", actorId: "uid1", clientMetadata: null },
+      { ...noClearSearchIndexes, deleteRevenueCatCustomer: vi.fn() }
+    );
+
+    expect(db.store.has("users/uid1")).toBe(false);
+    expect(db.store.has("users/uid1/private/contact")).toBe(false);
+    expect(
+      [...db.store.values()].some((data) => JSON.stringify(data).includes("signedUpAt"))
+    ).toBe(false);
+  });
+});

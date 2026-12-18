@@ -145,16 +145,19 @@ service cloud.firestore {
     // written only by the server's membership grant/leave updates; a client that could add
     // it would make an unconsented child "consented", and one re-sending a stale copy would
     // undo a withdrawal. Re-sending the value already held is not a diff, so it passes.
+    // SRS L109 adds `signedUpAt`: the sign-up date, set once by the server (signUpDate.ts)
+    // when the account first calls in with a sign-in method. No client may set, change or
+    // remove it.
     function userDocPreservesServerControlledFields() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "pendingDeletionAlertSentAtMillis", "activeFamilyId"]);
+        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "pendingDeletionAlertSentAtMillis", "activeFamilyId", "signedUpAt"]);
     }
 
     // Create-time twin of the diff-guard: a brand-new user doc cannot smuggle any of the
     // keys in (there is no `resource.data` to diff against on create).
     function userDocCreateOmitsServerControlledFields() {
       return !request.resource.data.keys()
-        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "pendingDeletionAlertSentAtMillis", "activeFamilyId"]);
+        .hasAny(["entitlementTags", "isChildAccount", "childDeclaredAt", "pendingFamilyRequest", "ageOutYearMonth", "pendingDeletionRequestedBy", "pendingDeletionRequestedAtMillis", "pendingDeletionAlertSentAtMillis", "activeFamilyId", "signedUpAt"]);
     }
 
     // SRS L104 (owner 2026-12-17): the creation date is set once and can never be changed.

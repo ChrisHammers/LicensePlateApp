@@ -4,6 +4,7 @@ import { writeAuditLog } from "./audit";
 import { normalizeClientMetadata } from "./clientMetadata";
 import { enforcedCallable } from "./callableOptions";
 import { assertNotUnconsentedChild } from "./callableAuth";
+import { stampSignUpDateBestEffort } from "./signUpDate";
 import {
   achievementGrantBackfillCandidates,
   computeLegacyUnledgeredDelta,
@@ -48,6 +49,7 @@ export const reconcileXpGrantLedger = enforcedCallable(async (data, context) => 
 
   const userId = context.auth.uid;
   await assertNotUnconsentedChild(db, userId); // COPPA FR-28
+  await stampSignUpDateBestEffort(db, context, "reconcileXpGrantLedger"); // SRS L109 make-up
   const clientMetadata = normalizeClientMetadata(data?.clientMetadata);
   const progressionRef = db.collection("user_progression").doc(userId);
   const grantsRef = xpGrantCollectionRef(db, userId);
