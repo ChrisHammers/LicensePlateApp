@@ -617,8 +617,8 @@ describe("SRS L104: users createdAt is write-once", () => {
   /**
    * The app's four other writers of users/{uid} (UserRepository: the push-token clean-up
    * updateData, and the notification settings, game settings and participation defaults
-   * merge sets). None names createdAt; each must pass on a record with a date and on one
-   * without.
+   * merge sets; the last two send NESTED maps under appPrefs since SRS L108). None names
+   * createdAt; each must pass on a record with a date and on one without.
    */
   for (const withDate of [true, false]) {
     const label = withDate ? "with a date" : "without a date";
@@ -656,11 +656,13 @@ describe("SRS L104: users createdAt is write-once", () => {
         setDoc(
           doc(registered(id), `users/${id}`),
           {
-            "appPrefs.gameDefaults": {
-              includeUS: true,
-              includeCanada: true,
-              includeMexico: false,
-              startTripRightAway: false,
+            appPrefs: {
+              gameDefaults: {
+                includeUS: true,
+                includeCanada: true,
+                includeMexico: false,
+                startTripRightAway: false,
+              },
             },
           },
           { merge: true }
@@ -670,18 +672,90 @@ describe("SRS L104: users createdAt is write-once", () => {
         setDoc(
           doc(registered(id), `users/${id}`),
           {
-            "appPrefs.participationDefaults": {
-              skipVoiceConfirmation: false,
-              saveLocationWhenMarkingPlates: true,
-              showMyLocationOnLargeMap: true,
-              trackMyLocationDuringTrip: true,
+            appPrefs: {
+              participationDefaults: {
+                skipVoiceConfirmation: false,
+                saveLocationWhenMarkingPlates: false,
+                showMyLocationOnLargeMap: false,
+                trackMyLocationDuringTrip: false,
+              },
             },
           },
           { merge: true }
         )
       );
+      // SRS L108: both maps sit NESTED under appPrefs after the two merges (the second merge
+      // kept the first map), and no top-level key holds a dot.
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const data =
+          (await getDoc(doc(context.firestore() as unknown as Firestore, `users/${id}`))).data() ?? {};
+        expect(data.appPrefs?.gameDefaults?.includeMexico).toBe(false);
+        expect(data.appPrefs?.gameDefaults?.includeUS).toBe(true);
+        expect(data.appPrefs?.participationDefaults?.trackMyLocationDuringTrip).toBe(false);
+        expect(Object.keys(data).filter((k) => k.includes("."))).toEqual([]);
+      });
     });
   }
+
+  /**
+   * SRS L108: dev records written by the old build still carry the two literal fields named
+   * "appPrefs.gameDefaults" / "appPrefs.participationDefaults". The nested write must pass on
+   * such a record (the stray fields are left alone; nothing reads them).
+   */
+  it("allows the nested appPrefs writes on a record that still has the old literal dotted fields", async () => {
+    const strayMap = {
+      skipVoiceConfirmation: false,
+      saveLocationWhenMarkingPlates: true,
+      showMyLocationOnLargeMap: true,
+      trackMyLocationDuringTrip: true,
+    };
+    await seed({
+      "users/strays": {
+        userName: "Strays",
+        createdAt: stored,
+        "appPrefs.gameDefaults": {
+          includeUS: true,
+          includeCanada: true,
+          includeMexico: true,
+          startTripRightAway: true,
+        },
+        "appPrefs.participationDefaults": strayMap,
+      },
+    });
+    await assertSucceeds(
+      setDoc(
+        doc(registered("strays"), "users/strays"),
+        {
+          appPrefs: {
+            gameDefaults: {
+              includeUS: true,
+              includeCanada: false,
+              includeMexico: true,
+              startTripRightAway: true,
+            },
+          },
+        },
+        { merge: true }
+      )
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(registered("strays"), "users/strays"),
+        {
+          appPrefs: {
+            participationDefaults: { ...strayMap, trackMyLocationDuringTrip: false },
+          },
+        },
+        { merge: true }
+      )
+    );
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const data =
+        (await getDoc(doc(context.firestore() as unknown as Firestore, "users/strays"))).data() ?? {};
+      expect(data.appPrefs?.gameDefaults?.includeCanada).toBe(false);
+      expect(data.appPrefs?.participationDefaults?.trackMyLocationDuringTrip).toBe(false);
+    });
+  });
 
   it("allows re-sending exactly the stored createdAt", async () => {
     await seed({ "users/resend": { userName: "Resend", createdAt: stored } });

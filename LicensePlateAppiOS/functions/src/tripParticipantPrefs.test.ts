@@ -6,6 +6,7 @@ vi.mock("./audit", () => ({
 
 import {
   DEFAULT_PARTICIPATION_DEFAULTS,
+  loadParticipationDefaultsForUser,
   participationDefaultsFromAppPrefs,
   parseTripParticipantPrefsInput,
   participantPrefsDocFields,
@@ -126,5 +127,46 @@ describe("participantPrefsDocFields", () => {
     const fields = participantPrefsDocFields("u1", DEFAULT_PARTICIPATION_DEFAULTS, "user_edit");
     expect(fields.source).toBe("user_edit");
     expect(fields.userId).toBe("u1");
+  });
+});
+
+describe("loadParticipationDefaultsForUser (SRS L108: the shape the app writes)", () => {
+  const allOff = {
+    skipVoiceConfirmation: true,
+    saveLocationWhenMarkingPlates: false,
+    showMyLocationOnLargeMap: false,
+    trackMyLocationDuringTrip: false,
+  };
+  const dbWithUser = (data: Record<string, unknown> | undefined) =>
+    ({
+      collection: () => ({ doc: () => ({ get: async () => ({ data: () => data }) }) }),
+    }) as unknown as FirebaseFirestore.Firestore;
+
+  it("reads the nested map the app writes", async () => {
+    // UserRepository.participationDefaultsMergePayload: ["appPrefs": ["participationDefaults": map]]
+    const db = dbWithUser({ appPrefs: { participationDefaults: allOff } });
+    await expect(loadParticipationDefaultsForUser(db, "u1")).resolves.toEqual(allOff);
+  });
+
+  it("ignores the literal dotted field the old app wrote", async () => {
+    const db = dbWithUser({ "appPrefs.participationDefaults": allOff });
+    await expect(loadParticipationDefaultsForUser(db, "u1")).resolves.toEqual(
+      DEFAULT_PARTICIPATION_DEFAULTS
+    );
+  });
+
+  it("uses the nested map when the stray literal field is also there", async () => {
+    const db = dbWithUser({
+      "appPrefs.participationDefaults": DEFAULT_PARTICIPATION_DEFAULTS,
+      appPrefs: { participationDefaults: allOff },
+    });
+    await expect(loadParticipationDefaultsForUser(db, "u1")).resolves.toEqual(allOff);
+  });
+
+  it("gives the built-in values when the user record is missing", async () => {
+    const db = dbWithUser(undefined);
+    await expect(loadParticipationDefaultsForUser(db, "u1")).resolves.toEqual(
+      DEFAULT_PARTICIPATION_DEFAULTS
+    );
   });
 });

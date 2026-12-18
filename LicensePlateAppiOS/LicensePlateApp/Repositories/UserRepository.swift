@@ -898,20 +898,14 @@ class UserRepository: ObservableObject {
     func fetchGameDefaults(userId: String) async throws -> GameDefaultsFetchResult {
         guard cloudAccess.allows(.own, key: userId, place: "game_defaults") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()
-        let appPrefs = snapshot.data()?["appPrefs"] as? [String: Any]
-        let raw = appPrefs?["gameDefaults"] as? [String: Any]
-        return GameDefaultsFetchResult(
-            defaults: GameDefaults.fromFirestoreMap(raw),
-            cloudMapPresent: raw != nil
-        )
+        return Self.gameDefaultsFetchResult(from: snapshot.data())
     }
 
-    /// Writes all keys under `appPrefs.gameDefaults` via dotted-path merge so sibling `appPrefs` fields survive.
+    /// Writes all keys of `appPrefs.gameDefaults` as a NESTED map; with `merge: true` the
+    /// sibling `appPrefs.participationDefaults` map is left as it is.
     func updateGameDefaults(userId: String, defaults: GameDefaults) async throws {
         try assertMayWriteUserDocument(userId: userId)
-        try await db.collection("users").document(userId).setData([
-            "appPrefs.gameDefaults": defaults.firestoreMap
-        ], merge: true)
+        try await db.collection("users").document(userId).setData(Self.gameDefaultsMergePayload(defaults), merge: true)
     }
 
     // MARK: - Participation defaults (account seed for per-trip participant prefs)
@@ -924,19 +918,41 @@ class UserRepository: ObservableObject {
     func fetchParticipationDefaults(userId: String) async throws -> ParticipationDefaultsFetchResult {
         guard cloudAccess.allows(.own, key: userId, place: "participation_defaults") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()
-        let appPrefs = snapshot.data()?["appPrefs"] as? [String: Any]
-        let raw = appPrefs?["participationDefaults"] as? [String: Any]
+        return Self.participationDefaultsFetchResult(from: snapshot.data())
+    }
+
+    /// Writes all keys of `appPrefs.participationDefaults` as a NESTED map; with `merge: true`
+    /// the sibling `appPrefs.gameDefaults` map is left as it is.
+    func updateParticipationDefaults(userId: String, defaults: ParticipationDefaults) async throws {
+        try assertMayWriteUserDocument(userId: userId)
+        try await db.collection("users").document(userId).setData(Self.participationDefaultsMergePayload(defaults), merge: true)
+    }
+
+    // MARK: - appPrefs shape (SRS L108)
+    // With setData a dotted KEY is a literal field NAME, so the old key made a top-level field
+    // named with a dot that nobody reads. Both readers (here and
+    // functions/src/tripParticipantPrefs.ts) want the nested map
+    // users/{uid}.appPrefs.{gameDefaults|participationDefaults}.
+
+    static func gameDefaultsMergePayload(_ defaults: GameDefaults) -> [String: Any] {
+        ["appPrefs": ["gameDefaults": defaults.firestoreMap]]
+    }
+
+    static func participationDefaultsMergePayload(_ defaults: ParticipationDefaults) -> [String: Any] {
+        ["appPrefs": ["participationDefaults": defaults.firestoreMap]]
+    }
+
+    static func gameDefaultsFetchResult(from data: [String: Any]?) -> GameDefaultsFetchResult {
+        let raw = (data?["appPrefs"] as? [String: Any])?["gameDefaults"] as? [String: Any]
+        return GameDefaultsFetchResult(defaults: GameDefaults.fromFirestoreMap(raw), cloudMapPresent: raw != nil)
+    }
+
+    static func participationDefaultsFetchResult(from data: [String: Any]?) -> ParticipationDefaultsFetchResult {
+        let raw = (data?["appPrefs"] as? [String: Any])?["participationDefaults"] as? [String: Any]
         return ParticipationDefaultsFetchResult(
             defaults: ParticipationDefaults.fromFirestoreMap(raw),
             cloudMapPresent: raw != nil
         )
-    }
-
-    func updateParticipationDefaults(userId: String, defaults: ParticipationDefaults) async throws {
-        try assertMayWriteUserDocument(userId: userId)
-        try await db.collection("users").document(userId).setData([
-            "appPrefs.participationDefaults": defaults.firestoreMap
-        ], merge: true)
     }
 
     // MARK: - users/{uid} write guard (COPPA FR-27 ordering)
