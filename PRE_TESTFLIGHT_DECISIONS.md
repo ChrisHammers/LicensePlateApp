@@ -12,6 +12,9 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | being designed |
 | 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
 | 6 | Old family trip (L105) | Two small side effects accepted; committed without a second-device walk | committed `2f6b5de9` |
+| 7 | Project fixes before the first archive | Nine choices made; one **ASK**: a production identifier in the public repo | built, waiting for your answer |
+| 8 | Location defaults (L108) | **ASK**: go for the fix; hide, wire or leave the New Trip switches | built in a work tree, waiting |
+| 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 
 ---
 
@@ -107,3 +110,46 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 **What I did not do.** I did not walk it on a simulator: the state needs a second device (a parent removing a child from a family while the child holds a family trip). The proof is tests: nine deliberate breakages of the change were each caught, and the whole unit target passed with the change on your branch (2,435 of 2,436, 1 skipped by design).
 
 **How to undo.** Revert `2f6b5de9`; it touches three app files (16 lines) and two test files.
+
+## 7. Project fixes before the first production archive (your checklist 1.1, 1.2, 1.3, 1.5)
+
+Built and checked in a work tree as two commits; not in your tree yet because of the one **ASK** below. The plan with all the reasons: `.claude/studies/2026-12-18/plan-project-fixes.md`.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| Keep the two old "app-1-…" URL schemes? | keep; drop the old-project one; drop both | Drop both | Firebase uses the Google scheme when it is there; the others were only a fallback for sign-ins that are hidden |
+| Where does the dev value live? | project file; `Debug.xcconfig` | Project file, Debug only | Same place as your AdMob ids; the xcconfig is the App Check token wiring |
+| How to keep the dev and example Firebase files out of the Release app? | delete the files; a Release-only rule in the project | A Release-only rule: only `GoogleService-Info-Release.plist` ships | No file on your disk is deleted; Debug is unchanged; a stray download cannot ship either |
+| The old-project file in git | remove from git; keep | Removed from git | Your checklist asks for it; its key stays live until you delete it in the console (0B.1) |
+| Google Maps files in Release | keep; leave out | Left out | A Release build never starts Google Maps |
+| Export compliance | set the key to "no"; answer by hand for each build | Key set to "no" | The app only uses standard HTTPS and one hash for Apple sign-in |
+| Version and build | 1.0 (1); 0.1 (5); 1.0 (5) | **1.0 (5)** | Builds 1 to 4 of 0.1 and build 1 of 0.6 were uploaded before (your local archive records); the app's update gate compares the build number by itself, so it should only ever go up |
+| Commits | one; two | Two: project config; version | The version is the one you may want to change |
+| A duty row for the build number | yes; no | Yes, G7 | Every upload needs a higher build number |
+
+**ASK (not decided): the production Google sign-in client name in the public repo.**
+- The fix writes one setting per configuration into the project file, so the Release app registers the production sign-in link and the old one is gone. The production value (it contains the production project's number) would then be in a tracked file, and public once you push.
+- It is not a password: it is in every copy of the app anyone downloads, the dev one has been in the repo for a year, and your production AdMob ids are already in the same file.
+- Option A (built): put it in the project file. Option B: keep it out of git in a local file like the App Check token; more wiring, and it has to be built around your uncommitted project edits.
+- "Sign in with Google" is hidden for the MVP, so nothing depends on this for TestFlight; the fix prevents a crash the day the button returns.
+- I recommend A. I ask because it puts something new about production into a public repository.
+
+**Checked.** Debug build and tests; a Release build for the simulator set up so that nothing could be sent to production (the crash-symbol upload step was shown to be skipped); the Release app holds one Google file and the production link; version 1.0 (5). The whole unit target: 2,440 of 2,442 passed, 1 skipped by design, 1 timing test failed (see entry 10). Not provable without your real archive: signing, the phone build's file list, App Store Connect accepting it, the crash-symbol upload.
+
+## 8. Location defaults (L108): two things to answer
+
+**ASK 1.** Parts 1 and 2 (the save goes where it is read; a trip with nothing loaded uses your defaults): go? Shown to you with three pictures on 2026-12-18 about 09:15 EST.
+
+**ASK 2.** The six switches on the New Trip screen are ignored when the trip is created. Hide them (code kept; my recommendation), make them work for that trip (about 30 lines; a rare case where a failed upload lets the server's values win), or leave them?
+
+## 9. The age line, 18 instead of 13 (L110)
+
+**ASK.** The study is in `.claude/studies/2026-12-18/age-line-18-study.md`. It is not legal advice. Short answer: 18 is not what Quebec (14) or Texas (read Apple's age signal) ask of this app. Its recommendation: keep 13 for TestFlight and decide the rest with your lawyer before release. The questions for you and for counsel are at its end.
+
+## 10. A second timing test that fails under load
+
+**Question.** `SyncCoordinatorTests.aParkedUploadRetriesOnItsOwnWakeUpWhileTheMonitorStaysOffline` failed once in a whole-target run and once in three rounds alone, on a change that touches no app code. The Mac's load average was about 80 at the time (three builds and several readers at once). Fix the test, or treat it like the known one?
+
+**Chosen (09:41 EST).** Treated as a second timing flake of the same suite; not fixed today. I run fewer things at once, and before each commit I run that suite again when the Mac is quieter.
+
+**Why.** It passes when run alone on a quiet machine and the changes under test do not touch the sync code. Fixing timing tests is its own piece of work. It is on the later list.
