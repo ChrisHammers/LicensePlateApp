@@ -20,7 +20,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 13 | Location defaults (L108), as built | Twelve choices made. Answered by you (2026-12-18): the sign-out reset to the standard values is agreed; the four trip switches stay per player | committed, ten commits `6e7fd374` to `e01755ca` |
 | 14 | The Sign Out button, then "Set up this device for a child" | The whole outlined shape takes the tap, on both | committed `cce6b26e`, `22af3ca5` |
 | 15 | Labels that are cut (your wrap question) | Answered by you (2026-12-18): END becomes FIN; one word shrinks, several words wrap; all three places; then the sweep | committed `7f02383e`, `e2c4efd0`, `362fe50c`; the sweep list is written |
-| 16 | The three tiles on the trip and game screens | Answered by you (2026-12-18): shrink support, and a size that is static per screen. Four choices made inside it | being built |
+| 16 | The three tiles on the trip and game screens | Answered by you (2026-12-18): shrink support, and a size that is static per screen. Five choices made inside it | committed `37d7ea51` |
 
 ---
 
@@ -316,7 +316,17 @@ You wrote: "I agree with changing the translation to FIN but then allowing shrin
 | The numbers | as today (one line, cut when too wide); may shrink like a word | May shrink like a word | A four-digit number at a large text size |
 | The largest accessibility sizes | cap the text size of these tiles; let it shrink to 70% and then cut | Shrink, then cut | Your rule as you wrote it. What it looks like at the largest size is in the sweep list |
 
-State: being built as its own commit on top of the three label commits.
+| The row's height | set by the tallest tile (a caption of two lines made the whole row taller in that state; the first build did this); set by the two count tiles only | Set by the two count tiles only | You asked that the size not change. The middle tile takes that size and a caption of two lines ("Trip not started", "JUEGO TERMINADO") gets a little smaller to fit |
+
+**Committed 14:14 EST as `37d7ea51`.** Whole unit target 2,589 of 2,590 passed, 1 skipped by design, 0 failed.
+
+Seen on my simulator (iPhone 17e) in English, Spanish and French at the default text size: both screens fit the display; the three tiles are the same size in every language and in every state I could reach (END / FIN, game ended, trip not started); a tap in a corner of the END tile opens its dialog. Pictures: `.claude/studies/2026-12-18/buttons/` 3 and 4 before, 20 to 26 after.
+
+**What you will notice in English:** the END button is narrower than before and the two count tiles wider; the gaps are tighter.
+
+**Known limit (my fourth choice above):** at the largest accessibility text size the screen now fits the display, and the numbers are whole, but the three words under the tiles are cut ("ENC…", "TOT…"). Picture 27. Capping the text size of these three tiles would cure it; say so if you want it.
+
+Not seen: the START state (a trip started with a game not started), a Competitive game, an iPad, a real phone.
 
 ## 15 (committed 13:49 EST). The three places
 
