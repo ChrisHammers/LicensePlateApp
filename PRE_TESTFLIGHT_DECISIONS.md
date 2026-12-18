@@ -12,7 +12,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | being designed |
 | 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
 | 6 | Old family trip (L105) | Two small side effects accepted; committed without a second-device walk | committed `2f6b5de9` |
-| 7 | Project fixes before the first archive | Nine choices made; one **ASK**: a production identifier in the public repo | built, waiting for your answer |
+| 7 | Project fixes before the first archive | Nine choices made; the public-repo question answered by you | committed `cf91f27f`, `3836874d` |
 | 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | being built |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 
@@ -169,3 +169,13 @@ So the hide is dropped, and L108 is five parts:
 - The two "Show my active trip on the large/small map" switches on the New Trip screen will do at Create what the same switches do on the Trip settings screen (they are phone-wide display settings today).
 - Joining a trip by invite is not changed: there is no New Trip screen there, so the server uses the joiner's own saved defaults.
 - The notification switches get the same "fetch at sign-in" as the defaults, because it is the same gap and one line.
+
+## 7 (answered and committed, 10:20 EST). Project fixes
+
+You wrote: "Is the Google sign-in client name a secret? If it is then no we can't put it in the project. If it's not a secret then I am fine with it there."
+
+It is not a secret. It is a public client identifier: it sits in plain text in the app's Info.plist in every downloaded copy, and this kind of client has no secret attached. So the fix is committed as built: `cf91f27f` (project config) and `3836874d` (version 1.0, build 5). Your own uncommitted project edits were left untouched and unstaged.
+
+The whole unit target ran twice on it: 2,440 of 2,442 passed both times, 1 skipped by design, and 1 sync timing test failed each time (a different one each time, under load; see entry 10). The change touches no app code, only the project file, Info.plist, one test file and a setup document.
+
+**How to undo the public value before you push:** tell me; the commit is not pushed, so it can still be redone with the value in a local file.
