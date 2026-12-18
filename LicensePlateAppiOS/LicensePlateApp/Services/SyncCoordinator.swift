@@ -42,7 +42,7 @@ protocol SyncCoordinatorProtocol: AnyObject {
 @MainActor
 final class SyncCoordinator: SyncCoordinatorProtocol {
 
-    static let shared = SyncCoordinator(repository: SyncQueueRepository.shared)
+    static let shared = SyncCoordinator(repository: SyncQueueRepository.shared, cloudAccess: .live)
 
     /// Delay after the last `scheduleDebouncedGameplaySyncFlushIfOnline` before running `processPendingSyncItems` when online.
     static let gameplaySyncDebounceNanoseconds: UInt64 = 650_000_000
@@ -76,6 +76,15 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
     /// events stay pending and resume automatically when consent lifts the hold.
     /// User-profile sync is NOT held (the declared account may sync, FR-27).
     private var gameplayCloudSyncHoldProvider: () -> Bool = { false }
+    /// SRS L99 (the L105 rule): with no Firebase sign-in the gameplay drain is HELD. The upload
+    /// would only be refused on this phone (`AppCheckReadiness`, "User must be authenticated"),
+    /// so nothing is sent, no attempt is spent and no wake-up is armed; every row keeps the state
+    /// it had: pending, due, or (parked by an earlier process) failed with a retry still to come.
+    /// Tests keep `.allowsEverything` (the init default); the shared coordinator reads Firebase.
+    private let cloudAccess: SignedInCloudAccess
+    /// SRS L99: the last drain was held ONLY because nobody was signed in, with gameplay rows
+    /// queued. `flushGameplayHeldForNoSignIn` (Firebase reports a user) drains them then.
+    private var gameplayHeldForNoSignInWithRows = false
     /// Publishes one session's canonical state. Injectable so the consent-resume ordering
     /// (publish before drain) is testable without Firebase.
     private var canonicalSessionPublisher: (UUID) async -> Void = { sessionId in
@@ -137,10 +146,20 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
     /// `gameplayBackoffBaseSeconds` doubled this many times, capped at `gameplayOfflineProbeMaxSeconds`;
     /// any answer from the server resets it.
     private var gameplayOfflineProbeCount = 0
+    /// SRS L99: the retry wake-up and `gameplayRetryParkedDueByItemId` live in memory, so a relaunch
+    /// lost them and rows parked by an earlier process waited for a foreground or a find. Once per
+    /// coordinator, the first drain that is not held and really read the queue adds those rows'
+    /// stored retry times to the map. Never set by a held drain or an early return.
+    private var didRebuildRetryWakeupFromStore = false
 
-    init(repository: SyncQueueRepositoryProtocol, userSyncExecutor: UserSyncExecutorProtocol? = nil) {
+    init(
+        repository: SyncQueueRepositoryProtocol,
+        userSyncExecutor: UserSyncExecutorProtocol? = nil,
+        cloudAccess: SignedInCloudAccess = .allowsEverything
+    ) {
         self.repository = repository
         self.userSyncExecutor = userSyncExecutor
+        self.cloudAccess = cloudAccess
     }
 
     func setUserSyncExecutor(_ executor: UserSyncExecutorProtocol) {
@@ -174,6 +193,12 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
         appendRemoteTimeoutNanoseconds = nanoseconds
     }
 
+    /// When the retry wake-up is scheduled to fire (nil: none). Read by tests, no timing needed.
+    var gameplayRetryWakeupDueForTesting: Date? { gameplayRetryWakeupDue }
+
+    /// SRS L99: whether the last drain was held only for no sign-in with rows (maybe) queued.
+    var gameplayHeldForNoSignInWithRowsForTesting: Bool { gameplayHeldForNoSignInWithRows }
+
     /// Tests shorten the retry backoff so a parked row's `nextRetryAt` lands in milliseconds (§3.1.1 item 31).
     func setGameplayBackoffBaseSecondsForTesting(_ seconds: TimeInterval) {
         gameplayBackoffBaseSeconds = seconds
@@ -203,6 +228,16 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
             }
             await self.processPendingSyncItems()
         }
+    }
+
+    /// SRS L99: Firebase reported a signed-in user. When the last drain was held only because
+    /// nobody was signed in and gameplay rows were queued, drain now. Covers a user Firebase
+    /// restores after the launch flush with the SAME uid, which changes nothing `RootView`
+    /// watches. Otherwise nothing happens: every other drain has its own trigger.
+    func flushGameplayHeldForNoSignIn() async {
+        guard gameplayHeldForNoSignInWithRows else { return }
+        GameplaySyncDiagnostics.log("flush trigger=signed-in-after-no-sign-in-hold")
+        await processPendingSyncItems()
     }
 
     /// FR-28c consent resume for ANY family admission, child or adult. A child-restriction
@@ -511,8 +546,16 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
         var acceptedProgressionSourceEventIds = Set<String>()
         // FR-28: while the unconsented-child hold is on, skip the gameplay drain
         // entirely (queued events simply hold) but still run user-profile sync below.
-        let gameplayHeld = gameplayCloudSyncHoldProvider()
-        GameplaySyncDiagnostics.log("flush begin held=\(gameplayHeld ? 1 : 0) online=\(gameplaySyncOnlineProvider() ? 1 : 0)")
+        let childHeld = gameplayCloudSyncHoldProvider()
+        // SRS L99 (L105 rule): with no sign-in the drain is held the same way.
+        let heldForNoSignIn = !childHeld && !cloudAccess.allows(.any, place: "gameplay_drain")
+        let gameplayHeld = childHeld || heldForNoSignIn
+        // A queue that cannot be read (no ModelContext yet at launch) counts as "rows may exist":
+        // the later flush is cheap and idempotent, and skipping it would leave rows for the next
+        // foreground or find.
+        gameplayHeldForNoSignInWithRows = heldForNoSignIn
+            && ((try? repository.nonTerminalGameplaySessionIds()).map { !$0.isEmpty } ?? true)
+        GameplaySyncDiagnostics.log("flush begin held=\(gameplayHeld ? 1 : 0) noSignIn=\(heldForNoSignIn ? 1 : 0) online=\(gameplaySyncOnlineProvider() ? 1 : 0)")
         var verdictCounts: [String: Int] = [:]
         // One line per queue row, whatever happens to it. `attempts` is the count BEFORE
         // this try. UPPER-CASE labels ended WITHOUT a server acceptance and nothing retries
@@ -530,10 +573,13 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
             #endif
         }
         var gameplayDrainPass = 0
+        // SRS L99: set once a drain that is not held has read the queue (A4 below).
+        var drainReadTheQueue = false
         gameplayDrain: while !gameplayHeld, gameplayDrainPass < Self.maxGameplayBacklogDrainPasses {
             let pending: [SyncQueueItem]
             do {
                 pending = try repository.fetchPending()
+                drainReadTheQueue = true
             } catch SyncQueueRepositoryError.noModelContext where gameplayDrainPass == 0 {
                 // §3.1.1 item 31: a launch flush can run before the queue repository has its
                 // ModelContext. That is not an empty queue — the old `try? … ?? []` logged
@@ -795,6 +841,22 @@ final class SyncCoordinator: SyncCoordinatorProtocol {
         // 0.5 s. One that fell due DURING the drain (a long drain, a short backoff) is kept and
         // fires at once.
         gameplayRetryParkedDueByItemId = gameplayRetryParkedDueByItemId.filter { $0.value > drainStartedAt }
+        // SRS L99: once per coordinator, rows parked by an EARLIER process (stored retry times still
+        // in the future) join the map, so the branch below arms the wake-up for them and later
+        // drains re-arm for each in turn. Before that branch, so its clear cannot cancel them.
+        // The store cannot tell parks apart: rows parked by the child hold (+3600 s) and by the
+        // game-not-started hold (+60 s) are also `failed` with a future `nextRetryAt` (`markHeld`),
+        // so after a relaunch the wake-up re-arms for them too, which this process would not do.
+        // Harmless: while the FR-28 hold is on, every drain is held and this rebuild never runs;
+        // a row the server refused as a child's without that hold, or a game not yet started,
+        // costs one upload attempt when the wake-up fires (for a game not yet started also the
+        // republish that goes with it), `markHeld` spends no attempt, and the re-park is not put
+        // back on the wake-up.
+        if drainReadTheQueue, !didRebuildRetryWakeupFromStore {
+            didRebuildRetryWakeupFromStore = true
+            let stored = (try? repository.futureGameplayRetryDueByItemId(after: Date())) ?? [:]
+            gameplayRetryParkedDueByItemId.merge(stored) { inMemory, _ in inMemory }
+        }
         if let nextDue = gameplayRetryParkedDueByItemId.values.min() {
             scheduleGameplayRetryWakeup(at: nextDue)
         } else if gameplayRetryWakeupTask != nil {

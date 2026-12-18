@@ -3101,6 +3101,10 @@ class FirebaseAuthService: ObservableObject {
     // MARK: - Helper Methods
     
     private func handleAuthStateChange(_ user: User?) async {
+        // SRS L99: read BEFORE the load below. A provisioning flow owns its uid until it has
+        // rebound local play to it; its own identity change triggers the flush (RootView, when
+        // the device reads online; offline, the reachability-edge flush sends the rows).
+        let provisioningUid = user.map { uidsBeingProvisionedLocally.contains($0.uid) } ?? true
         if let firebaseUser = user {
             // Uncredentialed, not merely anonymous: a transferred child's revoked session
             // (their OLD device after a transfer) vanishes the same way and must settle the
@@ -3118,6 +3122,18 @@ class FirebaseAuthService: ObservableObject {
         // fresh `users/{uid}` read above resolved the projection. The second trigger
         // is the coordinator's own `.userProfilesMerged` observer.
         ChildSessionPostureCoordinator.shared.applyPostures(trigger: .identityTransition)
+        // SRS L99: gameplay rows held because Firebase had no user yet (restored after the launch
+        // flush, same uid) go up now, with no foreground and no new find. A no-op unless the last
+        // drain was held for exactly that reason. After the postures, so the FR-28 hold is current.
+        let reportedUid = user?.uid
+        if GameplaySyncOnSignInPolicy.flushesHeldNoSignInRowsWhenFirebaseReportsUser(
+            reportedUid: reportedUid,
+            wasBeingProvisionedAtStart: provisioningUid,
+            currentAuthUid: auth.currentUser?.uid,
+            isIdentityDetached: reportedUid.map { AgeGateStore.shared.isIdentityDetached($0) } ?? false
+        ) {
+            await SyncCoordinator.shared.flushGameplayHeldForNoSignIn()
+        }
     }
     
     /// FR-60(c) zombie guard. The uid of the last ANONYMOUS session this service observed.

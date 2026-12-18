@@ -153,6 +153,17 @@ struct RootView: View {
                 InviteRepository.shared.stopListening()
                 SocialInboxBadgeService.shared.bind(userId: nil, activeFamilyId: nil)
             }
+            // SRS L99: play queued before this uid existed (a guest whose account was just made)
+            // goes up now when the device reads online, not at the next foreground or find.
+            // Offline, the reachability-edge flush sends it when the connection returns.
+            let firebaseUid = authService.currentUser?.firebaseUID
+            if GameplaySyncOnSignInPolicy.flushesQueueWhenIdentityChanges(
+                firebaseUid: firebaseUid,
+                isOnline: authService.isOnline,
+                isIdentityDetached: firebaseUid.map { AgeGateStore.shared.isIdentityDetached($0) } ?? false
+            ) {
+                Task { await SyncCoordinator.shared.processPendingSyncItems() }
+            }
             if let user = authService.currentUser {
                 AchievementUnlockCelebrationService.shared.configure(user: user)
             }

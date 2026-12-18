@@ -45,7 +45,7 @@ struct TripListenerOwnershipTests {
         let savedProvider = sync.currentUserIdProvider
         let savedEvictionHandler = sync.evictionHandler
         sync.currentUserIdProvider = { "listener-ownership-test-uid" }
-        sync.evictionHandler = { _, _, _ in }
+        sync.evictionHandler = { _, _, _ in false }
         // Runs at scope exit, after the two awaits below.
         defer {
             sync.evictionHandler = savedEvictionHandler

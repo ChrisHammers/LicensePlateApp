@@ -45,6 +45,10 @@ protocol SyncQueueRepositoryProtocol: AnyObject {
     func hasNonTerminalGameplayItem(forEventId eventId: String) throws -> Bool
     /// True if any gameplay row is still `pending`, or `failed` with retry due (used to chain backlog drain passes).
     func hasPendingOrRetryDueGameplayItems() throws -> Bool
+    /// SRS L99: `nextRetryAt` by row id of every `failed` gameplay row whose retry is still in
+    /// the FUTURE (after `now`). Rows already due, rows with no retry time and other kinds are
+    /// left out. The retry wake-up lives in memory, so a new process rebuilds it from these.
+    func futureGameplayRetryDueByItemId(after now: Date) throws -> [String: Date]
     /// After cold start / kill during upload, rows can be stuck `inProgress` and never match `fetchPending`. Clears them to `pending`.
     func resetStuckInProgressSyncItemsToPending() throws
     /// Clears `nextRetryAt` on failed gameplay rows so the next flush picks them up
@@ -87,6 +91,9 @@ protocol SyncQueueRepositoryProtocol: AnyObject {
 }
 
 extension SyncQueueRepositoryProtocol {
+    /// Test doubles that do not store retry times have nothing to rebuild a wake-up from.
+    func futureGameplayRetryDueByItemId(after now: Date) throws -> [String: Date] { [:] }
+
     /// Pending sync rows ordered by `createdAt`, at most ``SyncQueueRepositoryBatching/defaultPendingFetchLimit``.
     func fetchPending() throws -> [SyncQueueItem] {
         try fetchPending(limit: SyncQueueRepositoryBatching.defaultPendingFetchLimit)

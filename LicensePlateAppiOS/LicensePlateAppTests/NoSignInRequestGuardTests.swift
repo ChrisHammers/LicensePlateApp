@@ -810,7 +810,10 @@ struct TripListenerNoSignInTests {
             functions: unreachableFunctions()
         )
         sync.currentUserIdProvider = uid
-        sync.evictionHandler = { _, _, _ in Issue.record("no eviction may run with no sign-in") }
+        sync.evictionHandler = { _, _, _ in
+            Issue.record("no eviction may run with no sign-in")
+            return false
+        }
         return sync
     }
 

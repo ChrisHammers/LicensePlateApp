@@ -173,6 +173,22 @@ final class SyncQueueRepository: ObservableObject, SyncQueueRepositoryProtocol {
         }
     }
 
+    func futureGameplayRetryDueByItemId(after now: Date) throws -> [String: Date] {
+        guard let ctx = modelContext else { throw SyncQueueRepositoryError.noModelContext }
+        let gameplayKind = SyncQueueItemKind.gameplayEvent.rawValue
+        let failedState = SyncQueueItemState.failed.rawValue
+        let descriptor = FetchDescriptor<SyncQueueItemEntity>(
+            predicate: #Predicate<SyncQueueItemEntity> { $0.kind == gameplayKind && $0.state == failedState }
+        )
+        var dueById: [String: Date] = [:]
+        for row in try ctx.fetch(descriptor) {
+            if let due = row.nextRetryAt, due > now {
+                dueById[row.id] = due
+            }
+        }
+        return dueById
+    }
+
     func resetStuckInProgressSyncItemsToPending() throws {
         guard let ctx = modelContext else { throw SyncQueueRepositoryError.noModelContext }
         let inProgressState = SyncQueueItemState.inProgress.rawValue

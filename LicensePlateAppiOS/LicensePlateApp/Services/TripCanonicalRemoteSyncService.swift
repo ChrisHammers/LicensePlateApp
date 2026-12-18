@@ -207,6 +207,18 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
 
     private var incrementalGameListeners: [String: ListenerRegistration] = [:]
     private var incrementalEventListeners: [String: ListenerRegistration] = [:]
+    /// SRS L99: which registration holds each session's slot. Both listener closures capture the
+    /// token of their own registration, so an error hop that arrives after its registration was
+    /// replaced (a fresh one after a publish, a re-assert) cannot retire the newer one.
+    private var incrementalListenerTokens: [String: UInt64] = [:]
+    private var lastIncrementalListenerToken: UInt64 = 0
+    /// SRS L99: the two listens of one registration.
+    enum IncrementalListenerFeed: Sendable { case games, events }
+    /// SRS L99: by registration token, the listens that have delivered a snapshot FROM THE SERVER
+    /// (`isFromCache == false`). The server sends none to a listen it refuses, so a registration
+    /// whose two listens are both here was accepted and is kept after a publish. Cleared with the
+    /// tokens.
+    private var incrementalListenerServerSnapshotFeeds: [UInt64: Set<IncrementalListenerFeed>] = [:]
 
     // MARK: - Account-scoped trip discovery (§3.1.1 item 19)
 
@@ -342,16 +354,18 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
 
     /// FR-69 (F-25): what to do when a live session's listeners are denied for the
     /// identity they were started for — the only signal an evicted device ever gets.
+    /// Returns whether the eviction was applied (SRS L99: only then is a hydration signal sent).
     /// Injectable for tests; the default applies the local eviction.
-    var evictionHandler: (UUID, String, String?) -> Void = { sessionId, listenerUserId, currentUserId in
+    var evictionHandler: (UUID, String, String?) -> Bool = { sessionId, listenerUserId, currentUserId in
         do {
-            try TripParticipationService.shared.applyServerEviction(
+            return try TripParticipationService.shared.applyServerEviction(
                 sessionId: sessionId,
                 listenerUserId: listenerUserId,
                 currentUserId: currentUserId
             )
         } catch {
             print("TripCanonicalRemoteSyncService: apply server eviction failed \(error)")
+            return false
         }
     }
 
@@ -459,6 +473,31 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             prefsStore.markUploaded(sessionId: sessionId, userId: signedInUid, uploaded: ownerPrefs)
         }
         // Creators never call `bootstrapMemberSession`; without listeners they miss peers’ `activity_events`.
+        registerIncrementalListenersAfterPublish(sessionId: sessionId)
+    }
+
+    /// SRS L99: after a successful publish the server allows the listen. A registration made
+    /// before the publish may have been refused while the publish was in flight; keeping it
+    /// ("already registered") could leave the trip unlistened, since a refusal that is not an
+    /// eviction no longer re-asserts. So the session gets a FRESH registration, unless the one in
+    /// the slot has already delivered a server snapshot on both listens: the server accepted it,
+    /// so it is not the refused one, and replacing it would only read the games and events again
+    /// (the drain publishes once per failing row, so a trip with many finds would re-open its
+    /// listeners in a burst). A cached snapshot does not count.
+    func registerIncrementalListenersAfterPublish(sessionId: UUID) {
+        let sid = sessionId.uuidString
+        if incrementalGameListeners[sid] != nil,
+           let token = incrementalListenerTokens[sid],
+           incrementalListenerServerSnapshotFeeds[token] == [.games, .events] {
+            TripEndSyncDiagnostics.log("listen: kept \(sid.prefix(8)) after publish, server snapshot seen (L99)")
+            return
+        }
+        registerFreshIncrementalListeners(sessionId: sessionId)
+    }
+
+    /// SRS L99: remove, then start: a new registration with a new token.
+    func registerFreshIncrementalListeners(sessionId: UUID) {
+        removeIncrementalListeners(sessionId: sessionId)
         startIncrementalListeningIfNeeded(sessionId: sessionId)
     }
 
@@ -881,17 +920,32 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         let sessionRef = db.collection("trip_sessions").document(sid)
 
         TripEndSyncDiagnostics.log("listen: registering \(sid.prefix(8)) as \(listenerUserId ?? "nil")")
+        lastIncrementalListenerToken &+= 1
+        let registrationToken = lastIncrementalListenerToken
+        incrementalListenerTokens[sid] = registrationToken
 
         let gamesReg = sessionRef.collection("games").addSnapshotListener { [weak self] snapshot, error in
             guard let self else { return }
             if let error {
                 Task { @MainActor in
-                    self.handleListenerError(error, sessionId: sessionId, listenerUserId: listenerUserId)
+                    self.handleListenerError(
+                        error,
+                        sessionId: sessionId,
+                        listenerUserId: listenerUserId,
+                        registrationToken: registrationToken
+                    )
                 }
                 return
             }
             guard let snapshot else { return }
+            let isFromCache = snapshot.metadata.isFromCache
             Task { @MainActor in
+                self.noteIncrementalListenerSnapshot(
+                    sessionId: sessionId,
+                    feed: .games,
+                    registrationToken: registrationToken,
+                    isFromCache: isFromCache
+                )
                 self.applyGamesSnapshot(sessionId: sessionId, snapshot: snapshot)
             }
         }
@@ -901,12 +955,24 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             guard let self else { return }
             if let error {
                 Task { @MainActor in
-                    self.handleListenerError(error, sessionId: sessionId, listenerUserId: listenerUserId)
+                    self.handleListenerError(
+                        error,
+                        sessionId: sessionId,
+                        listenerUserId: listenerUserId,
+                        registrationToken: registrationToken
+                    )
                 }
                 return
             }
             guard let snapshot else { return }
+            let isFromCache = snapshot.metadata.isFromCache
             Task { @MainActor in
+                self.noteIncrementalListenerSnapshot(
+                    sessionId: sessionId,
+                    feed: .events,
+                    registrationToken: registrationToken,
+                    isFromCache: isFromCache
+                )
                 self.applyEventsSnapshot(sessionId: sessionId, snapshot: snapshot)
             }
         }
@@ -917,10 +983,23 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
     /// a session this device still holds as live is how a server-side roster removal
     /// reaches the removed device — deleting `members/{uid}` revokes its read access
     /// before the `participant_left` event could ever arrive. Both of a session's
-    /// listeners fail together; the eviction apply is idempotent, so the second one is a
-    /// no-op. Any other listener error RETIRES the session's listeners so the next re-assert
-    /// registers fresh ones (§3.1.1 item 22) — an errored Firestore listener is terminal.
-    private func handleListenerError(_ error: Error, sessionId: UUID, listenerUserId: String?) {
+    /// listeners fail together; the first hop retires the registration, so the second one is
+    /// a stale hop and is ignored. Any other listener error RETIRES the session's listeners so
+    /// the next re-assert registers fresh ones (§3.1.1 item 22) — an errored Firestore listener
+    /// is terminal.
+    ///
+    /// SRS L99: a hop acts only when `registrationToken` is still the one in the session's slot;
+    /// a hop from a registration that was already removed or replaced changes nothing and sends
+    /// nothing. A permission-denied that is NOT an eviction (the owner's own trip the server does
+    /// not have yet, so the eviction rule declines) sends no hydration signal: every subscriber of
+    /// that signal re-asserts the listeners, and the server would refuse them again at once
+    /// (about 11 requests a second). Such a trip is listened to again by the fresh registration a
+    /// successful publish makes, or at the next re-assert hook.
+    func handleListenerError(_ error: Error, sessionId: UUID, listenerUserId: String?, registrationToken: UInt64) {
+        guard incrementalListenerTokens[sessionId.uuidString] == registrationToken else {
+            TripEndSyncDiagnostics.log("listener error \(sessionId.uuidString.prefix(8)) from a replaced registration: ignored (L99)")
+            return
+        }
         let nsError = error as NSError
         let permissionDenied = nsError.domain == FirestoreErrorDomain
             && nsError.code == FirestoreErrorCode.Code.permissionDenied.rawValue
@@ -934,16 +1013,49 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             // hook (foreground, hydration signal, identity settle) register again. No backoff
             // of its own: the cadence is the re-assert cadence, and this branch sends no
             // hydration signal, so it cannot drive itself. Both of a session's listeners fail
-            // together — the second hop finds nothing registered and stays quiet.
+            // together — the second hop is a stale hop (guard above) and stays quiet.
             guard isIncrementallyListening(sessionId: sessionId) else { return }
             removeIncrementalListeners(sessionId: sessionId)
             TripEndSyncDiagnostics.log("listener retired \(sessionId.uuidString.prefix(8)) — re-registers on the next re-assert")
             return
         }
         removeIncrementalListeners(sessionId: sessionId)
-        evictionHandler(sessionId, listenerUserId, currentUserIdProvider())
-        hydrationSubject.send(sessionId)
+        if evictionHandler(sessionId, listenerUserId, currentUserIdProvider()) {
+            // The eviction changed the local trip (ended, roster row removed): the Travel Log
+            // and open trip screens refresh from this signal.
+            hydrationSubject.send(sessionId)
+        } else {
+            TripEndSyncDiagnostics.log("listener refused \(sessionId.uuidString.prefix(8)), not an eviction: no re-assert (L99)")
+        }
     }
+
+    /// SRS L99, tests: the token of the registration in the session's slot, nil when none.
+    func incrementalListenerRegistrationToken(sessionId: UUID) -> UInt64? {
+        incrementalListenerTokens[sessionId.uuidString]
+    }
+
+    /// SRS L99: a listen of the registration `registrationToken` delivered a snapshot. Only a
+    /// snapshot from the server counts, and only for the registration still in the slot (a hop
+    /// from a replaced one records nothing). Called on the main actor by both listener closures.
+    func noteIncrementalListenerSnapshot(
+        sessionId: UUID,
+        feed: IncrementalListenerFeed,
+        registrationToken: UInt64,
+        isFromCache: Bool
+    ) {
+        guard !isFromCache,
+              incrementalListenerTokens[sessionId.uuidString] == registrationToken else { return }
+        incrementalListenerServerSnapshotFeeds[registrationToken, default: []].insert(feed)
+    }
+
+    /// SRS L99, tests: the listens of the slot's registration that delivered a server snapshot.
+    func incrementalListenerServerSnapshotFeeds(sessionId: UUID) -> Set<IncrementalListenerFeed> {
+        guard let token = incrementalListenerTokens[sessionId.uuidString] else { return [] }
+        return incrementalListenerServerSnapshotFeeds[token] ?? []
+    }
+
+    /// SRS L99, tests: how many registrations hold a server-snapshot record (0 after a clear).
+    var incrementalListenerServerSnapshotRecordCount: Int { incrementalListenerServerSnapshotFeeds.count }
 
     private func applyGamesSnapshot(sessionId: UUID, snapshot: QuerySnapshot) {
         TripEndSyncDiagnostics.log("games snapshot \(sessionId.uuidString.prefix(8)): docs=\(snapshot.documents.count) fromCache=\(snapshot.metadata.isFromCache)")
@@ -1073,6 +1185,9 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         incrementalGameListeners.removeValue(forKey: sid)
         incrementalEventListeners[sid]?.remove()
         incrementalEventListeners.removeValue(forKey: sid)
+        if let token = incrementalListenerTokens.removeValue(forKey: sid) {
+            incrementalListenerServerSnapshotFeeds.removeValue(forKey: token)
+        }
     }
 
     func removeAllIncrementalListeners() {
@@ -1085,6 +1200,8 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         incrementalGameListeners.removeAll()
         for (_, reg) in incrementalEventListeners { reg.remove() }
         incrementalEventListeners.removeAll()
+        incrementalListenerTokens.removeAll()
+        incrementalListenerServerSnapshotFeeds.removeAll()
     }
 }
 
