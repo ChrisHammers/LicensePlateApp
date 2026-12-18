@@ -11,6 +11,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 3 | Dev | After each commit that changes the server, dev gets the same code from your checkout, by name | in force |
 | 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | being designed |
 | 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
+| 6 | Old family trip (L105) | Two small side effects accepted; committed without a second-device walk | committed `2f6b5de9` |
 
 ---
 
@@ -85,3 +86,24 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 **How to undo.** One word in `AnalyticsParameterClassTests.swift`.
 
 **What it tells us.** Targeted suites missed this for six days. That is the reason for decision 1.
+
+## 6. The old-family-trip part of "no request without a sign-in" (L105)
+
+**Question.** A player whose sign-in ended but who still has a family trip on the phone kept asking the server for that trip (two live listeners, one read, one call); the server refused each. Stopping those requests has two side effects. Accept them, or build around them?
+
+**The side effects** (read from the code and the way the Firebase library works; not run):
+1. When such a trip is opened signed out, the phone's stored server copy is no longer laid over the local trip, and the screen reloads once less. In a rare case (another player ended the trip, the phone stored that but never applied it) the end of the trip shows at the next sign-in instead of at once.
+2. Offline and signed out, a fairness banner that was already dismissed on another device of the same account could show once.
+
+**Options.**
+- A. Accept both: one check before the listeners start, one before the read and the call.
+- B. Keep the replay of the stored copy with the method the first part of L105 uses. The planner's checker found that it can loop here: the replay triggers a reload, the reload starts the listeners again.
+- C. For the banner: read the stored copy only (a few more lines).
+
+**Chosen (08:59 EST): A.** Commit `2f6b5de9`.
+
+**Why.** Both effects only exist while nobody is signed in, and neither changes a game rule: who found what, duplicates and attribution are untouched, and finds made signed out still go up after the next sign-in. B carries a real risk for a small gain. C can be added later in a few lines if you see the banner case.
+
+**What I did not do.** I did not walk it on a simulator: the state needs a second device (a parent removing a child from a family while the child holds a family trip). The proof is tests: nine deliberate breakages of the change were each caught, and the whole unit target passed with the change on your branch (2,435 of 2,436, 1 skipped by design).
+
+**How to undo.** Revert `2f6b5de9`; it touches three app files (16 lines) and two test files.
