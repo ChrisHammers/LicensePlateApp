@@ -342,7 +342,7 @@ struct RegionAppleMapView: View {
                         .stroke(Color.Theme.primaryBlue, lineWidth: 4)
                 }
                 ForEach(regionsFound) { region in
-                    Annotation(region.name, coordinate: coordinateForRegion(region)) {
+                    Annotation(region.displayName, coordinate: coordinateForRegion(region)) {
                     Circle()
                         .fill(foundRegionIDs.contains(region.id) ? Color.Theme.accentYellow : Color.Theme.primaryBlue.opacity(0.6))
                         .frame(width: 12, height: 12)

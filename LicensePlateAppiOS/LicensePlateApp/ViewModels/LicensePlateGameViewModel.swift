@@ -463,7 +463,7 @@ final class LicensePlateGameViewModel: ObservableObject {
             }
             shownFairnessRejectionEventIds.insert(id)
         }
-        let regionName = PlateRegion.all.first(where: { $0.id == info.regionId })?.name ?? info.regionId
+        let regionName = PlateRegion.displayName(forId: info.regionId)
         let names = await UserRepository.shared.displayNames(forUserIds: [info.firstFinderParticipantId])
         let firstName = nameForParticipant(
             info.firstFinderParticipantId,
@@ -765,7 +765,7 @@ final class LicensePlateGameViewModel: ObservableObject {
             )
             projections[regionId] = projection
 
-            let regionName = PlateRegion.all.first { $0.id == regionId }?.name ?? regionId
+            let regionName = PlateRegion.displayName(forId: regionId)
             let foundFallback = foundRegions.contains { $0.regionID == regionId }
             let orderedFinders = finderPresentations(for: forItem, identities: cachedIdentities)
             let findersA11y = findersAccessibilityValue(orderedFinders: orderedFinders)

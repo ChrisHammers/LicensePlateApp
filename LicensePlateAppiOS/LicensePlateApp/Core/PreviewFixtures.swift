@@ -728,6 +728,58 @@ enum PreviewSummaryFixtures {
         )
     }
 
+    /// SRS L11, 3 of 3: a long French shown name in the discovery highlights. The target id has no
+    /// "region.<id>" key, so the row shows the id itself, "Terre-Neuve-et-Labrador", whatever the
+    /// canvas language is; Ohio is a short name for comparison.
+    static func tripSummaryLongShownName() -> TripSummary {
+        let gid = PreviewConstants.gameInstanceId1
+        let targetRows: [TargetDiscoverySummary] = ["Terre-Neuve-et-Labrador", "us-oh"].map { targetId in
+            TargetDiscoverySummary(
+                gameInstanceId: gid,
+                targetId: targetId,
+                firstFinderParticipantId: PreviewConstants.userId1,
+                allFinderParticipantIds: [PreviewConstants.userId1],
+                summaryLabel: "Found by \(PreviewConstants.userId1)"
+            )
+        }
+        let projection = DiscoveryCreditProjection(participantScores: [], targetSummaries: targetRows)
+        return TripSummary(
+            sessionId: PreviewConstants.sessionIdCollaborative,
+            tripName: "Long place name",
+            tripMode: .solo,
+            status: .ended,
+            endedAt: PreviewConstants.fixedDateEnded,
+            startedAt: PreviewConstants.fixedDate,
+            participantCount: 1,
+            gameCount: 1,
+            totalDiscoveryCount: 2,
+            games: [
+                TripSummaryGameItem(
+                    gameInstanceId: gid,
+                    definitionId: GameType.licensePlate.rawValue,
+                    discoveryCount: 2,
+                    startedAt: PreviewConstants.fixedDate,
+                    endedAt: PreviewConstants.fixedDateEnded,
+                    firstDiscoveries: targetRows,
+                    completionGoal: 50,
+                    progressDescription: "2 / 50 US states",
+                    gameMode: .collaborative,
+                    teamSummary: nil
+                )
+            ],
+            rankedParticipants: TripParticipantRanking.rankContributions([
+                ParticipantContribution(
+                    participantId: PreviewConstants.userId1,
+                    discoveryCount: 2,
+                    weightedScore: 2,
+                    firstFindCount: 2
+                )
+            ]),
+            discoveryProjection: projection,
+            locationMetadata: nil
+        )
+    }
+
     /// Competitive multiplayer: tied weighted score (rank 1,1); `hasCompetitiveGame` true for summary UI.
     static func tripSummaryCompetitiveTied() -> TripSummary {
         let gid = PreviewConstants.gameInstanceId1

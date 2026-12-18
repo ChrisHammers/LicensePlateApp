@@ -493,4 +493,19 @@ struct VoiceRegionMatcherTests {
     @Test func emptyScopeMatchesNothing() {
         #expect(matched("Ohio", in: []) == nil)
     }
+
+    /// 3 of 3 shows place names in the app language; voice still takes the English names.
+    @Test func voiceTakesEnglishNotShownNames() {
+        #expect(matched("New York") == "us-ny")
+        #expect(matched("Nueva York") == nil)
+    }
+
+    /// A shown Spanish or French name is not a voice form, but the kept 4-letter fuzzy rule
+    /// (same length within 2, same first four letters) still reads some of them: "norte" as
+    /// "north" (right place, by luck) and "colombie" as "colorado" (wrong place). Pinned so it is
+    /// known until voice takes Spanish and French names.
+    @Test func QUIRK_shownNamesThatTheFuzzyRuleReads() {
+        #expect(matched("Carolina del Norte") == "us-nc")
+        #expect(matched("Colombie-Britannique") == "us-co")
+    }
 }

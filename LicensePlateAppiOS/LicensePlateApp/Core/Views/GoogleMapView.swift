@@ -665,7 +665,7 @@ struct GoogleMapView: UIViewRepresentable {
                             // Set properties once for new polygons
                             polygon.strokeColor = UIColor.white.withAlphaComponent(0.9)
                             polygon.strokeWidth = 2.0
-                            polygon.title = region.name
+                            polygon.title = region.displayName
                             polygon.fillColor = fillColor
                             polygon.map = mapView
                             regionPolygons.append(polygon)
@@ -852,7 +852,7 @@ struct GoogleMapView: UIViewRepresentable {
                     latitude: locationData.latitude,
                     longitude: locationData.longitude
                 )
-                let regionName = regions.first(where: { $0.id == foundRegion.regionID })?.name ?? foundRegion.regionID
+                let regionName = regions.first(where: { $0.id == foundRegion.regionID })?.displayName ?? foundRegion.regionID
 
                 let marker: GMSMarker
                 if let existingMarker = foundLocationMarkers[foundRegion.regionID] {
@@ -939,7 +939,7 @@ struct GoogleMapView: UIViewRepresentable {
                     marker = existingMarker
                 } else {
                     marker = GMSMarker(position: coordinate)
-                    marker.title = region.name
+                    marker.title = region.displayName
                     marker.map = mapView
                     markers[region.id] = marker
                 }

@@ -141,11 +141,67 @@ struct PlateRegion: Identifiable, Hashable {
             }
     }()
 
-    static func groupedByCountry() -> [(country: Country, regions: [PlateRegion])] {
-        let grouped = Dictionary(grouping: PlateRegion.all, by: \.country)
+}
+
+// MARK: - Shown names (SRS L11, 3 of 3)
+
+/// `name` stays the English name: ids, stored data, analytics values, server payloads, the voice
+/// matcher and the order of `all` keep using it. What the player READS is `displayName`, from
+/// Localizable.strings "region.<id>" in the app language. The app language changes only with a
+/// relaunch, so the names and the plate-list groups are built once.
+extension PlateRegion {
+    /// The name shown to the player, in the app language.
+    var displayName: String { Self.displayNamesById[id] ?? name }
+
+    /// The shown name for a region id; the id itself when it names no region (as before).
+    static func displayName(forId id: String) -> String {
+        displayNamesById[id] ?? id
+    }
+
+    /// Region id → shown name, built once from the app's own strings.
+    static let displayNamesById: [String: String] = displayNames(bundle: .main)
+
+    /// The plate list's groups: countries in `Country.allCases` order, each sorted by shown name.
+    static let displayGroupsByCountry: [(country: Country, regions: [PlateRegion])] =
+        groupedByCountry(shownName: { $0.displayName }, locale: LocalizationHelper.runningLocale)
+
+    /// Region id → shown name in the given bundle's language (tests pass an en / es / fr bundle).
+    static func displayNames(bundle: Bundle, regions: [PlateRegion] = all) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: regions.map {
+            ($0.id, displayName(forId: $0.id, englishName: $0.name, bundle: bundle))
+        })
+    }
+
+    /// "region.<id>" from the bundle; the English name when the key is missing (never the key).
+    static func displayName(forId id: String, englishName: String, bundle: Bundle) -> String {
+        bundle.localizedString(forKey: "region.\(id)", value: englishName, table: nil)
+    }
+
+    /// Regions in shown-name order the way the language sorts names: case and accents folded,
+    /// so "Île-du-Prince-Édouard" sorts under I, not after Z.
+    static func sortedForDisplay(
+        _ regions: [PlateRegion],
+        shownName: (PlateRegion) -> String,
+        locale: Locale
+    ) -> [PlateRegion] {
+        regions.sorted {
+            shownName($0).compare(
+                shownName($1),
+                options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive, .numeric],
+                range: nil,
+                locale: locale
+            ) == .orderedAscending
+        }
+    }
+
+    static func groupedByCountry(
+        shownName: (PlateRegion) -> String,
+        locale: Locale,
+        regions: [PlateRegion] = all
+    ) -> [(country: Country, regions: [PlateRegion])] {
+        let grouped = Dictionary(grouping: regions, by: \.country)
         return Country.allCases.map { country in
-            let regions = (grouped[country] ?? []).sorted { $0.name < $1.name }
-            return (country, regions)
+            (country, sortedForDisplay(grouped[country] ?? [], shownName: shownName, locale: locale))
         }
     }
 }

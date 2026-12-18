@@ -133,6 +133,6 @@ enum XpGainToastSourceMapper {
     }
 
     private static func regionName(for itemId: String) -> String {
-        PlateRegion.all.first { $0.id == itemId }?.name ?? itemId
+        PlateRegion.displayName(forId: itemId)
     }
 }

@@ -30,6 +30,9 @@ struct TripSummaryView: View {
     /// STRUCTURAL gate — same live projection the FR-75a resolver reads.
     @ObservedObject private var childPostures = ChildSessionPostureCoordinator.shared
 
+    /// Discovery highlight rows stack the place name over "Found by" at accessibility text sizes.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private let dateFormatter = TripSummaryDateRangeFormatter.mediumDateFormatter()
 
     /// Collapsed row count for discovery highlights (expand via control below).
@@ -207,7 +210,7 @@ struct TripSummaryView: View {
 
     /// Region or discovery display name for a target id (e.g. "us-ca" -> "California").
     private func regionName(for targetId: String) -> String {
-        PlateRegion.all.first(where: { $0.id == targetId })?.name ?? targetId
+        PlateRegion.displayName(forId: targetId)
     }
 
     private func displayName(for participantId: String) -> String {
@@ -594,13 +597,19 @@ struct TripSummaryView: View {
             }
             ForEach(visible) { target in
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
+                    // Long shown names ("Terre-Neuve-et-Labrador") wrap to two lines, then end in
+                    // "…". Name and "Found by" keep the same layout priority, so neither is
+                    // squeezed to nothing; at accessibility sizes they stack, each full width.
+                    let stacked = dynamicTypeSize.isAccessibilitySize
+                    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                                         : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    layout {
                         Text(regionName(for: target.targetId))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .lineLimit(2)
+                            .truncationMode(.tail)
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(Color.Theme.primaryBlue)
-                        Spacer()
+                        if !stacked { Spacer() }
                         Text(foundByLabel(for: target))
                             .font(.system(.caption2, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
@@ -794,4 +803,17 @@ struct TripSummaryView: View {
     NavigationStack {
         TripSummaryView(summary: PreviewSummaryFixtures.tripSummaryManyDiscoveryHighlights(), currentUserId: nil, onDismiss: nil)
     }
+}
+
+#Preview("Discovery highlights — long French place name") {
+    NavigationStack {
+        TripSummaryView(summary: PreviewSummaryFixtures.tripSummaryLongShownName(), currentUserId: nil, onDismiss: nil)
+    }
+}
+
+#Preview("Discovery highlights — long French place name, accessibility size") {
+    NavigationStack {
+        TripSummaryView(summary: PreviewSummaryFixtures.tripSummaryLongShownName(), currentUserId: nil, onDismiss: nil)
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
 }

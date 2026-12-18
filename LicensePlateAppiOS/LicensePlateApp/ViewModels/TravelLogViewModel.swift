@@ -291,7 +291,7 @@ final class TravelLogViewModel: ObservableObject {
         if let uid = currentUserId, !uid.isEmpty {
             let ledgerRows = (try? xpLedger.ledgerEvents(userId: uid, sessionId: sessionId)) ?? []
             let itemTitle: (String) -> String = { itemId in
-                PlateRegion.all.first { $0.id == itemId }?.name ?? itemId
+                PlateRegion.displayName(forId: itemId)
             }
             summary.xpRecapLines = XpFeedProjectionBuilder.lines(
                 from: ledgerRows,

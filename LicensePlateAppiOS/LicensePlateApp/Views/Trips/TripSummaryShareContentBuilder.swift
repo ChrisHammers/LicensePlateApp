@@ -41,7 +41,7 @@ enum TripSummaryShareContentBuilder {
     }
 
     static func regionDisplayName(for targetId: String) -> String {
-        PlateRegion.all.first(where: { $0.id == targetId })?.name ?? targetId
+        PlateRegion.displayName(forId: targetId)
     }
 
     static func gameTypeTitle(_ definitionId: String) -> String {

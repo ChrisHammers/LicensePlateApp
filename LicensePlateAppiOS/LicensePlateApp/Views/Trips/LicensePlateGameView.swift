@@ -541,7 +541,7 @@ struct LicensePlateGameView: View {
     }
 
     private func competitiveRegionDisplayName(for targetId: String) -> String {
-        PlateRegion.all.first(where: { $0.id == targetId })?.name ?? targetId
+        PlateRegion.displayName(forId: targetId)
     }
 
     private var gameScopedLedgerEvents: [XpLedgerEvent] {
@@ -1024,7 +1024,7 @@ struct LicensePlateGameView: View {
   
   private var regionListOriginal: some View {
          List {
-             ForEach(PlateRegion.groupedByCountry(), id: \.country) { group in
+             ForEach(PlateRegion.displayGroupsByCountry, id: \.country) { group in
                  Section(group.country.rawValue) {
                      ForEach(group.regions) { region in
                         RegionCellView(
@@ -1046,7 +1046,7 @@ struct LicensePlateGameView: View {
     private var regionList: some View {
         // Filter regions by game-scoped target IDs (countries + territory / DC options).
         let targetIds = viewModel.scopedTargetRegionIds
-        let filteredGroups = PlateRegion.groupedByCountry().compactMap { group -> (country: PlateRegion.Country, regions: [PlateRegion])? in
+        let filteredGroups = PlateRegion.displayGroupsByCountry.compactMap { group -> (country: PlateRegion.Country, regions: [PlateRegion])? in
             let regions = group.regions.filter { targetIds.contains($0.id) }
             guard !regions.isEmpty else { return nil }
             return (group.country, regions)
@@ -1383,7 +1383,10 @@ struct LicensePlateGameView: View {
                         .font(.system(.title2, design: .rounded))
                         .fontWeight(.bold)
                         .foregroundStyle(Color.Theme.primaryBlue)
-                    
+
+                    // Voice takes the English place names (SRS L11, 3 of 3).
+                    VoicePlaceNameHintView()
+
                     // Always show the recognized text
                     VStack(spacing: 8) {
                         Text("Heard:".localized)
@@ -1610,7 +1613,7 @@ struct RegionCellView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(region.name)
+                        Text(region.displayName)
                             .font(.system(.body, design: .rounded))
                             .fontWeight(.medium)
                             .foregroundStyle(Color.Theme.primaryBlue)
@@ -1640,7 +1643,7 @@ struct RegionCellView: View {
                         )
                         .popover(isPresented: $showFinderPopover) {
                             FinderOrderPopoverView(
-                                title: "finder.popover.title".localized(region.name),
+                                title: "finder.popover.title".localized(region.displayName),
                                 finders: presentation?.orderedFinders ?? []
                             )
                         }
@@ -1665,7 +1668,7 @@ struct RegionCellView: View {
         )
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.5 : 1.0)
-        .accessibilityLabel(presentation?.accessibilityLabel ?? "\(region.name), \(region.country.rawValue.localized)")
+        .accessibilityLabel(presentation?.accessibilityLabel ?? "\(region.displayName), \(region.country.rawValue.localized)")
         .accessibilityValue(presentation?.accessibilityValue ?? (isFound ? "Found".localized : "Not found".localized))
         .accessibilityHint(isDisabled ? "Trip must be started to mark regions".localized : "Double tap to %@ this region as found".localized(isFound ? "unmark".localized : "mark".localized))
         .accessibilityAddTraits(.isButton)
@@ -1732,7 +1735,7 @@ private struct VoiceConfirmationDialog: View {
         ConfirmationDialogView(
             title: "Hey, we heard the following %@:".localized(region.country == .canada ? "province".localized : "state".localized),
             content: {
-                Text(region.name)
+                Text(region.displayName)
                     .font(.system(.largeTitle, design: .rounded))
                     .fontWeight(.bold)
                     .foregroundStyle(Color.Theme.primaryBlue)

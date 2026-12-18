@@ -52,6 +52,16 @@ private struct LicensePlateRowStatesPreview: View {
                     presentation: LicensePlateRowPreviewData.notFound,
                     isDisabled: true
                 )
+                rowCard(
+                    title: "Long shown name (Spanish) with a badge",
+                    presentation: LicensePlateRowPreviewData.acceptedLate,
+                    region: LicensePlateRowPreviewData.longSpanishName
+                )
+                rowCard(
+                    title: "Long shown name (French) with a badge",
+                    presentation: LicensePlateRowPreviewData.firstFinder,
+                    region: LicensePlateRowPreviewData.longFrenchName
+                )
             }
             .padding()
         }
@@ -62,6 +72,7 @@ private struct LicensePlateRowStatesPreview: View {
     private func rowCard(
         title: String,
         presentation: RegionPlateRowPresentation,
+        region: PlateRegion = LicensePlateRowPreviewData.texas,
         isDisabled: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -69,7 +80,7 @@ private struct LicensePlateRowStatesPreview: View {
                 .font(.system(.headline, design: .rounded))
                 .foregroundStyle(Color.Theme.primaryBlue)
             RegionCellView(
-                region: LicensePlateRowPreviewData.texas,
+                region: region,
                 presentation: presentation,
                 isSelectedFallback: false,
                 toggleAction: {},
@@ -86,6 +97,11 @@ private struct LicensePlateRowStatesPreview: View {
 
 private enum LicensePlateRowPreviewData {
     static let texas = PlateRegion.all.first { $0.id == "us-tx" } ?? PlateRegion.all[0]
+
+    /// Preview-only regions: an id with no "region.<id>" key shows its `name`, so these render
+    /// the longest Spanish and French shown names (SRS L11) whatever the canvas language is.
+    static let longSpanishName = PlateRegion(id: "preview-es-long", name: "Islas Vírgenes de EE. UU.", country: .unitedStates)
+    static let longFrenchName = PlateRegion(id: "preview-fr-long", name: "Terre-Neuve-et-Labrador", country: .canada)
 
     static let notFound = makePresentation(
         isVisuallyFound: false
@@ -165,7 +181,7 @@ private enum LicensePlateRowPreviewData {
             detailStyle: detailStyle,
             orderedFinders: orderedFinders,
             findersAccessibilityValue: findersAccessibilityValue,
-            accessibilityLabel: texas.name,
+            accessibilityLabel: texas.displayName,
             accessibilityValue: valueParts.joined(separator: ", ")
         )
     }

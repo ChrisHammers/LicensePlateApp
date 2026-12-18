@@ -69,7 +69,7 @@ struct LocalizationParityTests {
         "child_gate.premium.license_style_inline", "Season", "Starter",
         "Create an account to access paid items.",
         "family.child.declared_notice_title", "family.child.declared_notice_body",
-        "family.child.error.family_too_new"
+        "family.child.error.family_too_new", "voice.hint.place_names"
     ])
     func addedKeyIsTranslated(key: String) throws {
         for language in ConsentTextBundles.languages {

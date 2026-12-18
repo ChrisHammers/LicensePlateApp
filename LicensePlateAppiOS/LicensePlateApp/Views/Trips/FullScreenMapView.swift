@@ -510,7 +510,7 @@ struct FullScreenAppleMapView: View {
             Map(position: $mapCameraPosition) {
                 // Region annotations
                 ForEach(PlateRegion.all) { region in
-                    Annotation(region.name, coordinate: coordinateForRegion(region)) {
+                    Annotation(region.displayName, coordinate: coordinateForRegion(region)) {
                         Circle()
                             .fill(foundRegionIDs.contains(region.id) ? Color.Theme.accentYellow : Color.Theme.primaryBlue.opacity(0.6))
                             .frame(width: 16, height: 16)
@@ -531,7 +531,7 @@ struct FullScreenAppleMapView: View {
                 // Where-found pins at capture locations (parity with GoogleMapView.renderFoundLocationMarkers)
                 ForEach(foundRegions.filter { $0.foundAtLocation != nil }) { foundRegion in
                     if let locationData = foundRegion.foundAtLocation {
-                        let regionName = PlateRegion.all.first(where: { $0.id == foundRegion.regionID })?.name ?? foundRegion.regionID
+                        let regionName = PlateRegion.displayName(forId: foundRegion.regionID)
                         let finderIdentity = foundRegion.foundBy.flatMap { finderIdentities[$0] }
                         let dateText = Self.foundDateFormatter.string(from: foundRegion.foundAt)
                         let foundText = finderIdentity.map { identity in
