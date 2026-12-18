@@ -834,6 +834,13 @@ class UserRepository: ObservableObject {
         }
     }
 
+    /// SRS L108 part 5 fix: the decision the account-prefs fetches below make (`.own`, key =
+    /// `userId`), asked before a load starts, so a load for an id that is not signed in does not
+    /// take over from the load that is running.
+    func wouldSendOwnRequest(userId: String, place: String) -> Bool {
+        cloudAccess.allows(.own, key: userId, place: place)
+    }
+
     func fetchNotificationPrefs(userId: String) async throws -> NotificationPrefs {
         guard cloudAccess.allows(.own, key: userId, place: "notification_prefs") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()

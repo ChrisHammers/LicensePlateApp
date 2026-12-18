@@ -31,6 +31,11 @@ private final class HeldUserRepository: UserRepository {
         parked.forEach { $0.resume() }
     }
 
+    /// The real reads refuse before any request when the id is not the signed-in one.
+    private func refuseLikeTheRealRead(_ userId: String, place: String) throws {
+        guard wouldSendOwnRequest(userId: userId, place: place) else { throw NoSignInRequestSkipped() }
+    }
+
     private func waitIfHeld(_ userId: String) async {
         guard heldUserIds.contains(userId) else { return }
         await withCheckedContinuation { continuation in
@@ -39,16 +44,19 @@ private final class HeldUserRepository: UserRepository {
     }
 
     override func fetchGameDefaults(userId: String) async throws -> GameDefaultsFetchResult {
+        try refuseLikeTheRealRead(userId, place: "game_defaults")
         await waitIfHeld(userId)
         return gameResults[userId] ?? GameDefaultsFetchResult(defaults: .default, cloudMapPresent: true)
     }
 
     override func fetchParticipationDefaults(userId: String) async throws -> ParticipationDefaultsFetchResult {
+        try refuseLikeTheRealRead(userId, place: "participation_defaults")
         await waitIfHeld(userId)
         return participationResults[userId] ?? ParticipationDefaultsFetchResult(defaults: .default, cloudMapPresent: true)
     }
 
     override func fetchNotificationPrefs(userId: String) async throws -> NotificationPrefs {
+        try refuseLikeTheRealRead(userId, place: "notification_prefs")
         await waitIfHeld(userId)
         return notificationResults[userId] ?? .default
     }
@@ -165,7 +173,65 @@ struct AccountPrefsLoadAtSignInTests {
         await store.load(userId: "local-1")
         #expect(local.load() == before)
         #expect(store.participationDefaults == before.participationDefaults)
-        #expect(store.lastErrorMessage != nil)
+        // Part 5 fix: the load returns before it starts, so nothing is set (no screen reads it).
+        #expect(store.lastErrorMessage == nil)
+        #expect(store.isLoading == false)
+    }
+
+    /// Part 5 fix: B is signed in and B's load waits on its read; a late load for A (a Task of
+    /// A's sign-in that reached the load after B signed in) sends nothing and does not take over.
+    @Test func aLoadForAnIdThatIsNotSignedInDoesNotTakeOver() async {
+        let (_, local) = phoneCopy()
+        let before = local.load()
+        let repo = HeldUserRepository(cloudAccess: SignedInCloudAccess(signedInUid: { "B" }))
+        repo.heldUserIds = ["B"]
+        let forA = UserRepository.GameDefaults(includeUS: false, includeCanada: false, includeMexico: true, startTripRightAway: true)
+        repo.gameResults["A"] = .init(defaults: forA, cloudMapPresent: true)
+        repo.participationResults["A"] = .init(defaults: .default, cloudMapPresent: true)
+        repo.gameResults["B"] = .init(defaults: Self.mexicoOff, cloudMapPresent: true)
+        repo.participationResults["B"] = .init(defaults: Self.trackOff, cloudMapPresent: true)
+        let store = AppPrefsStore(userRepository: repo, localDefaultsStore: local)
+        #expect(before.gameDefaults != Self.mexicoOff && before.participationDefaults != Self.trackOff)
+
+        let loadB = Task { await store.load(userId: "B") }
+        await waitUntilParked(repo, "B")
+        await store.load(userId: "A")
+        #expect(store.isLoading == true, "B's load is still the running one")
+        repo.release("B")
+        await loadB.value
+
+        #expect(store.gameDefaults == Self.mexicoOff)
+        #expect(store.participationDefaults == Self.trackOff)
+        #expect(local.load().gameDefaults == Self.mexicoOff)
+        #expect(local.load().participationDefaults == Self.trackOff)
+        #expect(store.isLoading == false)
+        #expect(store.lastErrorMessage == nil)
+        #expect(store.gameDefaults != forA && local.load().gameDefaults != forA)
+        #expect(repo.updateCalls.isEmpty)
+    }
+
+    @Test func aNotificationPrefsLoadForAnIdThatIsNotSignedInDoesNotTakeOver() async {
+        let repo = HeldUserRepository(cloudAccess: SignedInCloudAccess(signedInUid: { "B" }))
+        repo.heldUserIds = ["B"]
+        var forA = UserRepository.NotificationPrefs.default
+        forA.friend = false
+        repo.notificationResults["A"] = forA
+        var forB = UserRepository.NotificationPrefs.default
+        forB.promotionsAndNews = !forB.promotionsAndNews
+        repo.notificationResults["B"] = forB
+        let store = NotificationPrefsStore(userRepository: repo)
+
+        let loadB = Task { await store.load(userId: "B") }
+        await waitUntilParked(repo, "B")
+        await store.load(userId: "A")
+        #expect(store.isLoading == true, "B's load is still the running one")
+        repo.release("B")
+        await loadB.value
+
+        #expect(store.prefs == forB)
+        #expect(store.prefs != forA)
+        #expect(store.isLoading == false)
+        #expect(store.lastErrorMessage == nil)
     }
 
     @Test func aNotificationPrefsLoadThatEndsAfterSignOutIsDropped() async {

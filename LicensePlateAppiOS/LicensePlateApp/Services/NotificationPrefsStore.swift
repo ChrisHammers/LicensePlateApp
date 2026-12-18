@@ -48,6 +48,8 @@ final class NotificationPrefsStore: ObservableObject, NotificationPrefsReading {
     /// Load from Firestore into the cache. Safe to call on app foreground / settings appear.
     func load(userId: String) async {
         guard !userId.isEmpty else { return }
+        // A load for an id that is not signed in sends nothing and must not take over (part 5 fix).
+        guard userRepository.wouldSendOwnRequest(userId: userId, place: "notification_prefs_load") else { return }
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true

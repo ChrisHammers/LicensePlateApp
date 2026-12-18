@@ -63,6 +63,8 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     /// Missing cloud maps are migrated once from local UserDefaults.
     func load(userId: String) async {
         guard !userId.isEmpty else { return }
+        // A load for an id that is not signed in sends nothing and must not take over (part 5 fix).
+        guard userRepository.wouldSendOwnRequest(userId: userId, place: "app_prefs_load") else { return }
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
