@@ -18,8 +18,9 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 11 | Policy wording (children's text and the known changes) | **ASK**: your word on the English; seven points at the top of the review document | list ready, nothing applied |
 | 12 | Voice input and place names (L11) | Nine choices made; the ASK is answered (2026-12-18): the rest of the non-UI code moves out of the views after MVP | committed `3b91a618`, `535dcd93`, `e0981074` |
 | 13 | Location defaults (L108), as built | Twelve choices made. Answered by you (2026-12-18): the sign-out reset to the standard values is agreed; the four trip switches stay per player | committed, ten commits `6e7fd374` to `e01755ca` |
-| 14 | The Sign Out button | The whole outlined shape takes the tap; only the button you named was changed | committed `cce6b26e` |
-| 15 | Labels that are cut (your wrap question) | **ASK**: the three known places, a sweep first, both, or later | answered in chat, nothing built |
+| 14 | The Sign Out button, then "Set up this device for a child" | The whole outlined shape takes the tap, on both | committed `cce6b26e`, `22af3ca5` |
+| 15 | Labels that are cut (your wrap question) | Answered by you (2026-12-18): END becomes FIN; one word shrinks, several words wrap; all three places; then the sweep | committed `7f02383e`, `e2c4efd0`, `362fe50c`; the sweep list is written |
+| 16 | The three tiles on the trip and game screens | Answered by you (2026-12-18): shrink support, and a size that is static per screen. Four choices made inside it | being built |
 
 ---
 
@@ -291,4 +292,48 @@ What I read in the code (2026-12-18):
 | Icon only at the largest sizes | the word goes, the VoiceOver label stays | last resort for small tiles |
 
 **ASK.** Which do you want: (a) the three known places now (the shared Settings row; the START/END tiles; the game-screen tab labels), (b) a sweep at the largest text size in the three languages that gives you a list first and changes nothing, (c) both, or (d) later.
+
+## 14 and 15 (answered 2026-12-18, about 13:15 EST)
+
+You wrote: "I agree with changing the translation to FIN but then allowing shrinking for single word and wrap for multiple words. All 3 places. And the sweep to test." and "Fix the same fault for the 'set up this device for a child' button. Is it a single modifier like fix? If so don't test. If more then test."
+
+- **"Set up this device for a child":** yes, a single modifier, the same line as on Sign Out. Committed as `22af3ca5` (13:16 EST) with no test run, on your word. It is compiled and run with the label change that follows.
+- **The three places:** being built with one shared rule (one word: one line, may shrink to 70%; several words: wrap). "END" becomes "FIN" in Spanish and French; "START" and "ENDED" keep their words and may shrink.
+- **One thing I got wrong in my answer:** the tab "Progress" on the game screen exists only in development builds. A TestFlight build has two tabs, "List" and "Voice", so nobody outside development would have seen "Progres-sion". The tab titles still get the rule (it costs one line).
+- **Correction to the picture I sent you.** My simulator was set one text size below the phone default ("medium") when I took the picture of the cut Settings titles. I then looked at the phone default ("large") with the same build: there the two titles wrap onto two lines and nothing is cut (picture `.claude/studies/2026-12-18/buttons/2-…png`). So the cut shows for a player who chose a smaller text size, not at the default. I first wrote here that the default was at least as bad; that was a guess and it was wrong. The change is still right: the title then wraps at every size.
+- **The sweep:** a list first, nothing changed beyond the three places.
+
+## 16. The three tiles on the trip and game screens (found in the sweep)
+
+**Found (2026-12-18, my simulator, iPhone 17e):** in Spanish at the phone's default text size the trip screen and the game screen are laid out wider than the display. Cause: the two count tiles take the full width of "ENCONTRADAS" / "RESTANTES", cannot shrink and are forced to the same width, so the row needs more than the display; the END button in the middle gets what is left. At the largest text size it happens in French too, much worse. "FIN" alone does not cure it.
+
+**You wrote (about 13:38 EST):** "Yes the tiles should have shrink support. I also think a min width for the end button makes sense here or some other way to not allow the size to change. It should be static per screen size."
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| How to make the size static | a minimum width only for the END button; three tiles of equal width | Three tiles of equal width, each a third of the row | The size then depends on the screen only, never on the words or the language, which is what you asked for. A minimum for one tile still lets the other two push the row wider |
+| The space between and inside the tiles | as today (24 points between, 16 inside); a little tighter | A little tighter (12 between, 8 inside) | With today's spacing "ENCONTRADAS" would need to shrink below the 70% limit on a small iPhone and be cut. English: the END button gets narrower than today and the two count tiles wider |
+| The numbers | as today (one line, cut when too wide); may shrink like a word | May shrink like a word | A four-digit number at a large text size |
+| The largest accessibility sizes | cap the text size of these tiles; let it shrink to 70% and then cut | Shrink, then cut | Your rule as you wrote it. What it looks like at the largest size is in the sweep list |
+
+State: being built as its own commit on top of the three label commits.
+
+## 15 (committed 13:49 EST). The three places
+
+`7f02383e` (the shared rule and the Settings rows), `e2c4efd0` (the START / END / ENDED tile, END = FIN in Spanish and French), `362fe50c` (the game screen's tab titles).
+
+Tests: whole unit target 2,586 of 2,588 passed, 1 skipped by design, 1 failed: a sync timing test that is known to fail when the Mac is busy (it was; the load came from other work on the Mac). The sync suite run alone three times passed whole in rounds 2 and 3. The change touches no sync code.
+
+Seen on my simulator (iPhone 17e) in English, Spanish and French: Settings titles wrap and the descriptions are whole (default size, one size smaller, and the largest size); "FIN" is whole on both screens; English looks as before.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| A caption of several words in a tile of a fixed height | let it grow (it drew outside the tile in Spanish, seen); at most two lines and it may shrink | At most two lines, may shrink | The tile cannot grow. It never draws outside its tile now |
+| The Settings row's description | leave it (it was cut once the title wrapped, seen); it takes the height it needs | It takes the height it needs | The row cuts whichever text is allowed to be cut |
+| A one-word title in a Settings row | merely "may shrink" (the row then shrank "Profile" with room to spare, seen); keeps its line height and shrinks only when the width is too small | Keeps its line height | Same cause |
+| START and ENDED in Spanish and French | new shorter words; keep the words and let them shrink | Keep the words | You approved FIN only |
+
+Three builds were needed; each fault was found by looking at the screen, not by the tests. The pictures are in `.claude/studies/2026-12-18/buttons/` (1 to 19).
+
+**The sweep list:** `.claude/studies/2026-12-18/buttons/SWEEP_LIST.md`. Nine things seen at the default text size; 61 places read in the code (not tried on a screen, and one group of them is probably a false alarm: see the note in the list).
 
