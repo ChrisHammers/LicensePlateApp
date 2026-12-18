@@ -16,8 +16,10 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 8 | Location defaults (L108) | Answered by you: no hide; the New Trip switches are passed in the create call; defaults fetched at sign-in | committed, see entry 13 |
 | 9 | The age line (L110) | **ASK**: the study is written; the decision is yours | paper ready |
 | 11 | Policy wording (children's text and the known changes) | **ASK**: your word on the English; seven points at the top of the review document | list ready, nothing applied |
-| 12 | Voice input and place names (L11) | Nine choices made; one **ASK** that does not block: move the rest of the non-UI code now or after TestFlight | committed `3b91a618`, `535dcd93`, `e0981074` |
-| 13 | Location defaults (L108), as built | Twelve choices made; the one you may want to reverse: a sign-out puts the New Trip/Game Defaults back to the standard values. One **ASK** that does not block: the four trip switches per player, or the Driver's for everyone | committed, ten commits `6e7fd374` to `e01755ca` |
+| 12 | Voice input and place names (L11) | Nine choices made; the ASK is answered (2026-12-18): the rest of the non-UI code moves out of the views after MVP | committed `3b91a618`, `535dcd93`, `e0981074` |
+| 13 | Location defaults (L108), as built | Twelve choices made. Answered by you (2026-12-18): the sign-out reset to the standard values is agreed; the four trip switches stay per player | committed, ten commits `6e7fd374` to `e01755ca` |
+| 14 | The Sign Out button | The whole outlined shape takes the tap; only the button you named was changed | committed `cce6b26e` |
+| 15 | Labels that are cut (your wrap question) | **ASK**: the three known places, a sweep first, both, or later | answered in chat, nothing built |
 
 ---
 
@@ -247,3 +249,46 @@ Committed 12:01 EST as ten commits, `6e7fd374` to `e01755ca`. What you asked for
 **Dev devices:** every phone that uses dev needs the new build. An older build still saves the defaults to the old place; once a new build has saved the account's defaults, the older build takes those again at its next load, so a change made on the older build does not stick. Nothing else breaks.
 
 **ASK (does not block).** You wrote: "If I am joining a trip why do my settings matter? Only the driver can create a game." Today the four switches are per player: they decide what that player's own phone records and shows (location with that player's finds, that player's route on that player's phone, that player's dot, that player's voice confirmation). The Driver's choice does not switch a passenger's location on or off. Keep it per player (as built), or should the Driver's choice apply to everyone on the trip? I recommend per player: a passenger's location should be the passenger's (or the passenger's parent's) choice.
+
+## 12 and 13 (answered 2026-12-18, about 12:45 EST)
+
+You wrote:
+- "Yes those should be per user, not part of the document. The trip/game should only use the one that make all players equals like game settings. Individual settings should be individually applied using their default". So the four switches stay per player, as built: each player's own record, started from that player's own defaults. The trip and the game hold only what is the same for everybody. (Read in the code the same hour: the trip and game records hold none of the four values.)
+- "I agree signing out should default to the apps standard settings." The reset stays.
+- "The 2 rare cases can be post mvp." The two ways a trip setting can flip back go after MVP.
+- "Same with the none UI code moved out of views. Post mvp."
+- "Yes add the sign out button fix. The whole shape should work. Separate commit though." See entry 14.
+- The policy wording and the age line: you will look at them soon. Nothing is applied until then.
+
+## 14. The Sign Out button: the whole shape takes the tap
+
+On your word of 2026-12-18. Its own commit: `cce6b26e` (12:53 EST). Whole unit target 2,579 of 2,580 passed, 1 skipped by design.
+
+Tried on my simulator in the real Profile screen: a tap in the middle of Sign Out signs out (before the change two taps there did nothing). The middle of Delete Account, and the gap between Sign Out and Delete Account, open Delete Account's own sheet. A tap about 8 points above the Sign Out outline also signs out; the untouched "Sign In or Create Account" button reacts at the same point, so that small reach is the phone's own behaviour for every button.
+
+"Set up this device for a child", the button above it, still has a dead gap between its words and its arrow (tried: no reaction). Same one-line change if you want it.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| Which buttons | Sign Out only; also "Set up this device for a child" above it, which is built the same way | Sign Out only | That is the one you named. The other one is reported to you, not changed |
+| A test for it | none (a tap area cannot be unit-tested); a test that reads the screen's source and checks the line | The source check | It is cheap and it fails if a later edit drops the line |
+
+## 15. Labels that are cut (your wrap question)
+
+You wrote: "The buttons should have text wrap support since we can't do dynamic sizing in case large text accessibility is turned on. Unless there is another solution?" It ends in a question, so nothing is built.
+
+What I read in the code (2026-12-18):
+- A one-word label cannot wrap. "TERMINAR" / "TERMINER" on the START/END tile (trip screen and game screen) is cut to "TE…"; the French tab "Progression" is split with a hyphen.
+- The Settings list rows cut their titles in English at normal text size ("Privacy & Permissio…", "New Trip/Game Def…"; picture `.claude/studies/2026-12-18/buttons/1-…png`). The title may wrap; it loses the width to the empty space beside it. One shared row (`SettingNavigationRow`) draws all of them.
+- For size: 23 single-line limits in 10 view files; 16 places already shrink text; 24 places already change layout or pick what fits.
+
+| Option | What it does | Where it fits |
+|---|---|---|
+| Wrap | the label takes a second line and the button grows taller | every label with more than one word (my recommendation as the default) |
+| Shrink before cutting | the text may get down to about 70% of its size | one-word labels on tiles with a fixed size |
+| A shorter word | "FIN" for the END tile in Spanish and French | one-word labels |
+| Change the layout at the large accessibility sizes | side by side becomes stacked | rows with two things next to each other (the trip summary rows do this since `e0981074`) |
+| Icon only at the largest sizes | the word goes, the VoiceOver label stays | last resort for small tiles |
+
+**ASK.** Which do you want: (a) the three known places now (the shared Settings row; the START/END tiles; the game-screen tab labels), (b) a sweep at the largest text size in the three languages that gives you a list first and changes nothing, (c) both, or (d) later.
+
