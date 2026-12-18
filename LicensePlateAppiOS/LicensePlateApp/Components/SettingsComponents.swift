@@ -852,10 +852,14 @@ struct SettingNavigationRow: View {
                         .font(.system(.body, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.primaryBlue)
+                        .labelFit(for: title, alignment: .leading)
                     
                     Text(description)
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
+                        // Takes the height it needs: once the title above wraps, the row would
+                        // otherwise cut this line instead (seen on the simulator 2026-12-18).
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 
                 Spacer()
