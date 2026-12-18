@@ -45,6 +45,9 @@ plutil -extract PROJECT_ID raw LicensePlateApp/GoogleService-Info-Release.plist
 
 plutil -extract CLIENT_ID raw LicensePlateApp/GoogleService-Info-Release.plist
 # must succeed (non-empty CLIENT_ID)
+
+plutil -extract REVERSED_CLIENT_ID raw LicensePlateApp/GoogleService-Info-Release.plist
+# must succeed, and must equal the Release value of the build setting GOOGLE_REVERSED_CLIENT_ID
 ```
 
 ## Release build enforcement
@@ -54,8 +57,18 @@ The Xcode run script **Validate Firebase Release Config** runs on **Release** bu
 - `GoogleService-Info-Release.plist` is missing
 - `PROJECT_ID` is not `roadtrip-royale-b694d`
 - `CLIENT_ID` is missing
+- `REVERSED_CLIENT_ID` is missing
+- `REVERSED_CLIENT_ID` does not equal the Release value of the build setting `GOOGLE_REVERSED_CLIENT_ID`
 
 Debug builds are not gated by this script.
+
+### Google Sign-In URL scheme (added 2026-12-18)
+
+The Google Sign-In URL scheme in `Info.plist` is `$(GOOGLE_REVERSED_CLIENT_ID)`, a build setting set per configuration on the `LicensePlateApp` target (Debug: the dev project's reversed client id; Release: the production project's). It is the same value as `REVERSED_CLIENT_ID` in that configuration's plist. It is not a secret: it ships in the Info.plist of every copy of the app. If a new Release plist comes with a different OAuth client, update the Release value of `GOOGLE_REVERSED_CLIENT_ID` (Build Settings → User-Defined); the check above stops the Release build until the two match. No Firebase app-id (`app-1-…`) scheme is registered.
+
+### Release ships one Google plist (added 2026-12-18)
+
+The Release configuration of the `LicensePlateApp` target excludes `GoogleService-Info*.plist` and `GoogleMaps-Info*.plist` from the build (`EXCLUDED_SOURCE_FILE_NAMES`) and lets back in only `GoogleService-Info-Release.plist` (`INCLUDED_SOURCE_FILE_NAMES`). So a Release build carries no dev Firebase file, no `.example` file, no Maps file and no stray download, even when those files lie in the folder. Debug is unchanged: it still bundles every file of the folder, including the generic fallback.
 
 At runtime, **Release** loads only `GoogleService-Info-Release` (no fallback to the dev generic plist). **Debug** still may fall back to `GoogleService-Info.plist`.
 
@@ -75,7 +88,7 @@ Example: `firebase use production` before deploying rules/functions to prod.
 
 - [ ] Debug run: app uses dev Firebase (`roadtrip-royale-dev-d2652`)
 - [ ] Release archive: succeeds only with valid Release plist
-- [ ] Release archive: fails with missing plist, wrong `PROJECT_ID`, or missing `CLIENT_ID`
+- [ ] Release archive: fails with missing plist, wrong `PROJECT_ID`, missing `CLIENT_ID`, missing `REVERSED_CLIENT_ID`, or a `GOOGLE_REVERSED_CLIENT_ID` that does not match it
 - [ ] TestFlight build: data and auth hit `roadtrip-royale-b694d`
 - [ ] Google Sign-In works on Release
 - [ ] App Check (App Attest) and Crashlytics symbols for Release

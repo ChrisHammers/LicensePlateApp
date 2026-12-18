@@ -375,7 +375,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$CONFIGURATION\" != \"Release\" ]; then exit 0; fi\nPLIST=\"$PROJECT_DIR/LicensePlateApp/GoogleService-Info-Release.plist\"\nif [ ! -f \"$PLIST\" ]; then\n  echo \"error: Missing GoogleService-Info-Release.plist. See CONFIG_SETUP.md\"\n  exit 1\nfi\nPROJECT_ID=$(plutil -extract PROJECT_ID raw \"$PLIST\" 2>/dev/null) || exit 1\nif [ \"$PROJECT_ID\" != \"roadtrip-royale-b694d\" ]; then\n  echo \"error: Release Firebase PROJECT_ID must be roadtrip-royale-b694d, got: $PROJECT_ID\"\n  exit 1\nfi\nif ! plutil -extract CLIENT_ID raw \"$PLIST\" >/dev/null 2>&1; then\n  echo \"error: GoogleService-Info-Release.plist missing CLIENT_ID. Re-download from Firebase Console (roadtrip-royale-b694d).\"\n  exit 1\nfi\n";
+			shellScript = "if [ \"$CONFIGURATION\" != \"Release\" ]; then exit 0; fi\nPLIST=\"$PROJECT_DIR/LicensePlateApp/GoogleService-Info-Release.plist\"\nif [ ! -f \"$PLIST\" ]; then\n  echo \"error: Missing GoogleService-Info-Release.plist. See CONFIG_SETUP.md\"\n  exit 1\nfi\nPROJECT_ID=$(plutil -extract PROJECT_ID raw \"$PLIST\" 2>/dev/null) || exit 1\nif [ \"$PROJECT_ID\" != \"roadtrip-royale-b694d\" ]; then\n  echo \"error: Release Firebase PROJECT_ID must be roadtrip-royale-b694d, got: $PROJECT_ID\"\n  exit 1\nfi\nif ! plutil -extract CLIENT_ID raw \"$PLIST\" >/dev/null 2>&1; then\n  echo \"error: GoogleService-Info-Release.plist missing CLIENT_ID. Re-download from Firebase Console (roadtrip-royale-b694d).\"\n  exit 1\nfi\nREVERSED=$(plutil -extract REVERSED_CLIENT_ID raw \"$PLIST\" 2>/dev/null)\nif [ -z \"$REVERSED\" ]; then\n  echo \"error: GoogleService-Info-Release.plist missing REVERSED_CLIENT_ID. Re-download from Firebase Console (roadtrip-royale-b694d).\"\n  exit 1\nfi\nif [ \"$REVERSED\" != \"$GOOGLE_REVERSED_CLIENT_ID\" ]; then\n  echo \"error: Release build setting GOOGLE_REVERSED_CLIENT_ID does not match REVERSED_CLIENT_ID in GoogleService-Info-Release.plist (Google Sign-In URL scheme). See CONFIG_SETUP.md\"\n  exit 1\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -557,6 +557,7 @@
 				ENABLE_PREVIEWS = YES;
 				FIREBASE_CONFIG_FILE = "GoogleService-Info-Debug.plist";
 				GENERATE_INFOPLIST_FILE = NO;
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.900272218936-98bor8m03sgo6plfeov826o0btomvspc";
 				INFOPLIST_FILE = LicensePlateApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "RoadTrip Royale";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.family-games";
@@ -595,8 +596,14 @@
 				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = ZGH4D6QBA8;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"GoogleService-Info*.plist",
+					"GoogleMaps-Info*.plist",
+				);
 				FIREBASE_CONFIG_FILE = "GoogleService-Info-Release.plist";
 				GENERATE_INFOPLIST_FILE = NO;
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.705117918276-sve18ujqp51s4uhcss98kds7nkmg8dn1";
+				INCLUDED_SOURCE_FILE_NAMES = "GoogleService-Info-Release.plist";
 				INFOPLIST_FILE = LicensePlateApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "RoadTrip Royale";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.family-games";
