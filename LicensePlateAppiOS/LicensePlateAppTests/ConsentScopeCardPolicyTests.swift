@@ -24,10 +24,59 @@ struct ConsentScopeCardPolicyTests {
         "cross_family_visibility": .unavailable,
     ]
 
-    // MARK: Approval
+    // MARK: Approval (today: frozen scopes hidden)
+
+    /// Owner, 2026-12-18: the approval step no longer shows the cards that cannot be toggled.
+    @Test func showsFrozenScopesAtApprovalIsOff() {
+        #expect(ConsentScopeCardPolicy.showsFrozenScopesAtApproval == false)
+    }
+
+    /// The public call follows the flag: turning the flag on later must bring the cards back.
+    @Test(arguments: [ConsentScopeCardPolicy.ApprovalKind.join, .memberFlag])
+    func theApprovalCardsFollowTheFlag(kind: ConsentScopeCardPolicy.ApprovalKind) {
+        let viaFlag = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: kind),
+            showsFrozenScopesAtApproval: ConsentScopeCardPolicy.showsFrozenScopesAtApproval
+        )
+        #expect(ConsentScopeCardPolicy.cards(mode: .approval(kind: kind)).map(\.scope) == viaFlag.map(\.scope))
+        let on = ConsentScopeCardPolicy.cards(mode: .approval(kind: kind), showsFrozenScopesAtApproval: true)
+        let off = ConsentScopeCardPolicy.cards(mode: .approval(kind: kind), showsFrozenScopesAtApproval: false)
+        #expect(on.map(\.scope) == ConsentScopeId.allCases)
+        #expect(off.map(\.scope) == ConsentScopeId.allCases.filter { $0.availability != .frozen })
+    }
+
+    @Test(arguments: [ConsentScopeCardPolicy.ApprovalKind.join, .memberFlag])
+    func approvalShowsOnlyTheLockedCoreCard(kind: ConsentScopeCardPolicy.ApprovalKind) throws {
+        let cards = ConsentScopeCardPolicy.cards(mode: .approval(kind: kind))
+        #expect(cards.count == 1)
+        #expect(cards.map(\.scope) == [.core])
+
+        let core = try #require(cards.first)
+        #expect(core.state == .required)
+        #expect(core.showsLock)
+        #expect(!core.showsDisabledSwitch)
+        #expect(core.requiredReasonKey == ConsentScopeCardPolicy.requiredReasonKey(kind))
+        // The core card is the same card the five-card layout puts first.
+        let withFrozen = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: kind), showsFrozenScopesAtApproval: true
+        )
+        #expect(withFrozen.first == core)
+    }
+
+    @Test(arguments: [ConsentScopeCardPolicy.ApprovalKind.join, .memberFlag])
+    func approvalNeverShowsAFrozenScopeOrADisabledSwitch(kind: ConsentScopeCardPolicy.ApprovalKind) {
+        let cards = ConsentScopeCardPolicy.cards(mode: .approval(kind: kind))
+        #expect(!cards.contains { $0.scope.availability == .frozen })
+        #expect(!cards.contains { $0.showsDisabledSwitch })
+        #expect(!cards.contains { $0.state == .unavailable })
+    }
+
+    // MARK: Approval with the frozen scopes shown (kept for a later release)
 
     @Test func approvalJoinShowsFiveCardsCoreLockedFourFrozen() throws {
-        let cards = ConsentScopeCardPolicy.cards(mode: .approval(kind: .join))
+        let cards = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: .join), showsFrozenScopesAtApproval: true
+        )
         #expect(cards.map(\.scope) == ConsentScopeId.allCases)
 
         let core = try #require(cards.first)
@@ -58,18 +107,26 @@ struct ConsentScopeCardPolicyTests {
     }
 
     @Test func approvalMemberFlagUsesTheMemberFlagReason() throws {
-        let cards = ConsentScopeCardPolicy.cards(mode: .approval(kind: .memberFlag))
+        let cards = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: .memberFlag), showsFrozenScopesAtApproval: true
+        )
         let core = try #require(cards.first)
         #expect(core.scope == .core)
         #expect(core.requiredReasonKey == "family.consent_scope.core.required_reason.member_flag")
+        #expect(cards.count == ConsentScopeId.allCases.count)
         // Only the reason line differs between the two approval paths.
-        let join = ConsentScopeCardPolicy.cards(mode: .approval(kind: .join))
+        let join = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: .join), showsFrozenScopesAtApproval: true
+        )
         #expect(Array(cards.dropFirst()) == Array(join.dropFirst()))
     }
 
-    /// The FR-103 scope-matrix snapshot: every content key per card, at join approval.
+    /// The FR-103 scope-matrix snapshot: every content key per card, at join approval with
+    /// the frozen scopes shown (the manage screen shows the same five cards).
     @Test func scopeMatrixSnapshot() {
-        let cards = ConsentScopeCardPolicy.cards(mode: .approval(kind: .join))
+        let cards = ConsentScopeCardPolicy.cards(
+            mode: .approval(kind: .join), showsFrozenScopesAtApproval: true
+        )
         let snapshot = cards.map { [$0.id, $0.nameKey, $0.meaningKey, $0.collectedKey, $0.whoSeesKey] }
         #expect(snapshot == [
             ["core",

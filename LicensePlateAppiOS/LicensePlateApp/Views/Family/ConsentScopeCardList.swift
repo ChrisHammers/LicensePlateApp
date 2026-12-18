@@ -133,7 +133,10 @@ private struct ConsentScopeCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Icon AND text for the state, never color alone. Frozen cards add a disabled, off
-    /// switch; the core card at approval shows a lock and has no switch at all. At
+    /// switch; they appear on the manage screen, and at approval only while
+    /// `ConsentScopeCardPolicy.showsFrozenScopesAtApproval` is on (off since 2026-12-18, so
+    /// the approval step shows the core card alone). The core card at approval shows a lock
+    /// and has no switch at all. At
     /// accessibility text sizes the switch moves below the label so the label keeps the
     /// card's full width.
     @ViewBuilder
@@ -238,4 +241,25 @@ private struct ConsentScopeCard: View {
         )
         .padding()
     }
+}
+
+// A "Not available yet" card at an accessibility text size (the switch moves below the label):
+// only the manage screen shows such a card since the approval step shows Family play alone.
+#Preview("Manage — live, accessibility text size, 320pt", traits: .fixedLayout(width: 320, height: 2400)) {
+    ScrollView {
+        ConsentScopeCardList(
+            mode: .manage(
+                status: .live,
+                currentScopes: [
+                    "core": .granted,
+                    "analytics_internal": .unavailable,
+                    "ads_child_directed": .unavailable,
+                    "location_family_shared": .unavailable,
+                    "cross_family_visibility": .unavailable
+                ]
+            )
+        )
+        .padding()
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
 }

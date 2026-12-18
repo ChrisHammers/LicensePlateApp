@@ -241,13 +241,29 @@ nonisolated enum ConsentScopeCardPolicy {
     /// Shown when the status callable fails; not a server status.
     static let manageUnavailableKey = "family.consent_scope.manage_unavailable"
 
-    /// Approval: every catalog scope, in order. Manage: only when `live`, one card per
-    /// catalog scope present in `currentScopes` (unknown ids are dropped); any other
-    /// status gives no cards and a status line (`statusLineKey`).
+    /// Whether the approval step (join and Mark as a child) shows the frozen scopes as
+    /// "Not available yet" cards with a disabled switch. OFF (owner, 2026-12-18: "it's too big
+    /// and makes it confusing. Lets remove the ones we can not toggle."): the approval step
+    /// shows only the required Family play card. ON gives the earlier behaviour (five cards),
+    /// kept in the code and tested for a later release.
+    /// The manage screen is not affected, and neither is what the phone sends: the server
+    /// stores the frozen scopes as "unavailable" either way.
+    static let showsFrozenScopesAtApproval = false
+
+    /// Approval: the catalog scopes in order; the frozen ones only while
+    /// `showsFrozenScopesAtApproval` is on (today: Family play only). Manage: only when
+    /// `live`, one card per catalog scope present in `currentScopes` (unknown ids are
+    /// dropped); any other status gives no cards and a status line (`statusLineKey`).
     static func cards(mode: Mode) -> [ConsentScopeCardModel] {
+        cards(mode: mode, showsFrozenScopesAtApproval: showsFrozenScopesAtApproval)
+    }
+
+    static func cards(mode: Mode, showsFrozenScopesAtApproval: Bool) -> [ConsentScopeCardModel] {
         switch mode {
         case .approval(let kind):
-            return ConsentScopeId.allCases.map { scope in
+            return ConsentScopeId.allCases.filter { scope in
+                showsFrozenScopesAtApproval || scope.availability != .frozen
+            }.map { scope in
                 card(
                     scope,
                     state: scope.availability == .required ? .required : .unavailable,
