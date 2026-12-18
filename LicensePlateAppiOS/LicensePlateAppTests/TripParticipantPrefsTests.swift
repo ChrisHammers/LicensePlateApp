@@ -42,10 +42,66 @@ struct TripParticipantPrefsTests {
         #expect(prefs.saveLocationWhenMarkingPlates == false)
         #expect(prefs.source == .seededFromAccountDefaults)
     }
+
+    /// SRS L108: the phone snapshot's four participation values map one to one.
+    @MainActor
+    @Test func newTripDefaults_participationDefaultsMapsAllFour() {
+        let snapshot = NewTripDefaults(
+            includeUS: true, includeCanada: true, includeMexico: true, startTripRightAway: true,
+            skipVoiceConfirmation: true, holdToTalk: true,
+            saveLocationWhenMarkingPlates: false, showMyLocationOnLargeMap: true,
+            trackMyLocationDuringTrip: false,
+            showMyActiveTripOnLargeMap: true, showMyActiveTripOnSmallMap: true
+        )
+        #expect(snapshot.participationDefaults == ParticipationDefaults(
+            skipVoiceConfirmation: true,
+            saveLocationWhenMarkingPlates: false,
+            showMyLocationOnLargeMap: true,
+            trackMyLocationDuringTrip: false
+        ))
+        #expect(snapshot.gameDefaults == UserRepository.GameDefaults(
+            includeUS: true, includeCanada: true, includeMexico: true, startTripRightAway: true
+        ))
+    }
 }
 
 @MainActor
 struct TripParticipantPrefsStoreTests {
+
+    @MainActor
+    private final class AnswerBox {
+        var value: TripParticipantPrefs
+        init(_ value: TripParticipantPrefs) { self.value = value }
+    }
+
+    private static let trackOff = TripParticipantPrefs(
+        skipVoiceConfirmation: false,
+        saveLocationWhenMarkingPlates: false,
+        showMyLocationOnLargeMap: true,
+        trackMyLocationDuringTrip: false,
+        source: .seededFromAccountDefaults
+    )
+
+    /// SRS L108: a trip with nothing cached gets the no-cache answer; it is read each time (not
+    /// cached), and an apply wins over it.
+    @Test func noCacheAnswerIsNotCachedAndAnApplyWins() {
+        let name = "test.ParticipantPrefsStore.noCache.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let answer = AnswerBox(Self.trackOff)
+        let store = TripParticipantPrefsStore(defaults: defaults, noCacheAnswer: { answer.value })
+        let sessionId = UUID()
+        #expect(store.prefs(sessionId: sessionId, userId: "u1") == Self.trackOff)
+        answer.value = .default
+        #expect(store.prefs(sessionId: sessionId, userId: "u1") == .default)
+        #expect(defaults.dictionary(forKey: "tripParticipantPrefs.\(sessionId.uuidString).u1") == nil)
+
+        var applied = Self.trackOff
+        applied.source = .userEdit
+        store.apply(sessionId: sessionId, userId: "u1", prefs: applied)
+        answer.value = Self.trackOff
+        #expect(store.prefs(sessionId: sessionId, userId: "u1") == applied)
+    }
 
     @Test func applyAndRead_roundTripsThroughUserDefaults() {
         let name = "test.ParticipantPrefsStore.\(UUID().uuidString)"

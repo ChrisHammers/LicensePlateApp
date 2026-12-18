@@ -34,6 +34,7 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     ) {
         self.userRepository = userRepository
         self.localDefaultsStore = localDefaultsStore
+        applyPhoneCopy()
     }
 
     func applyGameDefaults(_ defaults: UserRepository.GameDefaults) {
@@ -44,10 +45,10 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
         participationDefaults = defaults
     }
 
-    /// Hard sign-out: drop cached account prefs (local UserDefaults left for guest).
+    /// Hard sign-out: drop cached account prefs (local UserDefaults left for guest), so the
+    /// in-memory values go back to that phone copy (SRS L108), not to the built-in values.
     func resetToDefaults() {
-        gameDefaults = .default
-        participationDefaults = .default
+        applyPhoneCopy()
         loadedUserId = nil
         lastErrorMessage = nil
         isLoading = false
@@ -130,6 +131,16 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     /// Convenience: persist both maps from a full NewTripDefaults snapshot when signed in.
     func save(userId: String, defaults: UserRepository.GameDefaults) async {
         await saveGameDefaults(userId: userId, defaults: defaults)
+    }
+
+    /// SRS L108: until an account load finishes (and after sign-out) the in-memory values are
+    /// the phone's copy of the New Trip/Game Defaults, never the built-in all-ON values. The trip
+    /// screens pass `participationDefaults` as the fallback of `TripParticipantPrefsStore.load`,
+    /// and `TripParticipantPrefsStore.shared` answers a trip with nothing cached from the same copy.
+    private func applyPhoneCopy() {
+        let local = localDefaultsStore.load()
+        gameDefaults = local.gameDefaults
+        participationDefaults = local.participationDefaults
     }
 
     private func writeThroughGameDefaults(_ defaults: UserRepository.GameDefaults) {

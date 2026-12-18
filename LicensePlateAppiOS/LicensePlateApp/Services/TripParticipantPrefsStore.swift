@@ -17,7 +17,13 @@ protocol TripParticipantPrefsReading: AnyObject {
 
 @MainActor
 final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsReading {
-    static let shared = TripParticipantPrefsStore(cloudAccess: .live)
+    static let shared = TripParticipantPrefsStore(cloudAccess: .live, noCacheAnswer: TripParticipantPrefsStore.phoneCopyOfAccountDefaults)
+
+    /// SRS L108: the phone's copy of the account's participation defaults (what the New Trip/Game
+    /// Defaults screen shows; every account load writes through to it).
+    static func phoneCopyOfAccountDefaults() -> TripParticipantPrefs {
+        UserDefaultsNewTripDefaultsStore().load().participationDefaults.asParticipantPrefs()
+    }
 
     /// Bumped when any cached prefs change so views can refresh.
     @Published private(set) var revision: Int = 0
@@ -28,17 +34,22 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
     private let functions: Functions
     /// SRS L105: no read and no call with no sign-in. Live only in `shared`.
     private let cloudAccess: SignedInCloudAccess
+    /// SRS L108: the answer for a trip with nothing cached yet. Tests keep `.default`; `shared`
+    /// uses the phone's copy of the account defaults. Never cached, so a later apply/load wins.
+    private let noCacheAnswer: @MainActor () -> TripParticipantPrefs
 
     init(
         defaults: UserDefaults = .standard,
         db: Firestore = Firestore.firestore(),
         functions: Functions = Functions.functions(),
-        cloudAccess: SignedInCloudAccess = .allowsEverything
+        cloudAccess: SignedInCloudAccess = .allowsEverything,
+        noCacheAnswer: @escaping @MainActor () -> TripParticipantPrefs = { .default }
     ) {
         self.defaults = defaults
         self.db = db
         self.functions = functions
         self.cloudAccess = cloudAccess
+        self.noCacheAnswer = noCacheAnswer
     }
 
     private func cacheKey(sessionId: UUID, userId: String) -> String {
@@ -55,7 +66,7 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
             cache[key] = parsed
             return parsed
         }
-        return .default
+        return noCacheAnswer()
     }
 
     func apply(sessionId: UUID, userId: String, prefs: TripParticipantPrefs) {

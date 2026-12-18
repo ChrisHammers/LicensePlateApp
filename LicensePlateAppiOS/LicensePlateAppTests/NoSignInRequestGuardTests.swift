@@ -592,7 +592,8 @@ struct NoSignInRequestGuardPinTests {
 
     @Test func participantPrefsAreGated() throws {
         let source = try Self.code("Services/TripParticipantPrefsStore.swift")
-        #expect(source.contains("static let shared = TripParticipantPrefsStore(cloudAccess: .live)"))
+        // SRS L108: `shared` also answers a trip with nothing cached from the phone copy.
+        #expect(source.contains("static let shared = TripParticipantPrefsStore(cloudAccess: .live, noCacheAnswer: TripParticipantPrefsStore.phoneCopyOfAccountDefaults)"))
         let load = try Self.body("load", in: source)
         Self.expectOrder(
             ["do {",

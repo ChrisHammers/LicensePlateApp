@@ -61,6 +61,31 @@ struct GameDefaultScopeOptions: Equatable, Sendable {
     var includeCanadianTerritories: Bool
 }
 
+// MARK: - Account-default views of the snapshot (SRS L108)
+
+extension NewTripDefaults {
+    /// The four values that are the account's game defaults (`users/{uid}.appPrefs.gameDefaults`).
+    var gameDefaults: UserRepository.GameDefaults {
+        UserRepository.GameDefaults(
+            includeUS: includeUS,
+            includeCanada: includeCanada,
+            includeMexico: includeMexico,
+            startTripRightAway: startTripRightAway
+        )
+    }
+
+    /// The four values that are the account's participation defaults
+    /// (`users/{uid}.appPrefs.participationDefaults`).
+    var participationDefaults: ParticipationDefaults {
+        ParticipationDefaults(
+            skipVoiceConfirmation: skipVoiceConfirmation,
+            saveLocationWhenMarkingPlates: saveLocationWhenMarkingPlates,
+            showMyLocationOnLargeMap: showMyLocationOnLargeMap,
+            trackMyLocationDuringTrip: trackMyLocationDuringTrip
+        )
+    }
+}
+
 // MARK: - Factory registration
 
 enum NewTripDefaultsBootstrap {

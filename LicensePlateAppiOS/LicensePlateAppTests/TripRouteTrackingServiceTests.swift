@@ -63,6 +63,24 @@ struct TripRouteTrackingServiceTests {
         return (service, sessionId)
     }
 
+    /// A brand-new trip: nothing applied or cached for it (SRS L108).
+    private func makeServiceWithNothingCached(
+        source: FakeLocationSource,
+        noCacheAnswer: (@MainActor () -> TripParticipantPrefs)?
+    ) -> (TripRouteTrackingService, UUID) {
+        let defaults = UserDefaults(suiteName: "test.route.nocache.\(UUID().uuidString)")!
+        let prefsStore = noCacheAnswer.map { TripParticipantPrefsStore(defaults: defaults, noCacheAnswer: $0) }
+            ?? TripParticipantPrefsStore(defaults: defaults)
+        let privacy = UserDefaults(suiteName: "test.route.privacy.\(UUID().uuidString)")!
+        LocationSettingsBootstrap.registerFactoryDefaults(using: privacy)
+        let resolver = EffectiveSettingsResolver(
+            privacyDefaults: privacy,
+            prefsStore: prefsStore,
+            childRestriction: .fixed(false)
+        )
+        return (TripRouteTrackingService(locationSource: source, resolver: resolver), UUID())
+    }
+
     private func fix(lat: Double, lon: Double, accuracy: Double = 10) -> CLLocation {
         CLLocation(
             coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
@@ -91,6 +109,38 @@ struct TripRouteTrackingServiceTests {
 
         #expect(service.isCapturing == false)
         #expect(source.beginCount == 0)
+    }
+
+    /// SRS L108: a just-started trip with nothing cached uses the player's defaults (here Track
+    /// off), so capture does not start for the seconds before the trip screens load the record.
+    @Test func doesNotCaptureOnStartWhenNothingIsCachedAndTheDefaultsHaveTrackOff() {
+        let source = FakeLocationSource()
+        let (service, sessionId) = makeServiceWithNothingCached(source: source, noCacheAnswer: {
+            TripParticipantPrefs(
+                skipVoiceConfirmation: false,
+                saveLocationWhenMarkingPlates: true,
+                showMyLocationOnLargeMap: true,
+                trackMyLocationDuringTrip: false,
+                source: .seededFromAccountDefaults
+            )
+        })
+
+        service.tripDidStart(sessionId: sessionId, viewerUserId: "user-a")
+
+        #expect(service.isCapturing == false)
+        #expect(source.beginCount == 0)
+    }
+
+    /// The other side: with the built-in answer (all ON; what `shared` answered before L108 and
+    /// what a store built without an answer still gives) the same start captures.
+    @Test func capturesOnStartWhenNothingIsCachedAndTheAnswerIsTheBuiltInDefault() {
+        let source = FakeLocationSource()
+        let (service, sessionId) = makeServiceWithNothingCached(source: source, noCacheAnswer: nil)
+
+        service.tripDidStart(sessionId: sessionId, viewerUserId: "user-a")
+
+        #expect(service.isCapturing == true)
+        #expect(source.beginCount == 1)
     }
 
     @Test func doesNotCaptureWhenUnauthorized() {
