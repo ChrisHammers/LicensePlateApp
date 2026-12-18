@@ -66,8 +66,6 @@ struct LicensePlateGameView: View {
     @State private var visibleCountry: PlateRegion.Country = .unitedStates
     @State private var showFullScreenMap = false
     @State private var showEndGameConfirmation = false
-    @State private var chipWidth: CGFloat = 0
-    @State private var chipHeight: CGFloat = 0
     @State private var micListeningPulseScale: CGFloat = 1.0
     @State private var showRiskAdvisoryMessage = false
     @State private var pendingRemovalRegionID: String?
@@ -416,11 +414,12 @@ struct LicensePlateGameView: View {
           .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
           .padding(.horizontal, 32)
           
-            HStack(spacing: 24) {
-                summaryChip(title: "Found".localized, value: headerFoundValue, measuredWidth: $chipWidth, measuredHeight: $chipHeight)
-                startEndGameButton(height: chipHeight)
-                summaryChip(title: "Remaining".localized, value: headerRemainingValue, measuredWidth: $chipWidth, measuredHeight: $chipHeight)
+            HStack(spacing: 12) {
+                summaryChip(title: "Found".localized, value: headerFoundValue)
+                startEndGameButton()
+                summaryChip(title: "Remaining".localized, value: headerRemainingValue)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 32)
 
             if viewModel.game.commonConfig.gameMode == .competitive {
@@ -818,59 +817,37 @@ struct LicensePlateGameView: View {
         }
     }
 
-    // PreferenceKey to measure chip size
-    private struct ChipSizePreference: PreferenceKey {
-        static var defaultValue: CGSize = .zero
-        static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-            value = CGSize(
-                width: max(value.width, nextValue().width),
-                height: max(value.height, nextValue().height)
-            )
-        }
-    }
-    
-    private func summaryChip(title: String, value: String, measuredWidth: Binding<CGFloat>, measuredHeight: Binding<CGFloat>) -> some View {
-        VStack(spacing: 6) {
+    /// A count tile of the row under the map. The three tiles share the row equally (each is a
+    /// third of it), so a tile's size depends on the screen only, never on its words or the
+    /// language; the row's `.fixedSize(horizontal: false, vertical: true)` makes the tallest
+    /// tile set the height of all three. The words shrink or wrap to fit (owner 2026-12-18).
+    private func summaryChip(title: String, value: String) -> some View {
+        let caption = title.uppercased()
+        return VStack(spacing: 6) {
             Text(value)
                 .font(.system(.title, design: .rounded))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .lineLimit(1)
-            Text(title.uppercased())
+                .minimumScaleFactor(LabelFit.minimumScale)
+            Text(caption)
                 .font(.system(.caption, design: .rounded))
                 .fontWeight(.medium)
                 .foregroundStyle(Color.Theme.softBrown)
-                .lineLimit(1)
+                .labelFit(for: caption, maxLines: 2)
         }
         .padding(.vertical, 12)
-        .padding(.horizontal, 16)
-        .fixedSize(horizontal: true, vertical: false)
-        .background(
-            GeometryReader { geometry in
-                Color.clear
-                    .preference(key: ChipSizePreference.self, value: geometry.size)
-            }
-        )
-        .frame(width: measuredWidth.wrappedValue > 0 ? measuredWidth.wrappedValue : nil,
-               height: measuredHeight.wrappedValue > 0 ? measuredHeight.wrappedValue : nil)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color.Theme.background)
         )
-        .onPreferenceChange(ChipSizePreference.self) { size in
-            // Update to the maximum size across all chips
-            if size.width > measuredWidth.wrappedValue {
-                measuredWidth.wrappedValue = size.width
-            }
-            if size.height > measuredHeight.wrappedValue {
-                measuredHeight.wrappedValue = size.height
-            }
-        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
     }
     
-    private func startEndGameButton(height: CGFloat) -> some View {
+    private func startEndGameButton() -> some View {
         Group {
             if viewModel.currentSession.status == .ended || viewModel.currentSession.status == .cancelled {
                 let caption = viewModel.currentSession.status == .cancelled ? "CANCELLED".localized : "ENDED".localized
@@ -886,9 +863,8 @@ struct LicensePlateGameView: View {
                         .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity)
-                .frame(height: height > 0 ? height : nil)
+                .padding(.horizontal, 8)
+                .followsRowSize()
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.Theme.background)
@@ -910,8 +886,7 @@ struct LicensePlateGameView: View {
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity)
-                .frame(height: height > 0 ? height : nil)
+                .followsRowSize()
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.Theme.background)
@@ -942,8 +917,8 @@ struct LicensePlateGameView: View {
                             .labelFit(for: "START".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                    .followsRowSize()
                     .background(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(Color.Theme.primaryBlue)
@@ -952,7 +927,6 @@ struct LicensePlateGameView: View {
                 .buttonStyle(.plain)
                 .disabled(!viewModel.isTripCreator)
                 .opacity(viewModel.isTripCreator ? 1.0 : 0.5)
-                .frame(height: height > 0 ? height : nil)
                 .accessibilityLabel("Start Game".localized)
                 .accessibilityHint(viewModel.isTripCreator ? "Starts this game so you can mark plates".localized : "Only the Driver can start the game".localized)
                 .accessibilityAddTraits(.isButton)
@@ -973,8 +947,8 @@ struct LicensePlateGameView: View {
                             .labelFit(for: "END".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                    .followsRowSize()
                     .background(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(Color.red)
@@ -983,7 +957,6 @@ struct LicensePlateGameView: View {
                 .buttonStyle(.plain)
                 .disabled(!viewModel.isTripCreator)
                 .opacity(viewModel.isTripCreator ? 1.0 : 0.5)
-                .frame(height: height > 0 ? height : nil)
                 .accessibilityLabel("End Game".localized)
                 .accessibilityHint(viewModel.isTripCreator ? "Ends this game for this trip".localized : "Only the Driver can end the game".localized)
                 .accessibilityAddTraits(.isButton)
@@ -1001,9 +974,8 @@ struct LicensePlateGameView: View {
                         .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity)
-                .frame(height: height > 0 ? height : nil)
+                .padding(.horizontal, 8)
+                .followsRowSize()
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.Theme.background)

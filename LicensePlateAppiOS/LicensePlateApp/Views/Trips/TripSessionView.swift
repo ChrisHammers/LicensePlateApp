@@ -23,8 +23,6 @@ struct TripSessionView: View {
     @State private var isShowingGameSetup = false
     @State private var showEndTripConfirmation = false
     @State private var showFullScreenMap = false
-    @State private var chipWidth: CGFloat = 0
-    @State private var chipHeight: CGFloat = 0
     @State private var retryAction: (() -> Void)?
     @State private var visibleCountry: PlateRegion.Country = .unitedStates
     @State private var cameraPosition: GMSCameraPosition = {
@@ -269,21 +267,18 @@ struct TripSessionView: View {
             .accessibilityLabel("Trip map".localized)
             .accessibilityHint("Shows plates found across all games on this trip".localized)
 
-            HStack(spacing: 24) {
+            HStack(spacing: 12) {
                 summaryChip(
                     title: "Found".localized,
-                    value: "\(viewModel.tripFoundCount)",
-                    measuredWidth: $chipWidth,
-                    measuredHeight: $chipHeight
+                    value: "\(viewModel.tripFoundCount)"
                 )
-                startEndTripButton(height: chipHeight)
+                startEndTripButton()
                 summaryChip(
                     title: "Total".localized,
-                    value: "\(viewModel.tripTotalCount)",
-                    measuredWidth: $chipWidth,
-                    measuredHeight: $chipHeight
+                    value: "\(viewModel.tripTotalCount)"
                 )
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 32)
         }
         .padding(.vertical, 24)
@@ -297,64 +292,40 @@ struct TripSessionView: View {
         .padding(.bottom, 6)
     }
 
-    private struct ChipSizePreference: PreferenceKey {
-        static var defaultValue: CGSize = .zero
-        static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-            value = CGSize(
-                width: max(value.width, nextValue().width),
-                height: max(value.height, nextValue().height)
-            )
-        }
-    }
-
+    /// A count tile of the row under the map. The three tiles share the row equally (each is a
+    /// third of it), so a tile's size depends on the screen only, never on its words or the
+    /// language; the row's `.fixedSize(horizontal: false, vertical: true)` makes the tallest
+    /// tile set the height of all three. The words shrink or wrap to fit (owner 2026-12-18).
     private func summaryChip(
         title: String,
-        value: String,
-        measuredWidth: Binding<CGFloat>,
-        measuredHeight: Binding<CGFloat>
+        value: String
     ) -> some View {
-        VStack(spacing: 6) {
+        let caption = title.uppercased()
+        return VStack(spacing: 6) {
             Text(value)
                 .font(.system(.title, design: .rounded))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .lineLimit(1)
-            Text(title.uppercased())
+                .minimumScaleFactor(LabelFit.minimumScale)
+            Text(caption)
                 .font(.system(.caption, design: .rounded))
                 .fontWeight(.medium)
                 .foregroundStyle(Color.Theme.softBrown)
-                .lineLimit(1)
+                .labelFit(for: caption, maxLines: 2)
         }
         .padding(.vertical, 12)
-        .padding(.horizontal, 16)
-        .fixedSize(horizontal: true, vertical: false)
-        .background(
-            GeometryReader { geometry in
-                Color.clear
-                    .preference(key: ChipSizePreference.self, value: geometry.size)
-            }
-        )
-        .frame(
-            width: measuredWidth.wrappedValue > 0 ? measuredWidth.wrappedValue : nil,
-            height: measuredHeight.wrappedValue > 0 ? measuredHeight.wrappedValue : nil
-        )
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color.Theme.background)
         )
-        .onPreferenceChange(ChipSizePreference.self) { size in
-            if size.width > measuredWidth.wrappedValue {
-                measuredWidth.wrappedValue = size.width
-            }
-            if size.height > measuredHeight.wrappedValue {
-                measuredHeight.wrappedValue = size.height
-            }
-        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
     }
 
-    private func startEndTripButton(height: CGFloat) -> some View {
+    private func startEndTripButton() -> some View {
         Group {
             if let session = viewModel.session,
                session.status == .ended || session.status == .cancelled {
@@ -371,9 +342,8 @@ struct TripSessionView: View {
                         .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity)
-                .frame(height: height > 0 ? height : nil)
+                .padding(.horizontal, 8)
+                .followsRowSize()
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.Theme.background)
@@ -395,8 +365,7 @@ struct TripSessionView: View {
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity)
-                .frame(height: height > 0 ? height : nil)
+                .followsRowSize()
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.Theme.background)
@@ -422,8 +391,8 @@ struct TripSessionView: View {
                             .labelFit(for: "END".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                    .followsRowSize()
                     .background(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(Color.red)
@@ -432,7 +401,6 @@ struct TripSessionView: View {
                 .buttonStyle(.plain)
                 .disabled(!viewModel.canEndTrip)
                 .opacity(viewModel.canEndTrip ? 1.0 : 0.5)
-                .frame(height: height > 0 ? height : nil)
                 .accessibilityLabel("End Trip".localized)
                 .accessibilityHint(viewModel.endTripAccessibilityHint)
                 .accessibilityAddTraits(.isButton)

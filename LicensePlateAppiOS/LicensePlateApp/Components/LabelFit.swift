@@ -74,6 +74,22 @@ extension View {
     }
 }
 
+// MARK: - A tile that follows its row
+
+extension View {
+    /// A tile that takes the size its row gives it without adding to that size. The content is
+    /// laid out INSIDE the box: a caption of two lines makes the tile no taller than its
+    /// neighbours, it shrinks to fit instead (owner 2026-12-18, the three tiles of the trip and
+    /// game screens: "some other way to not allow the size to change. It should be static per
+    /// screen size."). Use it for the tile whose words change (START / END / ENDED …); the
+    /// tiles with a number set the row's height. Put the tile's background after this.
+    func followsRowSize() -> some View {
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(self)
+    }
+}
+
 // MARK: - Previews
 
 #Preview("Label fit: narrow tile") {
