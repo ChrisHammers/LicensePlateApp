@@ -358,15 +358,17 @@ struct TripSessionView: View {
         Group {
             if let session = viewModel.session,
                session.status == .ended || session.status == .cancelled {
+                let caption = session.status == .cancelled ? "CANCELLED".localized : "ENDED".localized
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(.title2, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                         .accessibilityHidden(true)
-                    Text(session.status == .cancelled ? "CANCELLED".localized : "ENDED".localized)
+                    Text(caption)
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
+                        .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 16)
@@ -389,7 +391,7 @@ struct TripSessionView: View {
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
-                        .multilineTextAlignment(.center)
+                        .labelFit(for: "Trip not started".localized, maxLines: 2)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
@@ -417,6 +419,7 @@ struct TripSessionView: View {
                             .font(.system(.caption, design: .rounded))
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
+                            .labelFit(for: "END".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
                     .padding(.horizontal, 16)

@@ -873,15 +873,17 @@ struct LicensePlateGameView: View {
     private func startEndGameButton(height: CGFloat) -> some View {
         Group {
             if viewModel.currentSession.status == .ended || viewModel.currentSession.status == .cancelled {
+                let caption = viewModel.currentSession.status == .cancelled ? "CANCELLED".localized : "ENDED".localized
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(.title2, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                         .accessibilityHidden(true)
-                    Text(viewModel.currentSession.status == .cancelled ? "CANCELLED".localized : "ENDED".localized)
+                    Text(caption)
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
+                        .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 16)
@@ -904,7 +906,7 @@ struct LicensePlateGameView: View {
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
-                        .multilineTextAlignment(.center)
+                        .labelFit(for: "Trip not started".localized, maxLines: 2)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
@@ -937,6 +939,7 @@ struct LicensePlateGameView: View {
                             .font(.system(.caption, design: .rounded))
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
+                            .labelFit(for: "START".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
                     .padding(.horizontal, 16)
@@ -967,6 +970,7 @@ struct LicensePlateGameView: View {
                             .font(.system(.caption, design: .rounded))
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
+                            .labelFit(for: "END".localized, maxLines: 2)
                     }
                     .padding(.vertical, 12)
                     .padding(.horizontal, 16)
@@ -984,15 +988,17 @@ struct LicensePlateGameView: View {
                 .accessibilityHint(viewModel.isTripCreator ? "Ends this game for this trip".localized : "Only the Driver can end the game".localized)
                 .accessibilityAddTraits(.isButton)
             } else {
+                let caption = viewModel.game.commonConfig.lifecycleState == .completed ? "DONE".localized : "GAME ENDED".localized
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(.title2, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                         .accessibilityHidden(true)
-                    Text(viewModel.game.commonConfig.lifecycleState == .completed ? "DONE".localized : "GAME ENDED".localized)
+                    Text(caption)
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
+                        .labelFit(for: caption, maxLines: 2)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 16)
