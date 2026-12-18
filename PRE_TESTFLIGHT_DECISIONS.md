@@ -425,3 +425,34 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 
 **Also on that sheet, seen again, not changed:** the label "When they turn 13 (optional)" is drawn three times (picture 3). It is on the later list (SRS L102).
 
+## 20. A trip the server does not have (SRS L99)
+
+**You wrote (2026-12-18, about 16:55 EST):** "Do item 1, L99, as well as the item 6, Spanish app Store images.   You should be able to update the document and commit the other without me needing to inform"
+
+**Committed 18:54 EST as `30a58b68`.** Whole unit target 2,629 of 2,630 passed, 1 skipped by design, 0 failed. App only; nothing on the server changed, no deploy.
+
+**What was wrong, seen again today before the fix** (a fresh guest on my simulator whose trip the server refused): the app asked the server for that trip 541 times in 76 seconds, each refusal starting the next request, for as long as the app was open. And the trip itself went up only when the app was next brought to the front or a plate was marked.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| How to stop the loop | ask again only when the refusal really was a removal from the trip; also publish the trip from the refusal (a second way into the publish) | Ask again only after a real removal | One way into the publish stays one way. The trip still goes up through the upload queue |
+| A refusal that arrives late, after the trip was published | accept that the trip may stay unwatched until the app is next opened; give every registration a number and ignore refusals for an older one, and register fresh listeners after a publish | Numbers, and fresh listeners after a publish | Otherwise the fix would trade a loop for a trip that silently stops updating on a family trip |
+| Fresh listeners after EVERY publish | always (a guest's trip with many finds would re-open its listeners once per find when the account appears); only while the server has not yet answered the current ones | Only while the server has not answered | Same safety, no burst of re-opens. Seen on the simulator: the second publish kept the listeners |
+| A player with no sign-in | keep trying and spending attempts on a refusal the phone makes itself (the waits then grow to an hour); hold the queue until there is a sign-in, then send at once | Hold, then send at once | Nothing was ever sent in that state anyway; now nothing is used up either |
+| After the app is closed and opened again | waiting rows start again only at the next foreground or find; the app sets its timer again from the stored rows | Timer from the stored rows | This is what made the trip go up by itself in my check |
+
+**What you will notice.** Nothing on screen. A guest's trip made before the account exists, or a trip the server refused, goes up without you doing anything, and the phone stops hammering the server meanwhile.
+
+**Seen on my simulator (iPhone 17e, dev), same install before and after:** with the server still refusing, 5 refused requests in two minutes and no storm (before: 541 in 76 seconds). Then started again with a working App Check token and not touched: the app set its timer from the stored rows ("in 226 s"), and when it ran the trip was published; I read the trip's record on the dev database, created at that second.
+
+**Side effects, none of them on gameplay or XP:**
+- Rows the server will never accept (a player removed from a trip, an account deleted on another phone) are tried again after a relaunch too, as they already were within one run: at most one refused call per row every 15 minutes while the app is open.
+- A cancelled trip that never reached the server gets there, as cancelled, sooner than before.
+- After a real removal from a trip the Travel Log refreshes once, not twice.
+
+**Not fixed, for your later list:** a trip created with "Start Trip right away" turned off puts nothing in the upload queue until it is started. If its first upload fails, it goes up only when it is started. It no longer loops while it waits.
+
+**Not seen:** a first start with no network at all (my simulator cannot switch the network off), two phones, a removal from a trip, a real phone.
+
+**Also found:** the sync timing tests are still unreliable on a busy Mac (two failed in round 1 of 3 when run alone, all passed in the whole run). The change adds no test that waits.
+
