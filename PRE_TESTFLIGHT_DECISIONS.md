@@ -10,6 +10,7 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 | 2 | Approval sheet (L102) | Two wording improvements in Spanish and French taken into the commit | committed `4ffe0b33` |
 | 3 | Dev | After each commit that changes the server, dev gets the same code from your checkout, by name | in force |
 | 4 | Location defaults (L108) | Taken up today as a seventh item, before TestFlight | being designed |
+| 5 | A unit test that failed since 12 December | Fixed in the test's own table; no app code changed | committed `e6e7a3c4` |
 
 ---
 
@@ -68,3 +69,19 @@ How to read it: one entry per decision, newest at the bottom. Each has the quest
 **Why.** It is a privacy choice the app shows and does not keep, and a sentence on the screen ("default for new trips") that is not true. That is the second point in your order of importance. It is not one of the six, so I am telling you here instead of doing it silently.
 
 **How to undo.** Tell me to stop and it goes back to the later list; nothing is committed for it yet.
+
+## 5. A unit test that has failed since 12 December
+
+**Question.** The first full run of the unit tests since 10 December (2,428 tests, on your branch as of this morning) showed two failures. What to do with each?
+- `AnalyticsParameterClassTests`: the analytics value "choice" (sent since the sign-out warning of 12 December, commit `7cdc5eab`) was missing from the table that classes every analytics value by kind.
+- `SyncCoordinatorTests`, one timing test: it passed in all three rounds when the suite ran alone.
+
+**Options.** For the first: add the value to the table as game content (like `surface`, its neighbour in the same event), class it as something stricter, or remove the value from the event. For the second: treat it as the known timing flake, or dig.
+
+**Chosen (08:37 EST).** The value goes into the table as game content; commit `e6e7a3c4`, test file only. The timing test is treated as the known flake.
+
+**Why.** "choice" is one of a few fixed words from the code (which button was pressed), not something a player types and not an identifier, so it is the same kind as its neighbour. The timing test is the one you already know about; three clean rounds alone is the rule we use for it.
+
+**How to undo.** One word in `AnalyticsParameterClassTests.swift`.
+
+**What it tells us.** Targeted suites missed this for six days. That is the reason for decision 1.
