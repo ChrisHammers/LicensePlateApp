@@ -437,8 +437,6 @@ struct LicensePlateGameView: View {
         .padding(.bottom, 6)
     }
 
-    @State private var competitivePlaySectionsContentSize: CGSize = .zero
-    
     private var competitivePlaySections: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Standings".localized)
@@ -446,52 +444,21 @@ struct LicensePlateGameView: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .accessibilityAddTraits(.isHeader)
-            ScrollView {
-               // VStack(spacing: 8) {
-                    ForEach(viewModel.competitiveStandings) { row in
-                        let c = row.contribution
-                        HStack(alignment: .firstTextBaseline, spacing: 18) {
-                            Text("Rank #%d".localized(row.rank))
-                                .font(.system(.caption, design: .rounded))
-                                .fontWeight(.medium)
-                                .foregroundStyle(Color.Theme.primaryBlue)
-                                .frame(minWidth: 52, alignment: .leading)
-                            if row.isTiedOnScore {
-                                Text("Tied".localized)
-                                    .font(.system(.caption2, design: .rounded))
-                                    .foregroundStyle(Color.Theme.softBrown)
-                            }
-                            Text(competitiveDisplayName(for: c.participantId))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .font(.system(.caption, design: .rounded))
-                                .foregroundStyle(Color.Theme.primaryBlue)
-                            Spacer(minLength: 4)
-                            Text("%d first finds".localized(c.firstFindCount))
-                                .font(.system(.caption2, design: .rounded))
-                                .foregroundStyle(Color.Theme.softBrown)
-                            Text(String(format: "%.1f", c.weightedScore))
-                                .font(.system(.caption2, design: .rounded))
-                                .foregroundStyle(Color.Theme.softBrown)
-                        }
-                        .padding(.bottom, 0)
-                        .background(
-                            GeometryReader { geo -> Color in
-                                DispatchQueue.main.async {
-                                    competitivePlaySectionsContentSize = geo.size
-                                    print(geo.size)
-                                }
-                                return Color.clear
-                            }
-                        )
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(competitiveStandingAccessibility(row: row))
-                    }
-                
+            // One height in every language and state (L114): a row that wraps scrolls inside it.
+            CompetitiveStandingsBlock {
+                ForEach(viewModel.competitiveStandings) { row in
+                    let c = row.contribution
+                    CompetitiveStandingRow(
+                        rankText: "Rank #%d".localized(row.rank),
+                        isTied: row.isTiedOnScore,
+                        name: competitiveDisplayName(for: c.participantId),
+                        findsText: "%d first finds".localized(c.firstFindCount),
+                        scoreText: String(format: "%.1f", c.weightedScore)
+                    )
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(competitiveStandingAccessibility(row: row))
+                }
             }
-            .frame(
-                height: competitivePlaySectionsContentSize.height * 4
-            )
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1337,82 +1304,22 @@ struct LicensePlateGameView: View {
             )
             .accessibilityAddTraits(.isButton)
             
-            // Status text
-            VStack(spacing: 12) {
-                if speechRecognizer.authorizationStatus == .notDetermined || speechRecognizer.authorizationStatus == .denied {
-                    Text("Speech Recognition Needed".localized)
-                        .font(.system(.title2, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.Theme.primaryBlue)
-                    
-                    Text("Please enable speech recognition in Settings to use voice input.".localized)
-                        .font(.system(.body, design: .rounded))
-                        .foregroundStyle(Color.Theme.softBrown)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                    
-                    Button("Open Settings".localized) {
-                        if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(settingsURL)
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(
-                        Capsule()
-                            .fill(Color.Theme.primaryBlue)
-                    )
-                    .foregroundStyle(Color.white)
-                    .font(.system(.headline, design: .rounded))
-                } else if speechRecognizer.authorizationStatus == .authorized {
-                    Text(speechRecognizer.isListening ? "Listening...".localized : (speechRecognizer.isPreparing ? "Preparing...".localized : (speechRecognizer.isStarting ? "Starting...".localized : "Hold to Talk".localized)))
-                        .font(.system(.title2, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.Theme.primaryBlue)
-
-                    // Voice takes the English place names (SRS L11, 3 of 3).
-                    VoicePlaceNameHintView()
-
-                    // Always show the recognized text
-                    VStack(spacing: 8) {
-                        Text("Heard:".localized)
-                            .font(.system(.caption, design: .rounded))
-                            .foregroundStyle(Color.Theme.softBrown)
-                        
-                        ScrollView {
-                            Text(speechRecognizer.recognizedText.isEmpty ? "No speech detected yet...".localized : speechRecognizer.recognizedText)
-                                .font(.system(.body, design: .rounded))
-                                .fontWeight(.medium)
-                                .foregroundStyle(speechRecognizer.recognizedText.isEmpty ? Color.Theme.softBrown.opacity(0.6) : Color.Theme.primaryBlue)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .multilineTextAlignment(.leading)
-                                .padding()
-                        }
-                        .frame(maxHeight: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.Theme.cardBackground)
-                        )
-                        .padding(.horizontal)
-                    }
-                    
-                    if let errorMessage = speechRecognizer.errorMessage {
-                        Text(errorMessage)
-                            .font(.system(.caption, design: .rounded))
-                            .foregroundStyle(.red)
-                            .padding(.horizontal)
-                    }
-                } else {
-                    Text("Requesting Permission...".localized)
-                        .font(.system(.title2, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.Theme.primaryBlue)
+            // The part below the microphone scrolls only when the tab is too short for it, so the
+            // Voice tab never holds the game screen's height and nothing on it is cut (L114). The
+            // microphone stays outside the scroll: a moving finger can never be taken by it.
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 32) {
+                    voiceStatusContent(scrolls: false)
+                    Spacer()
                 }
+                ScrollView {
+                    voiceStatusContent(scrolls: true)
+                        .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .padding(.top, 12)
         .background(Color.Theme.background)
         .task {
@@ -1421,6 +1328,95 @@ struct LicensePlateGameView: View {
     }
     
     
+    /// The status part of the Voice tab, below the microphone. `scrolls` is true when it lies
+    /// inside the tab's ScrollView (L114): the heard text then shows in full.
+    @ViewBuilder
+    private func voiceStatusContent(scrolls: Bool) -> some View {
+        VStack(spacing: 12) {
+            if speechRecognizer.authorizationStatus == .notDetermined || speechRecognizer.authorizationStatus == .denied {
+                Text("Speech Recognition Needed".localized)
+                    .font(.system(.title2, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+                
+                Text("Please enable speech recognition in Settings to use voice input.".localized)
+                    .font(.system(.body, design: .rounded))
+                    .foregroundStyle(Color.Theme.softBrown)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+                
+                Button("Open Settings".localized) {
+                    if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(settingsURL)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(
+                    Capsule()
+                        .fill(Color.Theme.primaryBlue)
+                )
+                .foregroundStyle(Color.white)
+                .font(.system(.headline, design: .rounded))
+            } else if speechRecognizer.authorizationStatus == .authorized {
+                Text(speechRecognizer.isListening ? "Listening...".localized : (speechRecognizer.isPreparing ? "Preparing...".localized : (speechRecognizer.isStarting ? "Starting...".localized : "Hold to Talk".localized)))
+                    .font(.system(.title2, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+
+                // Voice takes the English place names (SRS L11, 3 of 3).
+                VoicePlaceNameHintView()
+
+                // Always show the recognized text
+                VStack(spacing: 8) {
+                    Text("Heard:".localized)
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundStyle(Color.Theme.softBrown)
+                    
+                    Group {
+                        if scrolls {
+                            heardText
+                        } else {
+                            // Ideal height 0: the box takes the room left, as before, and never
+                            // makes the tab scroll by itself.
+                            ScrollView {
+                                heardText
+                            }
+                            .frame(idealHeight: 0, maxHeight: .infinity)
+                        }
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.Theme.cardBackground)
+                    )
+                    .padding(.horizontal)
+                }
+                
+                if let errorMessage = speechRecognizer.errorMessage {
+                    Text(errorMessage)
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundStyle(.red)
+                        .padding(.horizontal)
+                }
+            } else {
+                Text("Requesting Permission...".localized)
+                    .font(.system(.title2, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+            }
+        }
+    }
+
+    private var heardText: some View {
+        Text(speechRecognizer.recognizedText.isEmpty ? "No speech detected yet...".localized : speechRecognizer.recognizedText)
+            .font(.system(.body, design: .rounded))
+            .fontWeight(.medium)
+            .foregroundStyle(speechRecognizer.recognizedText.isEmpty ? Color.Theme.softBrown.opacity(0.6) : Color.Theme.primaryBlue)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .padding()
+    }
+
     private func requestSpeechAuthorizationIfNeeded() async {
         if speechRecognizer.authorizationStatus == .notDetermined {
             await speechRecognizer.requestAuthorization()
@@ -1554,6 +1550,82 @@ struct LicensePlateGameView: View {
     .padding(.top, 20)
   }
 
+}
+
+/// One row of a Competitive game's standings. Its texts arrive already localized.
+private struct CompetitiveStandingRow: View {
+    let rankText: String
+    let isTied: Bool
+    let name: String
+    let findsText: String
+    let scoreText: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Text(rankText)
+                .font(.system(.caption, design: .rounded))
+                .fontWeight(.medium)
+                .foregroundStyle(Color.Theme.primaryBlue)
+                .frame(minWidth: 52, alignment: .leading)
+            if isTied {
+                Text("Tied".localized)
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(Color.Theme.softBrown)
+            }
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(Color.Theme.primaryBlue)
+            Spacer(minLength: 4)
+            Text(findsText)
+                .font(.system(.caption2, design: .rounded))
+                .foregroundStyle(Color.Theme.softBrown)
+            Text(scoreText)
+                .font(.system(.caption2, design: .rounded))
+                .foregroundStyle(Color.Theme.softBrown)
+        }
+    }
+}
+
+/// The standings block of a Competitive game (L114). Its height is that of
+/// `competitiveStandingsVisibleRows` one-line rows in the row's own fonts, taken from a hidden
+/// reference that never wraps, so it is the same in every language, state and number of players
+/// at a given text size. The rows scroll inside it; a row that wraps keeps wrapping and nothing
+/// shrinks. (A long player name is still shortened in its middle, as before.)
+private struct CompetitiveStandingsBlock<Rows: View>: View {
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<competitiveStandingsVisibleRows, id: \.self) { _ in
+                CompetitiveStandingRow(rankText: "0", isTied: false, name: "0", findsText: "0", scoreText: "0")
+            }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) {
+            ScrollView {
+                rows
+            }
+        }
+    }
+}
+
+/// How many one-line rows the standings block is high (L114).
+private let competitiveStandingsVisibleRows = 4
+
+#Preview("Standings block: one-line and wrapped rows, same height") {
+    let short = CompetitiveStandingRow(rankText: "Rank #1", isTied: false, name: "Alex", findsText: "0 first finds", scoreText: "0.0")
+    let long = CompetitiveStandingRow(rankText: "Rang n° 1", isTied: true, name: "Alexandra-Marguerite [Vous]", findsText: "0 première découverte", scoreText: "0.0")
+    return VStack(spacing: 24) {
+        CompetitiveStandingsBlock { short }
+            .border(Color.red)
+        CompetitiveStandingsBlock { long; short }
+            .border(Color.red)
+    }
+    .padding(.horizontal, 32)
 }
 
 struct RegionCellView: View {
