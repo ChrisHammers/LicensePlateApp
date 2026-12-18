@@ -397,3 +397,31 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 
 **Not seen:** the Voice tab with speech permission on (my simulator cannot grant it), so the hint, "Heard:" and a recording were not looked at; a game with several players; an iPad; a real phone.
 
+## 19. The approval sheet shows only the Family play card
+
+**You wrote (2026-12-18, about 17:06 EST):** "The approval sheet, currently has a few extra cards that show a switch that is disabled. I did that for future releases (as the thing the switches would change are not in place) and for the parents to know what was coming.  But it's too big and makes it confusing.  Lets remove the ones we can not toggle."
+
+**Committed 18:00 EST as `ca325612`.** Whole unit target 2,604 of 2,605 passed, 1 skipped by design, 0 failed.
+
+**Checked before the build, because this is a consent screen** (a reader and a second reader who tried to prove the first wrong): none of the four hidden parts happens for a child today. Usage analytics never start for a child, ads show for confirmed adults only, location is off for every child, and a child cannot be found by other families. So no card that told a parent something true about today is hidden. The one fact on the "Seen by other families" card (the captains of a family the child asks to join see the nickname and avatar) is also on the Family play card.
+
+| Question | Options | Chosen | Why |
+|---|---|---|---|
+| Which cards go | the four with a switch that cannot be used; also the Family play card (it has a lock, no switch) | The four with the switch | Family play is the consent itself and its disclosure |
+| Hide or delete | hide (code, texts and tests kept); delete the four parts everywhere (server, e-mails, Privacy Policy section 12, about 600 lines) | Hide | Your rule for before release. One line turns them back on when a part becomes real |
+| Where it is decided | in the screen; in the rule that says which cards exist | In the rule (`ConsentScopeCardPolicy.showsFrozenScopesAtApproval`) | Screens only draw. The five-card path stays tested |
+| The parent's later "Child privacy" screen | hide them there too; leave it | Left as it is (five cards) | You named the approval sheet. That screen shows what the stored record holds. Say so if you want it shorter too |
+| The consent text label and its hash | new label; keep | Kept | No word changed. The server stores the four parts as "not available" by itself, whatever the phone shows |
+| The words around the card | reword them now; leave them and ask you | Left, and asked (below) | Consent wording is yours |
+
+**What you will notice.** After "Yes, under 13" the sheet is about two and a half screens long instead of about seven: the Family play card, the links, the two boxes, the month and year, Decline and Approve. Pictures: `.claude/studies/2026-12-18/approval/` 1 and 2 before, 3 and 4 after.
+
+**Seen on my simulator (iPhone 17e, English)** as the test parent on a waiting request: one card; at the largest text size Approve and Decline can be reached. I neither approved nor declined. **Not seen:** Spanish and French on screen (no word changed), "Mark as a child", the "Child privacy" screen, a real phone.
+
+**ASK: three sentences now speak of several cards.** Each is consent wording, in three languages, so I changed none.
+1. Above the card. Today: "Each card is one part of your consent. Family play is required. The other four aren't available yet, and nothing is collected for them." My proposal: "Family play is the only part of your consent today, and it is required. No other part is available yet, and nothing is collected for any other part."
+2. The first box. Today: "I've read the cards above, Terms of Service section 2, and Privacy Policy section 12, and I consent on this child's behalf to Family play." My proposal: the same with "the card above".
+3. Privacy Policy section 12, first paragraph. Today: "The parent approves the child in the app, where each part of the consent is shown as a separate card, and then confirms by email." My proposal: "...where the consent is shown on a card, and then confirms by email." This one also changes the website and the policy date, so it would go with the policy wording you are reading tonight.
+
+**Also on that sheet, seen again, not changed:** the label "When they turn 13 (optional)" is drawn three times (picture 3). It is on the later list (SRS L102).
+
