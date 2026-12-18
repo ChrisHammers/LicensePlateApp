@@ -1457,7 +1457,8 @@ class FirebaseAuthService: ObservableObject {
             // F-6 (FR-27) — BIND BEFORE PUBLISHING, same invariant as the
             // `createNewUserFromFirebase` choke point: synchronous, no await, ahead of
             // `localUser.firebaseUID` below. The moment this uid is observable on
-            // `currentUser`, SwiftUI can run `handleHomeOnAppear` → `AppPrefsStore.load`
+            // `currentUser`, SwiftUI can run `handleHomeOnAppear` (or, since SRS L108 part 5,
+            // `handleCurrentUserIdChange`) → `AppPrefsStore.load`
             // → a `users/{uid}` writer that decides whether it is held by consulting
             // `pendingDeclarationUserIds`. Binding after the declaration's `await` would
             // leave that window unguarded by construction, not just by timing.
@@ -3372,7 +3373,8 @@ class FirebaseAuthService: ObservableObject {
 
         // F-6 (FR-27) — BIND BEFORE PUBLISHING. Synchronous, no await, and ahead of
         // `currentUser` below: the moment this uid becomes observable, SwiftUI can run
-        // `handleHomeOnAppear` → `AppPrefsStore.load` → `updateGameDefaults`, and every
+        // `handleHomeOnAppear` (or, since SRS L108 part 5, `handleCurrentUserIdChange`)
+        // → `AppPrefsStore.load` → `updateGameDefaults`, and every
         // `users/{uid}` writer decides whether it is held by consulting
         // `pendingDeclarationUserIds`. Binding after the `await` on the declaration
         // would leave a window in which those writers see an unbound uid and create a

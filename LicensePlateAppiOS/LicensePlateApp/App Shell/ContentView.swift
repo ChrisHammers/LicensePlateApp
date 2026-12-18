@@ -560,6 +560,14 @@ struct ContentView: View {
         TripCanonicalRemoteSyncService.shared.reassertTripCloudChannels(userId: newUserId)
         if let newUserId, !newUserId.isEmpty {
             pendingTripsViewModel.loadIfNeeded()
+            // SRS L108 part 5: a sign-in made while Home stays underneath (Settings) gets the
+            // account's New Trip/Game Defaults and notification switches now, not at the next
+            // Home appear (same two calls, same order, as `handleHomeOnAppear`). The stores drop
+            // a load that a later load or a sign-out overtook.
+            Task {
+                await NotificationPrefsStore.shared.load(userId: newUserId)
+                await AppPrefsStore.shared.load(userId: newUserId)
+            }
         } else {
             TripInviteRepository.shared.stopListening()
         }

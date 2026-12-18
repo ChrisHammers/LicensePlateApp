@@ -27,6 +27,10 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     private let userRepository: UserRepository
     private let localDefaultsStore: UserDefaultsNewTripDefaultsStore
     private var loadedUserId: String?
+    /// SRS L108 part 5: bumped by every load and by the sign-out reset. A load whose number is no
+    /// longer current writes nothing (memory, phone copy, server): a newer load, or another
+    /// account, took over while it waited.
+    private var loadGeneration = 0
 
     init(
         userRepository: UserRepository = .shared,
@@ -48,6 +52,7 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     /// Hard sign-out: drop cached account prefs (local UserDefaults left for guest), so the
     /// in-memory values go back to that phone copy (SRS L108), not to the built-in values.
     func resetToDefaults() {
+        loadGeneration += 1
         applyPhoneCopy()
         loadedUserId = nil
         lastErrorMessage = nil
@@ -58,11 +63,16 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
     /// Missing cloud maps are migrated once from local UserDefaults.
     func load(userId: String) async {
         guard !userId.isEmpty else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
         isLoading = true
         lastErrorMessage = nil
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
         do {
             let gameResult = try await userRepository.fetchGameDefaults(userId: userId)
+            // Also stops a stale load from uploading the phone copy (perhaps already another
+            // account's values) into this account in the migrate branch below.
+            guard generation == loadGeneration else { return }
             if gameResult.cloudMapPresent {
                 gameDefaults = gameResult.defaults
                 writeThroughGameDefaults(gameResult.defaults)
@@ -76,10 +86,12 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
                 )
                 gameDefaults = migrated
                 try await userRepository.updateGameDefaults(userId: userId, defaults: migrated)
+                guard generation == loadGeneration else { return }
                 writeThroughGameDefaults(migrated)
             }
 
             let partResult = try await userRepository.fetchParticipationDefaults(userId: userId)
+            guard generation == loadGeneration else { return }
             if partResult.cloudMapPresent {
                 participationDefaults = partResult.defaults
                 writeThroughParticipationDefaults(partResult.defaults)
@@ -93,11 +105,13 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
                 )
                 participationDefaults = migrated
                 try await userRepository.updateParticipationDefaults(userId: userId, defaults: migrated)
+                guard generation == loadGeneration else { return }
                 writeThroughParticipationDefaults(migrated)
             }
 
             loadedUserId = userId
         } catch {
+            guard generation == loadGeneration else { return }
             lastErrorMessage = error.localizedDescription
         }
     }

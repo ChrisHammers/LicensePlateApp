@@ -18,7 +18,8 @@
 //  Round 2 adds the writers that are not the profile write at all: every
 //  `setData(merge: true)` on `users/{uid}` CREATES the document, so the preference
 //  writers can produce shape (1) on their own (`AppPrefsStore.load` fires from
-//  `ContentView.handleHomeOnAppear` on the first Home appearance).
+//  `ContentView.handleHomeOnAppear` on the first Home appearance and, since SRS L108 part 5,
+//  from `ContentView.handleCurrentUserIdChange` when the uid becomes current).
 //
 //  These tests drive the real `AgeGateStore`, `AgeGateProfileWritePolicy`,
 //  `UserDocumentWritePolicy`, `AuthProfileSyncPolicy` and `ChildSessionPosturePolicy`
@@ -133,11 +134,12 @@ private final class RegistrationWorld {
 
     // MARK: UserRepository.updateGameDefaults / updateNotificationPrefs /
     // updateParticipationDefaults — plain `setData(merge: true)` preference writers.
-    // Reached unconditionally from `ContentView.handleHomeOnAppear` →
-    // `AppPrefsStore.load` when the cloud map is absent, i.e. for every brand-new uid.
+    // Reached unconditionally from `ContentView.handleHomeOnAppear` (and, since SRS L108
+    // part 5, `ContentView.handleCurrentUserIdChange`) → `AppPrefsStore.load` when the cloud
+    // map is absent, i.e. for every brand-new uid.
 
     func writeAccountPreferences(uid: String) {
-        // `handleHomeOnAppear` passes `currentUserId`, so this is unreachable until the
+        // Both callers pass the uid `currentUser` publishes, so this is unreachable until the
         // uid is observable.
         guard observableUid == uid else {
             log.append("prefs-write-unreachable(\(uid))")

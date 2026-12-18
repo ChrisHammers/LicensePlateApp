@@ -24,6 +24,9 @@ final class NotificationPrefsStore: ObservableObject, NotificationPrefsReading {
 
     private let userRepository: UserRepository
     private var loadedUserId: String?
+    /// SRS L108 part 5: bumped by every load and by the sign-out reset; a load whose number is no
+    /// longer current writes nothing (a newer load, or another account, took over while it waited).
+    private var loadGeneration = 0
 
     init(userRepository: UserRepository = .shared) {
         self.userRepository = userRepository
@@ -35,6 +38,7 @@ final class NotificationPrefsStore: ObservableObject, NotificationPrefsReading {
 
     /// Hard sign-out: drop cached account prefs.
     func resetToDefaults() {
+        loadGeneration += 1
         prefs = .default
         loadedUserId = nil
         lastErrorMessage = nil
@@ -44,14 +48,18 @@ final class NotificationPrefsStore: ObservableObject, NotificationPrefsReading {
     /// Load from Firestore into the cache. Safe to call on app foreground / settings appear.
     func load(userId: String) async {
         guard !userId.isEmpty else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
         isLoading = true
         lastErrorMessage = nil
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
         do {
             let loaded = try await userRepository.fetchNotificationPrefs(userId: userId)
+            guard generation == loadGeneration else { return }
             prefs = loaded
             loadedUserId = userId
         } catch {
+            guard generation == loadGeneration else { return }
             lastErrorMessage = error.localizedDescription
             // Keep last known / defaults when offline.
         }
