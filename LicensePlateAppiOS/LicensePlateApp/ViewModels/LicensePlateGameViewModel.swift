@@ -1266,7 +1266,8 @@ final class LicensePlateGameViewModel: ObservableObject {
         var prefs = TripParticipantPrefsStore.shared.prefs(sessionId: sessionId, userId: uid)
         prefs.skipVoiceConfirmation = value
         prefs.source = .userEdit
-        TripParticipantPrefsStore.shared.apply(sessionId: sessionId, userId: uid, prefs: prefs)
+        // SRS L108 part 4: marked "not uploaded yet" right away (see TripSettingsViewModel).
+        TripParticipantPrefsStore.shared.apply(sessionId: sessionId, userId: uid, prefs: prefs, pendingUpload: true)
         objectWillChange.send()
         Task {
             await TripParticipantPrefsStore.shared.saveLocalAndRemote(

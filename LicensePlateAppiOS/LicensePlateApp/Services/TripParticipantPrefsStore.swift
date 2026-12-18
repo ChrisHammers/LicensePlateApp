@@ -37,6 +37,59 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
     /// SRS L108: the answer for a trip with nothing cached yet. Tests keep `.default`; `shared`
     /// uses the phone's copy of the account defaults. Never cached, so a later apply/load wins.
     private let noCacheAnswer: @MainActor () -> TripParticipantPrefs
+    /// SRS L108 part 4: while true (unconsented child, FR-28) the upsert is not called; the value
+    /// and its "not uploaded yet" mark stay on the phone and upload once consent lifts the hold
+    /// (the same hold the canonical publish uses). Injectable for tests.
+    var cloudSyncHoldProvider: () -> Bool = { ChildRestrictedModeService.shared.isGameplayCloudSyncPaused }
+
+    /// SRS L108 part 4: stored inside the per-trip UserDefaults entry, beside the four values,
+    /// while a choice made on this phone has not reached the server yet.
+    static let pendingUploadKey = "pendingUpload"
+
+    /// SRS L108 part 4: what the per-trip read found.
+    enum ServerRead: Equatable {
+        case record(TripParticipantPrefs)
+        case noRecord
+        /// Refused, offline, or skipped with no sign-in (L105).
+        case failed
+    }
+
+    /// SRS L108 part 4: what `load` does with it.
+    enum LoadOutcome: Equatable {
+        /// Take the server's record (this also clears a "not uploaded yet" mark).
+        case applyServer(TripParticipantPrefs)
+        /// Keep this value on the phone and upload it.
+        case upload(TripParticipantPrefs)
+        /// Nothing stored and nothing to take: the account fallback, on this phone only.
+        case applyLocally(TripParticipantPrefs)
+        /// Change nothing.
+        case keepStored
+    }
+
+    /// SRS L108 part 4, the whole rule: a value stored on this phone is kept when the server has
+    /// no record (and is what gets uploaded) and when the read fails or is skipped; the fallback
+    /// is used only when nothing is stored. A server record wins, except over a choice this phone
+    /// has not uploaded yet.
+    nonisolated static func loadOutcome(
+        read: ServerRead,
+        stored: TripParticipantPrefs?,
+        storedIsPendingUpload: Bool,
+        fallback: TripParticipantPrefs,
+        backfillIfMissing: Bool
+    ) -> LoadOutcome {
+        switch read {
+        case .record(let server):
+            if let stored, storedIsPendingUpload, !stored.hasSameChoices(as: server) {
+                return .upload(stored)
+            }
+            return .applyServer(server)
+        case .noRecord:
+            if backfillIfMissing { return .upload(stored ?? fallback) }
+            return stored == nil ? .applyLocally(fallback) : .keepStored
+        case .failed:
+            return stored == nil ? .applyLocally(fallback) : .keepStored
+        }
+    }
 
     init(
         defaults: UserDefaults = .standard,
@@ -75,12 +128,51 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         storedPrefs(sessionId: sessionId, userId: userId) ?? noCacheAnswer()
     }
 
-    func apply(sessionId: UUID, userId: String, prefs: TripParticipantPrefs) {
+    /// SRS L108 part 4: `pendingUpload` marks a choice made on this phone that the server does
+    /// not have yet (a later load uploads it instead of taking the server's record). A plain apply
+    /// (a value taken from the server, or a fallback) clears the mark.
+    func apply(sessionId: UUID, userId: String, prefs: TripParticipantPrefs, pendingUpload: Bool = false) {
         let key = cacheKey(sessionId: sessionId, userId: userId)
         cache[key] = prefs
         var stored: [String: Any] = prefs.callablePrefsMap
         stored["source"] = prefs.source.rawValue
+        if pendingUpload {
+            stored[Self.pendingUploadKey] = true
+        }
         defaults.set(stored, forKey: key)
+        revision += 1
+    }
+
+    /// SRS L108 part 4: true while the stored value is a choice this phone has not uploaded yet.
+    func isPendingUpload(sessionId: UUID, userId: String) -> Bool {
+        let entry = defaults.dictionary(forKey: cacheKey(sessionId: sessionId, userId: userId))
+        return (entry?[Self.pendingUploadKey] as? Bool) == true
+    }
+
+    /// SRS L108 part 4: the server now holds `uploaded`. Clears the mark only while the stored
+    /// value is still that one (a newer choice made meanwhile keeps its mark).
+    func markUploaded(sessionId: UUID, userId: String, uploaded: TripParticipantPrefs) {
+        let key = cacheKey(sessionId: sessionId, userId: userId)
+        guard var entry = defaults.dictionary(forKey: key),
+              entry[Self.pendingUploadKey] != nil,
+              TripParticipantPrefs.fromFirestoreMap(entry).hasSameChoices(as: uploaded) else { return }
+        entry.removeValue(forKey: Self.pendingUploadKey)
+        defaults.set(entry, forKey: key)
+    }
+
+    /// SRS L108 part 4, sign-out purge: the purge wipes the account's trips from this phone, so
+    /// their per-trip entries (and any "not uploaded yet" mark) go too. Otherwise the same account
+    /// signing in again would upload a stale mark over a newer choice made on another phone.
+    func removeEntries(userId: String) {
+        guard !userId.isEmpty else { return }
+        let prefix = "tripParticipantPrefs."
+        let suffix = ".\(userId)"
+        let uuidLength = 36
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix(prefix) && key.hasSuffix(suffix) && key.count == prefix.count + uuidLength + suffix.count {
+            defaults.removeObject(forKey: key)
+            cache.removeValue(forKey: key)
+        }
         revision += 1
     }
 
@@ -89,7 +181,10 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         revision += 1
     }
 
-    /// Load from Firestore; if missing, use fallback and optionally backfill via upsert.
+    /// Load from Firestore. SRS L108 part 4: the rule is `loadOutcome`. A value stored on this
+    /// phone (memory or UserDefaults) is kept when the server has no record (and is what gets
+    /// uploaded) and when the read fails or is skipped; the fallback is used only when nothing is
+    /// stored. A server record wins, except over a choice this phone has not uploaded yet.
     func load(
         sessionId: UUID,
         userId: String,
@@ -99,22 +194,35 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         guard !userId.isEmpty else { return }
         let ref = db.collection("trip_sessions").document(sessionId.uuidString)
             .collection("participant_prefs").document(userId)
+        var read: ServerRead = .failed
         do {
-            // SRS L105: thrown inside the `do`, so today's catch for a refused read runs unchanged.
+            // SRS L105: thrown inside the `do`, so a skipped read is handled like a refused one.
             guard cloudAccess.allows(.own, key: userId, place: "participant_prefs_read") else { throw NoSignInRequestSkipped() }
             let snap = try await ref.getDocument()
             if snap.exists, let data = snap.data() {
-                apply(sessionId: sessionId, userId: userId, prefs: TripParticipantPrefs.fromFirestoreMap(data))
-                return
-            }
-            apply(sessionId: sessionId, userId: userId, prefs: fallback)
-            if backfillIfMissing {
-                await saveLocalAndRemote(sessionId: sessionId, userId: userId, prefs: fallback)
+                read = .record(TripParticipantPrefs.fromFirestoreMap(data))
+            } else {
+                read = .noRecord
             }
         } catch {
-            if cache[cacheKey(sessionId: sessionId, userId: userId)] == nil {
-                apply(sessionId: sessionId, userId: userId, prefs: fallback)
-            }
+            read = .failed
+        }
+        // Read after the await: a choice made while the read was in flight counts while its
+        // "not uploaded yet" mark is set.
+        let outcome = Self.loadOutcome(
+            read: read,
+            stored: storedPrefs(sessionId: sessionId, userId: userId),
+            storedIsPendingUpload: isPendingUpload(sessionId: sessionId, userId: userId),
+            fallback: fallback,
+            backfillIfMissing: backfillIfMissing
+        )
+        switch outcome {
+        case .applyServer(let prefs), .applyLocally(let prefs):
+            apply(sessionId: sessionId, userId: userId, prefs: prefs)
+        case .upload(let prefs):
+            await saveLocalAndRemote(sessionId: sessionId, userId: userId, prefs: prefs)
+        case .keepStored:
+            break
         }
     }
 
@@ -126,17 +234,21 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
             trackMyLocationDuringTrip: prefs.trackMyLocationDuringTrip,
             source: .userEdit
         )
-        apply(sessionId: sessionId, userId: userId, prefs: edited)
+        // SRS L108 part 4: marked "not uploaded yet" until the call succeeds.
+        apply(sessionId: sessionId, userId: userId, prefs: edited, pendingUpload: true)
         // SRS L105: the local apply stays; the call (refused today with no sign-in) is not made.
         guard cloudAccess.allows(.any, place: "participant_prefs_call") else { return }
+        // FR-28 (SRS L108 part 4): no call for an unconsented child; the value and its mark wait.
+        guard !cloudSyncHoldProvider() else { return }
         do {
             let fn = functions.httpsCallable("upsertTripParticipantPrefs")
             _ = try await fn.call(([
                 "tripSessionId": sessionId.uuidString,
                 "prefs": edited.callablePrefsMap
             ] as [String: Any]).addingClientMetadata())
+            markUploaded(sessionId: sessionId, userId: userId, uploaded: edited)
         } catch {
-            // Keep optimistic local cache; next online load may reconcile.
+            // Keep the local value and its mark; the next load uploads it.
         }
     }
 }

@@ -88,7 +88,9 @@ final class TripSettingsViewModel: ObservableObject {
         var edited = participantPrefs
         edited.source = .userEdit
         participantPrefs = edited
-        prefsStore.apply(sessionId: sessionId, userId: uid, prefs: edited)
+        // SRS L108 part 4: marked "not uploaded yet" right away, so an edit the app is killed
+        // before uploading is not replaced by the server's older record at the next load.
+        prefsStore.apply(sessionId: sessionId, userId: uid, prefs: edited, pendingUpload: true)
         Task {
             await prefsStore.saveLocalAndRemote(
                 sessionId: sessionId,

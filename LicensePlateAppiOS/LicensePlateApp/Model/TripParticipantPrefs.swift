@@ -42,6 +42,11 @@ struct TripParticipantPrefs: Equatable, Sendable {
         )
     }
 
+    /// SRS L108 part 4: the four choices are equal (the source is not a choice).
+    func hasSameChoices(as other: TripParticipantPrefs) -> Bool {
+        callablePrefsMap == other.callablePrefsMap
+    }
+
     /// Full boolean map for callable upsert (no source — server sets user_edit).
     var callablePrefsMap: [String: Bool] {
         [

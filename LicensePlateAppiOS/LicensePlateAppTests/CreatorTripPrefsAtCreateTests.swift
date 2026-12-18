@@ -156,6 +156,8 @@ struct CreatorTripPrefsAtCreateTests {
         let session = try vm.createTrip()
 
         #expect(store.storedPrefs(sessionId: session.id, userId: "user1") == Self.draftPrefs)
+        // SRS L108 part 4 (D4): "not uploaded yet" until the server holds these values.
+        #expect(store.isPendingUpload(sessionId: session.id, userId: "user1"))
         // The resolver's source of truth answers from it too (not from the phone copy).
         #expect(store.prefs(sessionId: session.id, userId: "user1") == Self.draftPrefs)
     }

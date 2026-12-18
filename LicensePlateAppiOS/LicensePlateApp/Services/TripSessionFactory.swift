@@ -127,7 +127,10 @@ enum TripSessionFactory {
         // (`TripRouteTrackingService.tripDidStart`) and every publish of this trip use them,
         // online or offline. After the saves above, so a refused or failed create stores nothing.
         if let prefs = request.creatorParticipantPrefs, !request.createdBy.isEmpty {
-            participantPrefsStore.apply(sessionId: sessionId, userId: request.createdBy, prefs: prefs)
+            // SRS L108 part 4: marked "not uploaded yet" until the server holds these values
+            // (the publish that wrote them, an upsert, or a load that finds them there), so an
+            // older server's seed or a lost publish cannot replace the player's choice.
+            participantPrefsStore.apply(sessionId: sessionId, userId: request.createdBy, prefs: prefs, pendingUpload: true)
         }
 
         if request.startTripRightAway {

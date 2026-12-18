@@ -264,6 +264,12 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
         return stored
     }
 
+    /// SRS L108 part 4: true when the publish response says the server wrote the owner's record
+    /// from the `ownerParticipantPrefs` sent. An older server sends no such field: false.
+    nonisolated static func publishWroteOwnerParticipantPrefs(_ responseData: Any?) -> Bool {
+        ((responseData as? [String: Any])?["ownerParticipantPrefsWritten"] as? Bool) == true
+    }
+
     /// §3.1.1 item 7 (2026-08-28): a retired (detached) uid never keys a cloud channel — and
     /// `purgeSocialStateForDetachedIdentity` explicitly tears these listeners down, so the
     /// launch/foreground re-assert must not put them straight back. Injectable for tests.
@@ -429,7 +435,13 @@ final class TripCanonicalRemoteSyncService: ObservableObject, TripCanonicalRemot
             request["ownerParticipantPrefs"] = ownerPrefs.callablePrefsMap
         }
         let fn = functions.httpsCallable("publishTripCanonicalState")
-        _ = try await fn.call(request.addingClientMetadata())
+        let result = try await fn.call(request.addingClientMetadata())
+        // SRS L108 part 4: the server wrote the owner's record from the values sent, so they are
+        // no longer "not uploaded yet" (a newer choice made meanwhile keeps its mark). An older
+        // server returns no flag: the mark stays, and the trip screen's load compares and uploads.
+        if let ownerPrefs, let signedInUid, Self.publishWroteOwnerParticipantPrefs(result.data) {
+            prefsStore.markUploaded(sessionId: sessionId, userId: signedInUid, uploaded: ownerPrefs)
+        }
         // Creators never call `bootstrapMemberSession`; without listeners they miss peers’ `activity_events`.
         startIncrementalListeningIfNeeded(sessionId: sessionId)
     }

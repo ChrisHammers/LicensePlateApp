@@ -455,16 +455,17 @@ struct TripParticipantPrefsNoSignInTests {
         #expect(store.prefs(sessionId: sessionId, userId: "local-1") == edited)
     }
 
-    /// Today's catch branch exactly: only the in-memory cache counts, so values stored by another
-    /// instance are replaced by the fallback when this instance's memory is empty.
-    @Test func loadKeepsTodaysCatchBranchForStoredValuesNotInMemory() async {
+    /// SRS L108 part 4 (replaces the pin of the old catch branch, which kept only an IN-MEMORY
+    /// value): a value stored on the phone by another instance (an app restart) is kept when the
+    /// read is skipped; the fallback is used only when nothing is stored.
+    @Test func loadKeepsAValueStoredOnThePhoneWhenTheReadIsSkipped() async {
         let defaults = freshDefaults()
         let sessionId = UUID()
         TripParticipantPrefsStore(defaults: defaults).apply(sessionId: sessionId, userId: "local-1", prefs: edited)
         let store = noSignInStore(defaults)
         await store.load(sessionId: sessionId, userId: "local-1", fallback: fallback)
-        #expect(store.prefs(sessionId: sessionId, userId: "local-1") == fallback)
-        #expect(TripParticipantPrefsStore(defaults: defaults).prefs(sessionId: sessionId, userId: "local-1") == fallback)
+        #expect(store.prefs(sessionId: sessionId, userId: "local-1") == edited)
+        #expect(TripParticipantPrefsStore(defaults: defaults).prefs(sessionId: sessionId, userId: "local-1") == edited)
     }
 
     @Test func saveKeepsTheLocalApply() async {
@@ -602,7 +603,8 @@ struct NoSignInRequestGuardPinTests {
             in: load, "load")
         let save = try Self.body("saveLocalAndRemote", in: source)
         Self.expectOrder(
-            ["apply(", #"guard cloudAccess.allows(.any, place: "participant_prefs_call") else { return }"#, "httpsCallable("],
+            ["apply(", #"guard cloudAccess.allows(.any, place: "participant_prefs_call") else { return }"#,
+             "guard !cloudSyncHoldProvider() else { return }", "httpsCallable("],
             in: save, "saveLocalAndRemote")
     }
 
