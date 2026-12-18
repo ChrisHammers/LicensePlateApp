@@ -293,36 +293,41 @@ struct TripSessionView: View {
     }
 
     /// A count tile of the row under the map. The three tiles share the row equally (each is a
-    /// third of it), so a tile's size depends on the screen only, never on its words or the
-    /// language; the row's `.fixedSize(horizontal: false, vertical: true)` makes the tallest
-    /// tile set the height of all three. The words shrink or wrap to fit (owner 2026-12-18).
-    private func summaryChip(
-        title: String,
-        value: String
-    ) -> some View {
+    /// third of it), and the tile's height comes from a hidden number and caption that never
+    /// shrink ("0" over "0"), so a tile's size depends on the screen and the text size only,
+    /// never on its words or the language. The number and the word take the largest size that
+    /// fits the tile and are never cut (owner 2026-12-18).
+    private func summaryChip(title: String, value: String) -> some View {
         let caption = title.uppercased()
-        return VStack(spacing: 6) {
+        return summaryChipTexts(value: value, caption: caption)
+            .keepsHeight(of: summaryChipTexts(value: "0", caption: "0"))
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.Theme.background)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(title): \(value)")
+    }
+
+    /// The number and the caption of a count tile, with the tile's padding. The number is laid
+    /// out first, so the caption never takes height from it.
+    private func summaryChipTexts(value: String, caption: String) -> some View {
+        VStack(spacing: 6) {
             Text(value)
                 .font(.system(.title, design: .rounded))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .lineLimit(1)
-                .minimumScaleFactor(LabelFit.minimumScale)
+                .minimumScaleFactor(LabelFit.tileMinimumScale)
+                .layoutPriority(1)
             Text(caption)
                 .font(.system(.caption, design: .rounded))
                 .fontWeight(.medium)
                 .foregroundStyle(Color.Theme.softBrown)
-                .labelFit(for: caption, maxLines: 2)
+                .labelFit(for: caption, maxLines: 2, minimumScale: LabelFit.tileMinimumScale)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.Theme.background)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(value)")
     }
 
     private func startEndTripButton() -> some View {
@@ -339,7 +344,7 @@ struct TripSessionView: View {
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
-                        .labelFit(for: caption, maxLines: 2)
+                        .labelFit(for: caption, maxLines: 2, minimumScale: LabelFit.tileMinimumScale)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
@@ -361,7 +366,7 @@ struct TripSessionView: View {
                         .font(.system(.caption, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.softBrown)
-                        .labelFit(for: "Trip not started".localized, maxLines: 2)
+                        .labelFit(for: "Trip not started".localized, maxLines: 2, minimumScale: LabelFit.tileMinimumScale)
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 8)
@@ -388,7 +393,7 @@ struct TripSessionView: View {
                             .font(.system(.caption, design: .rounded))
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
-                            .labelFit(for: "END".localized, maxLines: 2)
+                            .labelFit(for: "END".localized, maxLines: 2, minimumScale: LabelFit.tileMinimumScale)
                     }
                     .padding(.vertical, 12)
                     .padding(.horizontal, 8)
