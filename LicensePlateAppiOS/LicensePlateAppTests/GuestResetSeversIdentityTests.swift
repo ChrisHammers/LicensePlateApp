@@ -129,9 +129,12 @@ struct GuestResetSeversIdentityTests {
         #expect(row.deviceIdentifier == DeviceIdentifier.getDeviceIdentifier())
     }
 
-    /// SRS L97: not when ANOTHER row already holds this phone's identifier; the row the launch
-    /// found before stays the one it finds.
-    @Test func theResetDoesNotTakeThePhoneFromAnotherRow() throws {
+    /// SRS L103 (2026-12-17; replaces the L97 test "the reset does not take the phone from
+    /// another row", which pinned the L103 fault itself): when ANOTHER row holds this phone's
+    /// identifier (the first guest of this first run), the reset takes it from that row and
+    /// ties the reset row, so the next start with no sign-in finds the player who left the
+    /// sign-in. The drop path's guard (`bindKeptRowToThisDevice` alone) is unchanged.
+    @Test func theResetTakesThePhoneFromTheFirstGuestRow() throws {
         let ctx = try makeContext()
         let auth = FirebaseAuthService()
         auth.setModelContext(ctx)
@@ -143,8 +146,61 @@ struct GuestResetSeversIdentityTests {
 
         try auth.resetLocalUserToGuest()
 
-        #expect(row.deviceIdentifier == nil)
-        #expect(holder.deviceIdentifier == deviceId)
+        #expect(row.deviceIdentifier == deviceId)
+        #expect(holder.deviceIdentifier == nil)
+        let found = try ctx.fetch(
+            FetchDescriptor<AppUser>(predicate: #Predicate<AppUser> { $0.deviceIdentifier == deviceId })
+        )
+        #expect(found.count == 1)
+        #expect(found.first?.id == row.id)
+    }
+
+    // MARK: - SRS L103 (2026-12-17): a sign-in and a leave in the same first run
+
+    /// The first guest row G (made at first launch) holds this phone's identifier; the account
+    /// row S (built from the server) holds none. Release then bind on S, with NO save in
+    /// between, as `resetLocalUserToGuest` does. Then only S holds the identifier, a copy of
+    /// the start-up lookup (`initializeAuthState`, no sign-in branch) finds S, and rows with no
+    /// identifier (peer-cache rows) are untouched.
+    @Test func releaseThenBindMovesThePhoneToTheKeptRow() throws {
+        let ctx = try makeContext()
+        let deviceId = "this-phone"
+        let firstGuest = AppUser(id: "first-guest", userName: "G", deviceIdentifier: deviceId)
+        let signedIn = AppUser(id: "signed-in-row", userName: "S")
+        let peer = AppUser(id: "peer-uid", userName: "Peer")
+        let otherPhone = AppUser(id: "other-phone-row", userName: "O", deviceIdentifier: "other-phone")
+        ctx.insert(firstGuest)
+        ctx.insert(signedIn)
+        ctx.insert(peer)
+        ctx.insert(otherPhone)
+        try ctx.save()
+
+        FirebaseAuthService.releaseThisDeviceFromOtherRows(keeping: signedIn, in: ctx, deviceId: deviceId)
+        FirebaseAuthService.bindKeptRowToThisDevice(signedIn, in: ctx, deviceId: deviceId)
+        try ctx.save()
+
+        #expect(signedIn.deviceIdentifier == deviceId)
+        #expect(firstGuest.deviceIdentifier == nil)
+        #expect(peer.deviceIdentifier == nil)
+        #expect(otherPhone.deviceIdentifier == "other-phone")
+        let launchLookup = FetchDescriptor<AppUser>(
+            predicate: #Predicate<AppUser> { $0.deviceIdentifier == deviceId }
+        )
+        let found = try ctx.fetch(launchLookup)
+        #expect(found.count == 1)
+        #expect(found.first?.id == "signed-in-row")
+    }
+
+    /// The row that already holds the identifier keeps it: the release skips the kept row.
+    @Test func releaseLeavesTheKeptRowsOwnIdentifier() throws {
+        let ctx = try makeContext()
+        let row = AppUser(id: "kept", userName: "K", deviceIdentifier: "this-phone")
+        ctx.insert(row)
+        try ctx.save()
+
+        FirebaseAuthService.releaseThisDeviceFromOtherRows(keeping: row, in: ctx, deviceId: "this-phone")
+
+        #expect(row.deviceIdentifier == "this-phone")
     }
 
     // MARK: - SRS L101 source pins (2026-12-17)
@@ -180,6 +236,29 @@ struct GuestResetSeversIdentityTests {
         let purge = try Self.position(of: "purgeSocialStateForDetachedIdentity()", in: body)
         #expect(bind < save, "the row is tied to this phone before the save")
         #expect(save < purge, "the social rows go after the save")
+    }
+
+    /// SRS L103: the identifier is taken from the other rows before the bind and before the
+    /// save, in the same function.
+    @Test func pinResetReleasesOtherRowsBeforeTheBindAndTheSave() throws {
+        let body = try Self.squeezedBody(of: "resetLocalUserToGuest")
+        let release = try Self.position(
+            of: "Self.releaseThisDeviceFromOtherRows(keeping: user, in: modelContext)", in: body)
+        let bind = try Self.position(of: "Self.bindKeptRowToThisDevice(user, in: modelContext)", in: body)
+        let save = try Self.position(of: "try modelContext.save()", in: body)
+        #expect(release < bind, "the other rows are released before the bind")
+        #expect(release < save, "the release is saved with the reset")
+    }
+
+    /// SRS L103: the release has one caller, the first-run reset. The drop path
+    /// (`detachAnonymousIdentityLocally`) runs at launch over a restored identity and must keep
+    /// the L97 guard alone, so it may never take the identifier from another row.
+    @Test func pinReleaseIsCalledOnlyByTheReset() throws {
+        let source = Self.squeezed(try SessionEndPathPinTests.authServiceSource())
+        let uses = source.components(separatedBy: "releaseThisDeviceFromOtherRows(").count - 1
+        #expect(uses == 2, "the declaration and the one call in resetLocalUserToGuest")
+        let detach = try Self.squeezedBody(of: "detachAnonymousIdentityLocally")
+        #expect(!detach.contains("releaseThisDeviceFromOtherRows"), "the drop path does not release")
     }
 
     @Test func pinLeavingASignedUpSignInRetiresNoIdAndMakesNoAccount() throws {

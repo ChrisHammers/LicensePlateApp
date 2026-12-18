@@ -789,6 +789,30 @@ class FirebaseAuthService: ObservableObject {
         user.deviceIdentifier = deviceId
     }
 
+    /// SRS L103 (owner 2026-12-17, "major breakage"): clears this phone's device identifier on
+    /// every row other than `user`, so `bindKeptRowToThisDevice` can then tie `user`. Only for
+    /// `resetLocalUserToGuest`: a sign-in to an existing account made earlier in the same first
+    /// run left the first guest row holding the identifier, and the next start with no sign-in
+    /// showed that empty guest instead of the player who left the sign-in. Local only: the field
+    /// is never uploaded. The drop path does not call it.
+    static func releaseThisDeviceFromOtherRows(
+        keeping user: AppUser,
+        in modelContext: ModelContext?,
+        deviceId: String = DeviceIdentifier.getDeviceIdentifier()
+    ) {
+        let keptRowId = user.id
+        let otherHolders = (try? modelContext?.fetch(
+            FetchDescriptor<AppUser>(
+                predicate: #Predicate<AppUser> {
+                    $0.deviceIdentifier == deviceId && $0.id != keptRowId
+                }
+            )
+        )) ?? []
+        for other in otherHolders {
+            other.deviceIdentifier = nil
+        }
+    }
+
     /// The bootstrap read's outcome, in the vocabulary the detach decision speaks. A FAILED
     /// read is `.unknown`, never absence — an offline relaunch must never cost a live account
     /// its session.
@@ -2202,6 +2226,13 @@ class FirebaseAuthService: ObservableObject {
     /// `bindKeptRowToThisDevice`, and `purgeSocialStateForDetachedIdentity` removes the local
     /// family, family member, join request, share code, friend, invite and trip invite rows
     /// and stops the cloud listeners; they start again for the next player.
+    ///
+    /// SRS L103 (2026-12-17): the reset takes this phone's identifier from every other row
+    /// (`releaseThisDeviceFromOtherRows`), so it is for first-run callers only:
+    /// `OnboardingAccountCreationView` (Sign In Using Different Account),
+    /// `QuickSoloStartView.openAuthSheet(mode:)`, the under-13 leave (`leaveCredentialedSessionKeepingUnder13Answer`),
+    /// `leaveRestoredAccountKeepingAgeAnswer` and `signOutAndCreateAnonymous`. Do not call it
+    /// on a phone whose earlier player must stay the one found at start.
     func resetLocalUserToGuest() throws {
         guard let user = currentUser, let modelContext = modelContext else { return }
 
@@ -2223,6 +2254,9 @@ class FirebaseAuthService: ObservableObject {
         user.activeFamilyId = nil
         user.lastUpdated = .now
         // SRS L97 (2026-12-17): after the new id, before the save, as the guest door does.
+        // SRS L103 (2026-12-17): first take the identifier from any other row (the first
+        // guest of this run), so the bind below is not refused.
+        Self.releaseThisDeviceFromOtherRows(keeping: user, in: modelContext)
         Self.bindKeptRowToThisDevice(user, in: modelContext)
 
         try modelContext.save()
