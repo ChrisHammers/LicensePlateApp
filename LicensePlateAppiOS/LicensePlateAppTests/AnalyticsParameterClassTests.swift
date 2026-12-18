@@ -33,7 +33,7 @@ struct AnalyticsParameterClassTests {
     static let gameplayContentKeys: Set<String> = [
         "accepted_region_find_count", "achievement_id", "achievements_enabled",
         "active_trip_count", "already_claimed", "already_synced_count", "attempt_count",
-        "avatar_id", "badge_id", "candidate_count", "category", "change_surface", "coalesced",
+        "avatar_id", "badge_id", "candidate_count", "category", "change_surface", "choice", "coalesced",
         "combined_game_count", "combined_game_types", "combined_primary_game_type",
         "competitive_first_place_finishes", "completed_trip_count", "config_lock_reason",
         "config_locked", "cosmetic_id", "current_streak", "day_key", "delta", "discovery_id",
