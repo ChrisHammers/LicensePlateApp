@@ -56,7 +56,7 @@ enum TripInviteFirestoreMapper {
 @MainActor
 final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol {
 
-    static let shared = TripInviteRepository()
+    static let shared = TripInviteRepository(cloudAccess: .live)
 
     private let db = Firestore.firestore()
     private var modelContext: ModelContext?
@@ -75,15 +75,19 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
 
     private let tripSessionRepository: TripSessionRepository
     private let pendingTripLeaveRepository: PendingTripLeaveRepositoryProtocol
+    /// SRS L105: no listener with no sign-in. Live only in `shared`.
+    private let cloudAccess: SignedInCloudAccess
 
     @Published private(set) var tripInvites: [TripInvite] = []
 
     init(
         tripSessionRepository: TripSessionRepository = .shared,
-        pendingTripLeaveRepository: PendingTripLeaveRepositoryProtocol = PendingTripLeaveRepository.shared
+        pendingTripLeaveRepository: PendingTripLeaveRepositoryProtocol = PendingTripLeaveRepository.shared,
+        cloudAccess: SignedInCloudAccess = .allowsEverything
     ) {
         self.tripSessionRepository = tripSessionRepository
         self.pendingTripLeaveRepository = pendingTripLeaveRepository
+        self.cloudAccess = cloudAccess
     }
 
     func setModelContext(_ context: ModelContext) {
@@ -98,7 +102,7 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
         let incomingQuery = db.collection("trip_invites")
             .whereField("toUserId", isEqualTo: userId)
 
-        let inc = incomingQuery.addSnapshotListener { [weak self] snapshot, error in
+        let inc = incomingQuery.addSnapshotListener(ifAllowedBy: cloudAccess, .own, key: userId, place: "trip_invites") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handleInviteSnapshot(snapshot: snapshot, error: error, userId: userId)
             }
@@ -108,7 +112,7 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
         let outgoingQuery = db.collection("trip_invites")
             .whereField("fromUserId", isEqualTo: userId)
 
-        let out = outgoingQuery.addSnapshotListener { [weak self] snapshot, error in
+        let out = outgoingQuery.addSnapshotListener(ifAllowedBy: cloudAccess, .own, key: userId, place: "trip_invites") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handleInviteSnapshot(snapshot: snapshot, error: error, userId: userId)
             }
@@ -197,7 +201,7 @@ final class TripInviteRepository: ObservableObject, TripInviteRepositoryProtocol
             let reg = db.collection("trip_sessions")
                 .document(sessionId)
                 .collection("members")
-                .addSnapshotListener { [weak self] snap, _ in
+                .addSnapshotListener(ifAllowedBy: cloudAccess, .any, place: "trip_members") { [weak self] snap, _ in
                     Task { @MainActor in
                         self?.handleMembersSnapshot(sessionId: sessionId, snapshot: snap)
                     }

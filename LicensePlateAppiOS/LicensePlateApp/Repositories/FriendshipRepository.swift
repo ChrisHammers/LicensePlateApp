@@ -51,13 +51,13 @@ class FriendshipRepository: ObservableObject {
         let queryB = db.collection("friends")
             .whereField("userB", isEqualTo: userId)
         
-        let listenerA = queryA.addSnapshotListener { [weak self] snapshot, error in
+        let listenerA = queryA.addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "friends") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handleSnapshot(snapshot: snapshot, error: error, userId: userId)
             }
         }
         
-        let listenerB = queryB.addSnapshotListener { [weak self] snapshot, error in
+        let listenerB = queryB.addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "friends") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handleSnapshot(snapshot: snapshot, error: error, userId: userId)
             }

@@ -40,12 +40,24 @@ final class XpGrantReconcileService {
         remoteCall: (() async throws -> Any?)? = nil,
         isRestrictedUnconsentedChild: (() -> Bool)? = nil
     ) {
-        self.remoteCall = remoteCall ?? {
+        self.remoteCall = remoteCall ?? Self.noSignInGated(.live) {
             let fn = Functions.functions().httpsCallable("reconcileXpGrantLedger")
             return try await fn.call(([:] as [String: Any]).addingClientMetadata()).data
         }
         self.isRestrictedUnconsentedChild = isRestrictedUnconsentedChild
             ?? { ChildRestrictedModeService.shared.isRestrictedUnconsentedChild }
+    }
+
+    /// SRS L105: with no sign-in the call is not made; it throws like today's refused call, so
+    /// `reconcileIfNeeded` releases the attempt and a later sign-in still reconciles once.
+    static func noSignInGated(
+        _ access: SignedInCloudAccess,
+        _ call: @escaping () async throws -> Any?
+    ) -> () async throws -> Any? {
+        {
+            guard access.allows(.any, place: "xp_reconcile") else { throw NoSignInRequestSkipped() }
+            return try await call()
+        }
     }
 
     func configureRestrictionProvider(_ provider: @escaping () -> Bool) {

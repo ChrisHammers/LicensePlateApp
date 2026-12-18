@@ -65,7 +65,7 @@ final class XpGrantRemoteRepository: ObservableObject {
                 Firestore.firestore().collection("user_progression")
                     .document(userId)
                     .collection("xp_grants")
-                    .addSnapshotListener(includeMetadataChanges: true, listener: onEvent)
+                    .addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "xp_grants", replaysCachedCopy: false, includeMetadataChanges: true, listener: onEvent)
             },
             rebindScheduler: ListenerRebindScheduler()
         )

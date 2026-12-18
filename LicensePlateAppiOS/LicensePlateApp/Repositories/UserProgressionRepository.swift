@@ -76,7 +76,7 @@ final class UserProgressionRepository: ObservableObject {
             attach: { userId, onEvent in
                 Firestore.firestore().collection("user_progression")
                     .document(userId)
-                    .addSnapshotListener(includeMetadataChanges: true, listener: onEvent)
+                    .addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "user_progression", includeMetadataChanges: true, listener: onEvent)
             },
             rebindScheduler: ListenerRebindScheduler()
         )

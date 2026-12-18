@@ -187,7 +187,8 @@ final class PublicLifetimeStatsRepository: ObservableObject {
         }
 
         let ref = db.collection("public_lifetime_stats").document(userId)
-        let registration = ref.addSnapshotListener { [weak self] snapshot, error in
+        // SRS L105: the own profile needs the own sign-in; family and friend stats need a sign-in.
+        let registration = ref.addSnapshotListener(ifAllowedBy: .live, mergedReason == .profile ? .own : .any, key: userId, place: "public_lifetime_stats") { [weak self] snapshot, error in
             Task { @MainActor in
                 guard let self else { return }
                 if userId == self.profileUserId {

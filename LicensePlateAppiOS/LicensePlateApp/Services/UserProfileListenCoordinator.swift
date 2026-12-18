@@ -37,7 +37,7 @@ final class UserProfileListenCoordinator {
         for id in desired {
             guard listeners[id] == nil else { continue }
             let ref = db.collection("users").document(id)
-            listeners[id] = ref.addSnapshotListener { [weak self] snapshot, error in
+            listeners[id] = ref.addSnapshotListener(ifAllowedBy: .live, .any, place: "users_pin") { [weak self] snapshot, error in
                 guard let self else { return }
                 if let error {
                     #if DEBUG

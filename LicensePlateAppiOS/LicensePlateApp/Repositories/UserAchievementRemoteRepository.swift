@@ -62,7 +62,7 @@ final class UserAchievementRemoteRepository: ObservableObject {
                 Firestore.firestore().collection("user_achievements")
                     .document(userId)
                     .collection("achievements")
-                    .addSnapshotListener(includeMetadataChanges: true, listener: onEvent)
+                    .addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "user_achievements", includeMetadataChanges: true, listener: onEvent)
             },
             rebindScheduler: ListenerRebindScheduler()
         )

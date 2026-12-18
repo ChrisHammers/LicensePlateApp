@@ -19,7 +19,7 @@ extension Notification.Name {
 
 @MainActor
 class UserRepository: ObservableObject {
-    static let shared = UserRepository()
+    static let shared = UserRepository(cloudAccess: .live)
     
     private let db = Firestore.firestore()
     private var modelContext: ModelContext?
@@ -40,6 +40,8 @@ class UserRepository: ObservableObject {
     /// posture without touching the live `ChildSessionPostureCoordinator` singleton
     /// (same seam as `ReviewPromptService.posture`).
     private let posture: () -> ChildSessionPosture
+    /// SRS L105: no read of `users/{id}` with no sign-in. Live only in `shared`.
+    private let cloudAccess: SignedInCloudAccess
 
     @Published var searchResults: [AppUser] = []
     @Published var isLoading = false
@@ -47,9 +49,11 @@ class UserRepository: ObservableObject {
 
     init(
         friendsFamilyAccessPolicy: FriendsFamilyAccessPolicy = .shared,
-        posture: (() -> ChildSessionPosture)? = nil
+        posture: (() -> ChildSessionPosture)? = nil,
+        cloudAccess: SignedInCloudAccess = .allowsEverything
     ) {
         self.friendsFamilyAccessPolicy = friendsFamilyAccessPolicy
+        self.cloudAccess = cloudAccess
         // Resolved in the body, not as a default argument: default-argument
         // expressions are nonisolated, and `currentPosture` is MainActor (same
         // reasoning as `ReviewPromptService.init`).
@@ -204,6 +208,7 @@ class UserRepository: ObservableObject {
 
     func fetchIsChildAccount(userId: String) async -> Bool? {
         guard !userId.isEmpty else { return nil }
+        guard cloudAccess.allows(.any, place: "users_child_flag") else { return nil }
         do {
             let document = try await db.collection("users").document(userId).getDocument()
             guard let data = document.data() else { return nil }
@@ -316,6 +321,7 @@ class UserRepository: ObservableObject {
     /// Posts a single `Notification.Name.userProfilesMerged` with all successfully merged ids.
     func refreshUsersFromFirestoreIfPresent(userIds: Set<String>) async {
         guard !userIds.isEmpty else { return }
+        guard cloudAccess.allows(.any, place: "users_refresh") else { return }
         var mergedIds: [String] = []
         for userId in userIds {
             do {
@@ -691,7 +697,9 @@ class UserRepository: ObservableObject {
             }
         }
         
-        // Fetch from Firestore
+        // Fetch from Firestore. SRS L105: throws like today's refused read (UserSyncExecutor
+        // reads a throw as "retry later" and nil as "done").
+        guard cloudAccess.allows(.any, place: "users_get") else { throw NoSignInRequestSkipped() }
         let userDoc = try await db.collection("users").document(userId).getDocument()
         
         guard let data = userDoc.data() else {
@@ -827,6 +835,7 @@ class UserRepository: ObservableObject {
     }
 
     func fetchNotificationPrefs(userId: String) async throws -> NotificationPrefs {
+        guard cloudAccess.allows(.own, key: userId, place: "notification_prefs") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()
         let raw = snapshot.data()?["notificationPrefs"] as? [String: Any]
         return NotificationPrefs.fromFirestoreMap(raw)
@@ -887,6 +896,7 @@ class UserRepository: ObservableObject {
     }
 
     func fetchGameDefaults(userId: String) async throws -> GameDefaultsFetchResult {
+        guard cloudAccess.allows(.own, key: userId, place: "game_defaults") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()
         let appPrefs = snapshot.data()?["appPrefs"] as? [String: Any]
         let raw = appPrefs?["gameDefaults"] as? [String: Any]
@@ -912,6 +922,7 @@ class UserRepository: ObservableObject {
     }
 
     func fetchParticipationDefaults(userId: String) async throws -> ParticipationDefaultsFetchResult {
+        guard cloudAccess.allows(.own, key: userId, place: "participation_defaults") else { throw NoSignInRequestSkipped() }
         let snapshot = try await db.collection("users").document(userId).getDocument()
         let appPrefs = snapshot.data()?["appPrefs"] as? [String: Any]
         let raw = appPrefs?["participationDefaults"] as? [String: Any]

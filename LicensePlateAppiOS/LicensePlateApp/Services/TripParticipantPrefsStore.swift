@@ -17,7 +17,7 @@ protocol TripParticipantPrefsReading: AnyObject {
 
 @MainActor
 final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsReading {
-    static let shared = TripParticipantPrefsStore()
+    static let shared = TripParticipantPrefsStore(cloudAccess: .live)
 
     /// Bumped when any cached prefs change so views can refresh.
     @Published private(set) var revision: Int = 0
@@ -26,15 +26,19 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
     private let defaults: UserDefaults
     private let db: Firestore
     private let functions: Functions
+    /// SRS L105: no read and no call with no sign-in. Live only in `shared`.
+    private let cloudAccess: SignedInCloudAccess
 
     init(
         defaults: UserDefaults = .standard,
         db: Firestore = Firestore.firestore(),
-        functions: Functions = Functions.functions()
+        functions: Functions = Functions.functions(),
+        cloudAccess: SignedInCloudAccess = .allowsEverything
     ) {
         self.defaults = defaults
         self.db = db
         self.functions = functions
+        self.cloudAccess = cloudAccess
     }
 
     private func cacheKey(sessionId: UUID, userId: String) -> String {
@@ -79,6 +83,8 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
         let ref = db.collection("trip_sessions").document(sessionId.uuidString)
             .collection("participant_prefs").document(userId)
         do {
+            // SRS L105: thrown inside the `do`, so today's catch for a refused read runs unchanged.
+            guard cloudAccess.allows(.own, key: userId, place: "participant_prefs_read") else { throw NoSignInRequestSkipped() }
             let snap = try await ref.getDocument()
             if snap.exists, let data = snap.data() {
                 apply(sessionId: sessionId, userId: userId, prefs: TripParticipantPrefs.fromFirestoreMap(data))
@@ -104,6 +110,8 @@ final class TripParticipantPrefsStore: ObservableObject, TripParticipantPrefsRea
             source: .userEdit
         )
         apply(sessionId: sessionId, userId: userId, prefs: edited)
+        // SRS L105: the local apply stays; the call (refused today with no sign-in) is not made.
+        guard cloudAccess.allows(.any, place: "participant_prefs_call") else { return }
         do {
             let fn = functions.httpsCallable("upsertTripParticipantPrefs")
             _ = try await fn.call(([

@@ -63,7 +63,7 @@ class InviteRepository: ObservableObject {
         let query = db.collection("invites")
             .whereField("toUserId", isEqualTo: userId)
         
-        let listener = query.addSnapshotListener { [weak self] snapshot, error in
+        let listener = query.addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "invites") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handlePersonalSnapshot(snapshot: snapshot, error: error, userId: userId)
             }
@@ -75,7 +75,7 @@ class InviteRepository: ObservableObject {
         let sentQuery = db.collection("invites")
             .whereField("fromUserId", isEqualTo: userId)
         
-        let sentListener = sentQuery.addSnapshotListener { [weak self] snapshot, error in
+        let sentListener = sentQuery.addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "invites") { [weak self] snapshot, error in
             Task { @MainActor in
                 self?.handlePersonalSnapshot(snapshot: snapshot, error: error, userId: userId)
             }

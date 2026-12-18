@@ -1519,6 +1519,13 @@ class FirebaseAuthService: ObservableObject {
         guard isOnline else {
             return false
         }
+
+        // SRS L105: with no sign-in the server refuses the query (today's answer: false), so the
+        // typed name is not sent; the local check above stays.
+        guard SignedInCloudAccess.decision(.any, key: nil, signedInUid: auth.currentUser?.uid) else {
+            SignedInCloudAccess.traceSkip(place: "username_check", check: .any)
+            return false
+        }
         
         do {
             let usersRef = db.collection("users")
