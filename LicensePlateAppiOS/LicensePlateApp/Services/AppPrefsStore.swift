@@ -49,8 +49,9 @@ final class AppPrefsStore: ObservableObject, AppPrefsReading {
         participationDefaults = defaults
     }
 
-    /// Hard sign-out: drop cached account prefs (local UserDefaults left for guest), so the
-    /// in-memory values go back to that phone copy (SRS L108), not to the built-in values.
+    /// Hard sign-out: drop cached account prefs; the in-memory values go back to the phone copy
+    /// (SRS L108). The purge has already put that copy's eight account values back to the app's
+    /// standard values (`resetAccountDefaultsToFactory`), so the guest starts from those.
     func resetToDefaults() {
         loadGeneration += 1
         applyPhoneCopy()

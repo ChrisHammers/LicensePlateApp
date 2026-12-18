@@ -127,6 +127,9 @@ final class LocalUserDataPurgeService {
         // "not uploaded yet" mark go too (a stale mark would be uploaded over a newer choice
         // made on another phone when this account signs in here again).
         TripParticipantPrefsStore.shared.removeEntries(userId: oldUserId)
+        // SRS L108: the phone copy of the account's New Trip/Game Defaults goes back to the app's
+        // standard values (before `resetInMemoryServices`, whose AppPrefsStore reset reads it).
+        UserDefaultsNewTripDefaultsStore(defaults: defaults).resetAccountDefaultsToFactory()
     }
 
     // MARK: - Memory

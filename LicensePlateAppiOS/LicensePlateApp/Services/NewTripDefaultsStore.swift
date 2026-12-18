@@ -21,6 +21,20 @@ enum NewTripDefaultsKeys {
     static let trackMyLocationDuringTrip = "defaultTrackMyLocationDuringTrip"
     static let showMyActiveTripOnLargeMap = "defaultShowMyActiveTripOnLargeMap"
     static let showMyActiveTripOnSmallMap = "defaultShowMyActiveTripOnSmallMap"
+
+    /// SRS L108: the eight values that are the account's defaults (`NewTripDefaults.gameDefaults`
+    /// and `.participationDefaults`). Sign-out removes them so the factory registration answers;
+    /// the other three (hold to talk, show my active trip on the maps) are phone-only and stay.
+    static let accountSynced: [String] = [
+        includeUS,
+        includeCanada,
+        includeMexico,
+        startTripRightAway,
+        skipVoiceConfirmation,
+        saveLocationWhenMarkingPlates,
+        showMyLocationOnLargeMap,
+        trackMyLocationDuringTrip,
+    ]
 }
 
 // MARK: - Snapshot
@@ -171,5 +185,12 @@ final class UserDefaultsNewTripDefaultsStore: NewTripDefaultsStoring {
     func saveActiveTripMapDisplay(large: Bool, small: Bool) {
         defaults.set(large, forKey: NewTripDefaultsKeys.showMyActiveTripOnLargeMap)
         defaults.set(small, forKey: NewTripDefaultsKeys.showMyActiveTripOnSmallMap)
+    }
+
+    /// SRS L108 (hard sign-out and account deletion): the phone copy of the signing-out account's
+    /// defaults goes, so the factory registration answers again and the next account does not
+    /// start from, or upload, the previous account's values. Phone-only values are kept.
+    func resetAccountDefaultsToFactory() {
+        NewTripDefaultsKeys.accountSynced.forEach { defaults.removeObject(forKey: $0) }
     }
 }
