@@ -144,13 +144,12 @@ struct LabelFitTileTests {
     }
 
     // MARK: - Never cut (owner 2026-12-18, option A): in the three tiles a word or number takes
-    // the largest size that fits; the Settings rows and the tab titles keep the 70% limit.
+    // the largest size that fits. The tab titles shrink the same way; a Settings row wraps.
 
     @Test func theTileLimitHasNoPracticalFloor() {
         #expect(LabelFit.tileMinimumScale > 0, "minimumScaleFactor must be above 0")
-        #expect(LabelFit.tileMinimumScale < LabelFit.minimumScale)
         #expect(LabelFit.tileMinimumScale <= 0.1, "no practical limit: a higher floor cuts words again at the largest text sizes")
-        #expect(LabelFit.minimumScale == 0.7, "the other labels keep 70%")
+        #expect(LabelFit.minimumScale == LabelFit.tileMinimumScale, "the Settings rows and the tab titles follow the same rule: never cut")
     }
 
     /// A count tile keeps the height of its hidden reference: the reference is laid out but not
@@ -164,24 +163,47 @@ struct LabelFitTileTests {
         #expect(body.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) } == steps)
     }
 
-    /// The modifier itself: every branch that shrinks uses the limit it is given, and a caller
-    /// that passes none gets 70% (the Settings rows and the tab titles).
+    /// The modifier itself: the two fixed-box branches shrink by the limit they are given (a
+    /// caller that passes none, the tab titles, gets the shared one), and the branch for a row
+    /// that can grow (the Settings rows) never shrinks.
     @Test func theModifierShrinksByTheLimitItIsGiven() throws {
         let rule = try LabelFitTests.code("Components/LabelFit.swift")
         let start = try #require(rule.range(of: "private struct LabelFitModifier"))
         let end = try #require(rule.range(of: "extension View", range: start.upperBound..<rule.endIndex))
         let modifier = rule[start.lowerBound..<end.lowerBound]
-        #expect(modifier.components(separatedBy: ".minimumScaleFactor(minimumScale)").count - 1 == 3, "the three branches that shrink")
-        #expect(modifier.components(separatedBy: ".minimumScaleFactor(").count - 1 == 3, "no branch shrinks by another limit")
+        #expect(modifier.components(separatedBy: ".minimumScaleFactor(minimumScale)").count - 1 == 2, "the two fixed-box branches shrink")
+        #expect(modifier.components(separatedBy: ".minimumScaleFactor(").count - 1 == 2, "no branch shrinks by another limit")
+        // In a fixed box: one word stays on ONE line; several words use at most `maxLines` lines.
+        let oneWord = try #require(modifier.range(of: "if singleWord, maxLines != nil {\n"))
+        let several = try #require(modifier.range(of: "} else if let maxLines {\n"))
+        let oneWordBranch = modifier[oneWord.upperBound..<several.lowerBound]
+        #expect(oneWordBranch.contains(".lineLimit(1)\n"))
+        #expect(oneWordBranch.components(separatedBy: ".lineLimit(").count - 1 == 1)
+        #expect(oneWordBranch.contains(".minimumScaleFactor(minimumScale)"))
+        // Where the row can grow (no maxLines) the label never shrinks and has no line limit: it
+        // wraps at full size (the owner's choice C of 2026-12-19, the full wrap).
+        let free = try #require(modifier.range(of: "} else {\n", options: .backwards))
+        let severalBranch = modifier[several.upperBound..<free.lowerBound]
+        #expect(severalBranch.contains(".lineLimit(maxLines)\n"))
+        #expect(severalBranch.components(separatedBy: ".lineLimit(").count - 1 == 1)
+        #expect(severalBranch.contains(".minimumScaleFactor(minimumScale)"))
+        #expect(severalBranch.contains(".multilineTextAlignment(alignment)"))
+        let freeBranch = modifier[free.upperBound...]
+        #expect(freeBranch.contains(".multilineTextAlignment(alignment)"))
+        #expect(freeBranch.contains(".fixedSize(horizontal: false, vertical: true)"))
+        #expect(!freeBranch.contains("minimumScaleFactor"))
+        #expect(!freeBranch.contains("lineLimit"))
+        #expect(modifier.components(separatedBy: "if singleWord").count - 1 == 1, "one word matters only in a fixed box")
+        #expect(modifier.contains("if singleWord, maxLines != nil {"))
         #expect(!modifier.contains("LabelFit.minimumScale"))
         #expect(!modifier.contains("tileMinimumScale"))
-        #expect(rule.contains("minimumScale: CGFloat = LabelFit.minimumScale\n"), "a caller that passes no limit keeps 70%")
+        #expect(rule.contains("minimumScale: CGFloat = LabelFit.minimumScale\n"), "a caller that passes no limit gets the shared one")
         #expect(rule.contains("minimumScale: minimumScale\n"), "the given limit reaches the modifier")
     }
 
     /// Every Text of the three tiles on both screens is bound by the tile limit: the number by
     /// `.minimumScaleFactor(LabelFit.tileMinimumScale)`, every caption by its `labelFit` call
-    /// carrying `minimumScale: LabelFit.tileMinimumScale`. No Text keeps the 70% limit.
+    /// carrying `minimumScale: LabelFit.tileMinimumScale`. No Text has a limit of its own.
     @Test(arguments: [
         ("Views/Trips/TripSessionView.swift", "private func startEndTripButton(", "private func performEndTrip(", 3),
         ("Views/Trips/LicensePlateGameView.swift", "private func startEndGameButton(", ".alert(\"End Game\".localized", 5),
@@ -197,7 +219,7 @@ struct LabelFitTileTests {
             let limited = part.components(separatedBy: limit).count - 1
             #expect(fits == captions, "\(name): one labelFit per caption")
             #expect(limited == fits, "\(name): every labelFit carries the tile limit")
-            #expect(!part.contains("LabelFit.minimumScale"), "\(name): nothing keeps the 70% limit")
+            #expect(!part.contains("LabelFit.minimumScale"), "\(name): the tiles name their own limit")
             // Each labelFit call carries the limit inside its own parentheses.
             var rest = part[...]
             while let call = rest.range(of: ".labelFit(") {
@@ -210,7 +232,9 @@ struct LabelFitTileTests {
         }
     }
 
-    @Test func theSettingsRowsAndTabTitlesKeepSeventyPercent() throws {
+    /// A Settings row can grow, so its title passes no `maxLines` and wraps at full size. A tab
+    /// cannot, so its title names one line and shrinks. Neither passes a limit of its own.
+    @Test func theSettingsRowTitlesWrapAndTheTabTitlesShrinkOnOneLine() throws {
         let settings = try LabelFitTests.code("Components/SettingsComponents.swift")
         #expect(settings.contains(".labelFit(for: title, alignment: .leading)\n"))
         #expect(!settings.contains("tileMinimumScale"))
@@ -218,6 +242,6 @@ struct LabelFitTileTests {
 
         let game = try LabelFitTests.code("Views/Trips/LicensePlateGameView.swift")
         let tabs = try #require(game.range(of: "ForEach(Tab.allCases) { tab in"))
-        #expect(game[tabs.upperBound...].contains(".labelFit(for: tab.title)\n"), "the tab title calls labelFit without a minimumScale")
+        #expect(game[tabs.upperBound...].contains(".labelFit(for: tab.title, maxLines: 1)\n"), "the tab title: one line, no limit of its own")
     }
 }

@@ -1489,7 +1489,7 @@ struct LicensePlateGameView: View {
                         Text(tab.title)
                             .font(.system(.headline, design: .rounded))
                             .fontWeight(.semibold)
-                            .labelFit(for: tab.title)
+                            .labelFit(for: tab.title, maxLines: 1)
                     }
                     .padding(.vertical, 14)
                     .frame(maxWidth: .infinity)

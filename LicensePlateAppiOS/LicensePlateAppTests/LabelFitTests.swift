@@ -2,9 +2,10 @@
 //  LabelFitTests.swift
 //  LicensePlateAppTests
 //
-//  The label-fit rule (owner 2026-12-18): a label in a fixed width shrinks if it is one word and
-//  wraps if it has several. `LabelFit.isSingleWord` decides which; the source checks pin that the
-//  places the owner named call the shared modifier (a layout cannot be unit-tested).
+//  The label-fit rule (owner 2026-12-18 and 2026-12-19): a label is never cut. Where its row can
+//  grow it wraps at full size; in a box of a fixed size it shrinks, one word on one line.
+//  `LabelFit.isSingleWord` tells one word from several; the source checks pin that the places the
+//  owner named call the shared modifier (a layout cannot be unit-tested).
 //
 
 import Foundation
@@ -30,8 +31,8 @@ struct LabelFitTests {
         #expect(LabelFit.isSingleWord(text) == expected)
     }
 
-    @Test func shrinkGoesDownToSeventyPercent() {
-        #expect(LabelFit.minimumScale == 0.7)
+    @Test func aLabelInAFixedBoxMayShrinkWithoutAPracticalLimit() {
+        #expect(LabelFit.minimumScale > 0 && LabelFit.minimumScale <= 0.1, "no practical limit: a label is never cut")
     }
 
     /// The source of `file` with comment lines removed, so a check matches code only.
@@ -51,7 +52,7 @@ struct LabelFitTests {
         let row = source[start.upperBound..<end.lowerBound]
 
         let title = try #require(row.range(of: "Text(title)"))
-        let fit = try #require(row.range(of: ".labelFit(for: title, alignment: .leading)"), "the title follows the rule")
+        let fit = try #require(row.range(of: ".labelFit(for: title, alignment: .leading)\n"), "the title follows the rule, with no line limit")
         let description = try #require(row.range(of: "Text(description)"))
         #expect(title.upperBound <= fit.lowerBound && fit.upperBound <= description.lowerBound,
                 "the rule is on the title, not the description")

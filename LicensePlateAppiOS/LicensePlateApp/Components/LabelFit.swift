@@ -2,25 +2,29 @@
 //  LabelFit.swift
 //  LicensePlateApp
 //
-//  One rule for a label that must stay inside a fixed width (owner 2026-12-18): a label of ONE
-//  word cannot wrap, so it may shrink (one line, down to `LabelFit.minimumScale` of its size);
-//  a label of SEVERAL words wraps onto more lines instead of being cut. Used by the Settings
-//  rows, the three tiles of the trip and game screens, and the game screen's tabs. In the three
-//  tiles the words and numbers shrink as far as needed (`LabelFit.tileMinimumScale`) and are
-//  never cut (owner 2026-12-18); elsewhere the limit stays `LabelFit.minimumScale`.
+//  One rule for a label (owner 2026-12-18 and 2026-12-19): a label is never cut.
+//  - Where the row can grow taller (a Settings row): the label keeps its FULL size and wraps
+//    onto as many lines as it needs. A single long word is broken by the system across lines
+//    (the owner's choice C of 2026-12-19, the full wrap: a title shrunk small is of no use to
+//    the person who chose a large text size).
+//  - In a box of a fixed size (the three tiles of the trip and game screens, the game screen's
+//    tabs): one word stays on one line, several words use at most `maxLines` lines, and the
+//    label shrinks as far as it needs.
 //
 
 import SwiftUI
 
 nonisolated enum LabelFit {
 
-    /// How far a one-word label may shrink to stay on one line.
-    static let minimumScale: CGFloat = 0.7
+    /// How far a label in a fixed box may shrink. Owner 2026-12-18: a label is never cut; it
+    /// takes the largest size that fits. 0.1 is "no practical limit": `minimumScaleFactor` must
+    /// be above 0, and SwiftUI shrinks only as far as needed. (It was 0.7 at first; a word then
+    /// ended in "…" at the large text sizes.)
+    static let minimumScale: CGFloat = 0.1
 
-    /// Owner 2026-12-18: the words and numbers in the three tiles of the trip and game screens
-    /// are never cut; they take the largest size that fits their tile. 0.1 is "no practical
-    /// limit": `minimumScaleFactor` must be above 0, and SwiftUI shrinks only as far as needed.
-    static let tileMinimumScale: CGFloat = 0.1
+    /// The limit the three tiles of the trip and game screens name at their call sites: the
+    /// same value, kept as its own name so the tiles' rule can be read where it is used.
+    static let tileMinimumScale: CGFloat = minimumScale
 
     /// Whether `text` is a single word: after trimming the ends, it has no breaking whitespace
     /// inside (space, tab, newline). A non-breaking space (U+00A0, U+202F, as in French "Quoi ?")
@@ -46,15 +50,6 @@ private struct LabelFitModifier: ViewModifier {
             content
                 .lineLimit(1)
                 .minimumScaleFactor(minimumScale)
-        } else if singleWord {
-            // Where the row can grow, the label keeps its full line height: it shrinks only
-            // when the WIDTH is too small. Without this a List row squeezed every label that
-            // was allowed to shrink (seen on the simulator 2026-12-18: "Profile" and "Friends"
-            // came out smaller than "Family" with room to spare).
-            content
-                .lineLimit(1)
-                .minimumScaleFactor(minimumScale)
-                .fixedSize(horizontal: false, vertical: true)
         } else if let maxLines {
             // A tile of a fixed height: wrap, but stay inside it. Without the limit a caption of
             // several words grew past the tile (seen on the simulator 2026-12-18: "JUEGO
@@ -64,6 +59,9 @@ private struct LabelFitModifier: ViewModifier {
                 .minimumScaleFactor(minimumScale)
                 .multilineTextAlignment(alignment)
         } else {
+            // Where the row can grow: full size, as many lines as needed, one word or several.
+            // No `minimumScaleFactor` here: a self-sizing List row shrinks every label that is
+            // allowed to shrink, even with room to spare (seen on the simulator 2026-12-18).
             content
                 .multilineTextAlignment(alignment)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,13 +70,13 @@ private struct LabelFitModifier: ViewModifier {
 }
 
 extension View {
-    /// Applies the label-fit rule for `text` (the string this view shows): one word shrinks on
-    /// one line, several words wrap with `alignment`. `maxLines` is for a label inside a box of
-    /// a fixed height (a tile): several words then wrap onto at most that many lines and may
-    /// shrink like a single word, so the label never draws outside its box. Leave it nil where
-    /// the row can grow taller. `minimumScale` is how far the label may shrink: the default
-    /// `LabelFit.minimumScale` (70%); the three tiles of the trip and game screens pass
-    /// `LabelFit.tileMinimumScale` so their words are never cut.
+    /// Applies the label-fit rule for `text` (the string this view shows). Leave `maxLines` nil
+    /// where the row can grow taller: the label then keeps its full size and wraps with
+    /// `alignment`. Give `maxLines` for a label inside a box of a fixed size (a tile, a tab): one
+    /// word stays on one line, several words wrap onto at most that many lines, and the label
+    /// shrinks as far as it needs, so it never draws outside its box and is never cut.
+    /// `minimumScale` is how far it may shrink there: by default `LabelFit.minimumScale`, no
+    /// practical limit.
     func labelFit(
         for text: String,
         alignment: TextAlignment = .center,
@@ -140,7 +138,7 @@ extension View {
                 Text(caption)
                     .font(.system(.caption, design: .rounded))
                     .fontWeight(.semibold)
-                    .labelFit(for: caption)
+                    .labelFit(for: caption, maxLines: 2, minimumScale: LabelFit.tileMinimumScale)
             }
             .foregroundStyle(.white)
             .padding(.vertical, 12)
@@ -242,7 +240,30 @@ private struct LabelFitTileRowsPreview: View {
             description: "Set default countries, tracking, and voice settings for new trips and games",
             icon: "plus.circle.fill"
         ) {}
+        SettingNavigationRow(
+            title: "Acknowledgements",
+            description: "Open source libraries and SDKs we use",
+            icon: "doc.text.fill"
+        ) {}
     }
     .listStyle(.insetGrouped)
     .frame(width: 300)
+}
+
+#Preview("Label fit: settings rows, largest text (a long word wraps at full size)") {
+    List {
+        SettingNavigationRow(
+            title: "Acknowledgements",
+            description: "Open source libraries and SDKs we use",
+            icon: "doc.text.fill"
+        ) {}
+        SettingNavigationRow(
+            title: "Profile",
+            description: "Edit username and manage account",
+            icon: "person.crop.circle"
+        ) {}
+    }
+    .listStyle(.insetGrouped)
+    .frame(width: 390, height: 1200)
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
