@@ -507,3 +507,13 @@ I did not check points 2 to 5 of the listing again.
 
 **Seen on the way, not part of this (on the sweep list):** at the largest size the first-find hint on the game screen is cut: "Touchez une plaque pour enregistrer v…".
 
+## 21 and 22 (answered 2026-12-19 (about 10:58 EST))
+
+You wrote: "Commit C as it is.   We can look at it later if we get complaints, but mark choice D, a combo, as the potential change later." and "App Store: Mark a post MVP item to maybe remove the first finds wording, as the points at the end tells you that. The english status bar is fine." and "Label and button sweep: no more before release. Relooking at this post MVP list please."
+
+- **Choice C: committed, `fafb6a0f`.** Your tree holds exactly the tested tree. Closed.
+- **Choice D** (shrink a little first, then wrap): post MVP, a possible later change. SRS L117.
+- **"First finds" wording in a leaderboard row:** post MVP, maybe remove it. SRS L118. Listing point 6 points to it.
+- **English status bar on the iPad pictures:** fine as it is. Listing point 7 closed.
+- **The sweep list:** nothing more before release. Looking at it again is post MVP. SRS L119.
+
