@@ -443,7 +443,7 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 
 **What you will notice.** Nothing on screen. A guest's trip made before the account exists, or a trip the server refused, goes up without you doing anything, and the phone stops hammering the server meanwhile.
 
-**Seen on my simulator (iPhone 17e, dev), same install before and after:** with the server still refusing, 5 refused requests in two minutes and no storm (before: 541 in 76 seconds). Then started again with a working App Check token and not touched: the app set its timer from the stored rows ("in 226 s"), and when it ran the trip was published; I read the trip's record on the dev database, created at that second.
+**Seen on my simulator (iPhone 17e, dev), same install before and after:** with the server still refusing, 5 refused requests in two minutes and no storm (before: 541 in 76 seconds). Then started again with a working App Check token and not touched: the app set its timer from the stored rows ("in 226 s"), and when it ran the trip was published; I read the trip's record on the dev database, created at that second. Eight minutes later, again by itself, the trip's two waiting events were accepted; I read them on the dev database too.
 
 **Side effects, none of them on gameplay or XP:**
 - Rows the server will never accept (a player removed from a trip, an account deleted on another phone) are tried again after a relaunch too, as they already were within one run: at most one refused call per row every 15 minutes while the app is open.
