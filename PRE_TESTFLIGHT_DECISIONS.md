@@ -540,3 +540,24 @@ Not decisions of mine. Nothing was built or applied. Your words and what the rea
 | The change list inside the app | one line pointing to the website's list / the same list in the app | one line | your words name the web page; a second list would be six copies of every sentence and would lag every build |
 | Where consent e-mail changes are listed | their own list / on the Privacy page under section 12 | Privacy section 12 | a parent sees no separate page for them |
 | Texas: where the phone's memory of "child path" lives | a new record for Apple's answer / the one age record the app already has | the one age record | one source of truth; nothing Apple sent is kept |
+
+
+## Your message on the sign-in list, the one push, 13 with a home state, and Apple's path (2026-12-19 (about 17:17 EST))
+
+Your decisions, in your words: "Sign in list: yes, push to private instead." "I want whatever is left to build before we push." "Let's go with 13 as the default … Lets instead make a way to support it by location. To accomplish we must Home State/Province, when we ask Age. That info I want saved on the Profile … State should be included when profile is saved on our servers. Lets use apples code path now." And your new standing rule: "Everything going forward should use the minimal amount of changes to get the job done."
+
+- **The 18 line is off.** Nothing of it was built. No wipe of users is needed.
+- **Home state and Apple's path:** the smallest design is in `.claude/studies/2026-12-19/home-state-and-apple-path-design.md`. Nothing is built. It waits for your yes and four answers (SRS L110, L47).
+- **The reason sentence and the child-voice texts:** with the line at 13 they stay as they are.
+
+**Choices of mine inside the design (they take effect only with your yes):**
+
+| Question | Options | I chose | Why |
+|---|---|---|---|
+| Where the home state is kept on the phone | on the saved player record (a new data version, over 100 lines) / next to the age answer | next to the age answer | the age is asked before an account exists; no data version change |
+| A table now, or only store the place | store only / one table where every place gives 13 | the table | your words: "a way to support it by location"; about 25 lines; nothing visible changes |
+| When the place is cleared | it stays on the phone after sign-out / it is cleared with the age answer and carried at three spots | cleared with the age answer | a shared phone starts empty, and account deletion leaves nothing behind; 6 lines |
+| A member who is marked as a child later | leave the place on the server / the phone removes it at its next profile save / the server removes it | the phone removes it | no server change; the surer server delete can ride with your 1 B change |
+| When Apple is asked | when the age screen appears / at Continue | at Continue, only for a pick of 13 or older, with a time limit | fewer system sheets; Apple can never block the screen |
+| Apple says under 13 but the pick was older | record "under 13" directly / refuse the pick and ask again / change the server | refuse the pick and ask again | a child answer without the month they turn 13 can never be approved by a parent; no server change |
+
