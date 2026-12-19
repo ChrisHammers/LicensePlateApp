@@ -281,13 +281,21 @@ struct QuickSoloStartView: View {
                 // form asked the age a second time. Same carry as
                 // `FirebaseAuthService.signOutAndCreateAnonymous()`.
                 let ageAnswer = await MainActor.run {
-                    (category: AgeGateStore.shared.category, ageOutYearMonth: AgeGateStore.shared.ageOutYearMonth)
+                    (
+                        category: AgeGateStore.shared.category,
+                        ageOutYearMonth: AgeGateStore.shared.ageOutYearMonth,
+                        homeRegionId: AgeGateStore.shared.homeRegionId
+                    )
                 }
                 try? await authService.signOut()
                 try? authService.resetLocalUserToGuest()
                 await MainActor.run {
                     if let category = ageAnswer.category, !AgeGateStore.shared.isResolved {
-                        AgeGateStore.shared.recordAnswer(category, ageOutYearMonth: ageAnswer.ageOutYearMonth)
+                        AgeGateStore.shared.recordAnswer(
+                            category,
+                            ageOutYearMonth: ageAnswer.ageOutYearMonth,
+                            homeRegionId: ageAnswer.homeRegionId
+                        )
                     }
                 }
             }

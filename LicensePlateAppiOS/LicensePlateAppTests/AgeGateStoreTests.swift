@@ -309,10 +309,14 @@ struct AgeGateStoreTests {
         vm.recordShown()
         vm.selectedBirthYear = 2014
         vm.selectedBirthMonth = 3
+        vm.selectedHomeCountry = .country(.unitedStates)
+        vm.selectedHomeRegionId = "us-tx"
         #expect(vm.submit() == true)
 
         #expect(store.category == .under13)
         #expect(store.hasPendingChildDeclaration == true)
+        // SRS L110: the home place chosen with the answer is kept beside it.
+        #expect(store.homeRegionId == "us-tx")
         // FR-110(a): the under-13 answer captured the marker at the one moment the
         // inputs existed.
         #expect(store.ageOutYearMonth == 202703)
@@ -328,15 +332,19 @@ struct AgeGateStoreTests {
             #expect(!values.contains("3"))
             #expect(!values.contains("under13"))
             #expect(!values.contains("teen_adult"))
+            // SRS L110: nor the home place.
+            #expect(!values.contains("us-tx"))
+            #expect(!values.contains { $0.localizedCaseInsensitiveContains("texas") })
         }
         // Minimization: no raw birth month/year key in the persisted store — only the
-        // category, timestamp, declaration flag, and the FR-110 marker.
+        // category, timestamp, declaration flag, the FR-110 marker and the home place.
         let persistedKeys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("ageGate.") }
         #expect(Set(persistedKeys).isSubset(of: [
             AgeGateStoreKeys.category,
             AgeGateStoreKeys.answeredAt,
             AgeGateStoreKeys.pendingChildDeclaration,
             AgeGateStoreKeys.ageOutYearMonth,
+            AgeGateStoreKeys.homeRegionId,
         ]))
     }
 
@@ -350,6 +358,7 @@ struct AgeGateStoreTests {
         )
         vm.selectedBirthYear = 1990
         vm.selectedBirthMonth = 6
+        vm.selectedHomeCountry = .elsewhere
         #expect(vm.submit() == true)
         #expect(store.category == .teenAdult)
         #expect(store.ageOutYearMonth == nil)
@@ -378,7 +387,9 @@ struct AgeGateStoreTests {
         #expect(store.ageOutYearMonth == 202703)
     }
 
-    @Test func viewModelRequiresBothSelections() {
+    /// Month, year and — SRS L110 — the home place: a country, and its state or province
+    /// unless the player lives somewhere else.
+    @Test func viewModelRequiresEverySelection() {
         let (store, _) = makeStore()
         let spy = AnalyticsSpy()
         let vm = AgeGateViewModel(
@@ -391,6 +402,12 @@ struct AgeGateStoreTests {
         #expect(vm.canContinue == false)
         #expect(vm.submit() == false)
         vm.selectedBirthMonth = 3
+        #expect(vm.canContinue == false)
+        #expect(vm.submit() == false)
+        vm.selectedHomeCountry = .country(.canada)
+        #expect(vm.canContinue == false)
+        #expect(vm.submit() == false)
+        vm.selectedHomeRegionId = "ca-qc"
         #expect(vm.canContinue == true)
         #expect(store.isResolved == false)
     }

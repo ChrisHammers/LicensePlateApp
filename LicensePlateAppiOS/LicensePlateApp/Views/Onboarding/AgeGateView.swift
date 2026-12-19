@@ -7,6 +7,9 @@
 //  the category and is never stored (D-3). Renders projections only — derivation and
 //  persistence live in AgeGateViewModel / AgeGateStore.
 //
+//  SRS L110 (owner 2026-12-19): the same card asks the home country, then the home state
+//  or province. Same neutral shape as month and year: no default selection.
+//
 
 import SwiftUI
 
@@ -132,6 +135,41 @@ struct AgeGateView: View {
                 )
             }
 
+            menuRow(
+                label: "age_gate.country_label".localized,
+                value: viewModel.selectedHomeCountryName ?? "age_gate.country_placeholder".localized,
+                hint: "age_gate.picker_hint_country".localized
+            ) {
+                Picker("age_gate.country_label".localized, selection: $viewModel.selectedHomeCountry) {
+                    Text("age_gate.country_placeholder".localized)
+                        .tag(AgeGateHomeCountry?.none)
+                    ForEach(viewModel.homeCountryOptions) { country in
+                        Text(verbatim: viewModel.countryName(country))
+                            .tag(AgeGateHomeCountry?.some(.country(country)))
+                    }
+                    Text("age_gate.country_elsewhere".localized)
+                        .tag(AgeGateHomeCountry?.some(.elsewhere))
+                }
+            }
+
+            // Shown once a country with a list is chosen ("Somewhere else" has none).
+            if !viewModel.homeRegionOptions.isEmpty {
+                menuRow(
+                    label: "age_gate.region_label".localized,
+                    value: viewModel.selectedHomeRegionName ?? "age_gate.region_placeholder".localized,
+                    hint: "age_gate.picker_hint_region".localized
+                ) {
+                    Picker("age_gate.region_label".localized, selection: $viewModel.selectedHomeRegionId) {
+                        Text("age_gate.region_placeholder".localized)
+                            .tag(String?.none)
+                        ForEach(viewModel.homeRegionOptions) { region in
+                            Text(verbatim: region.displayName)
+                                .tag(String?.some(region.id))
+                        }
+                    }
+                }
+            }
+
             Text("age_gate.privacy_note".localized)
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
@@ -140,6 +178,53 @@ struct AgeGateView: View {
         .padding()
         .background(Color.Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal)
+    }
+
+    /// A label with its menu of choices. Side by side when both fit on one line; the menu
+    /// under the label when they do not (a long name, large text). The shown choice is
+    /// plain text, so it wraps and the row grows: nothing is cut at any text size.
+    private func menuRow<Options: View>(
+        label: String,
+        value: String,
+        hint: String,
+        @ViewBuilder options: () -> Options
+    ) -> some View {
+        let title = Text(label)
+            .font(.system(.body, design: .rounded))
+            .fontWeight(.semibold)
+            .foregroundStyle(Color.Theme.primaryBlue)
+        let menu = Menu {
+            options()
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: value)
+                    .font(.system(.body))
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(.footnote).weight(.medium))
+                    .accessibleDecorative()
+            }
+            .foregroundStyle(Color.Theme.primaryBlue)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityHint(hint)
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                title
+                Spacer(minLength: 12)
+                // The same inset the month and year pickers above keep at their right edge.
+                menu.padding(.trailing, 12)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                menu
+            }
+        }
     }
 
     private func submit() {

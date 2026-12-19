@@ -4,7 +4,8 @@
 //
 //  COPPA F-6 (FR-27 amended, D-3): device-local record of the neutral age screen's
 //  outcome. Stores ONLY the derived category and the answer timestamp — never the
-//  birth year itself (data minimization). No SwiftData involvement (frozen schema).
+//  birth year itself (data minimization) — and, since SRS L110, the home state or province
+//  chosen on the same screen. No SwiftData involvement (frozen schema).
 //
 //  F-7 consumes `category` / `isResolved` / `answeredAt` for ad/analytics postures;
 //  this store deliberately contains no ad, analytics, location, or paywall logic.
@@ -46,6 +47,10 @@ enum AgeGateStoreKeys {
     /// `AgeGateStore.markKeychainRestoredSession(userId:)`.
     static let keychainRestoredSessionUserId = "ageGate.keychainRestoredSessionUserId"
     static let keychainRestoredSessionHadNoServerRecord = "ageGate.keychainRestoredSessionHadNoServerRecord"
+    /// SRS L110 (owner 2026-12-19): the home state or province chosen with the age answer
+    /// (a `PlateRegion.id`, or `HomeRegion.elsewhereId`). It belongs to the answer it was
+    /// given with: whatever ends the answer removes it.
+    static let homeRegionId = "ageGate.homeRegionId"
 }
 
 /// UserDefaults-backed age-gate state (no SwiftData; follows `FirstSessionState` idiom).
@@ -80,14 +85,18 @@ final class AgeGateStore: ObservableObject {
     /// marker 202703: Feb 2027 child, MARCH 2027 STILL CHILD, Apr 2027 ages out.
     /// Protection runs through the whole birthday month at both ends; flipping either
     /// comparison ages a child out during a month they may still be 12.
+    ///
+    /// SRS L110: `ageLine` is the line for the player's home place (`AgeLinePolicy`). It is
+    /// 13 for every place today, so the case names keep their meaning.
     static func category(
         forBirthMonth birthMonth: Int,
         birthYear: Int,
         currentMonth: Int,
-        currentYear: Int
+        currentYear: Int,
+        ageLine: Int = AgeLinePolicy.defaultAgeLine
     ) -> AgeGateCategory {
         currentYear * 100 + currentMonth
-            > ageOutYearMonth(forBirthMonth: birthMonth, birthYear: birthYear)
+            > ageOutYearMonth(forBirthMonth: birthMonth, birthYear: birthYear, ageLine: ageLine)
             ? .teenAdult
             : .under13
     }
@@ -98,8 +107,12 @@ final class AgeGateStore: ObservableObject {
     /// EQUIVALENT to storing month+year — what is actually minimized is the DAY, which is
     /// never asked for. The reversibility is deliberate and load-bearing (FR-117 shows a
     /// parent the date being confirmed); a year-month is not an identifier.
-    static func ageOutYearMonth(forBirthMonth birthMonth: Int, birthYear: Int) -> Int {
-        (birthYear + 13) * 100 + birthMonth
+    static func ageOutYearMonth(
+        forBirthMonth birthMonth: Int,
+        birthYear: Int,
+        ageLine: Int = AgeLinePolicy.defaultAgeLine
+    ) -> Int {
+        (birthYear + ageLine) * 100 + birthMonth
     }
 
     // MARK: - Read surface (consumed by F-7)
@@ -125,6 +138,13 @@ final class AgeGateStore: ObservableObject {
     /// True once the neutral age screen has been answered on this device.
     var isResolved: Bool {
         category != nil
+    }
+
+    /// SRS L110: the home state or province chosen with the current age answer, or `nil`
+    /// (no answer, or an answer recorded without the screen). `isResolved` does not depend
+    /// on it.
+    var homeRegionId: String? {
+        defaults.string(forKey: AgeGateStoreKeys.homeRegionId)
     }
 
     // MARK: - FR-74 retry deterrence (F-30)
@@ -250,13 +270,23 @@ final class AgeGateStore: ObservableObject {
     /// existing `under13` answer is never overwritten by a later `teenAdult` answer
     /// within the same flow lifetime (clearing happens at sign-out; parent correction
     /// flows land in F-8).
+    ///
+    /// SRS L110: `homeRegionId` is the place chosen with this answer. A call without one
+    /// keeps the stored place when the answer stays the same (e.g. FR-26's re-assert) and
+    /// drops it when the answer changes, so a place never outlives the answer it came with.
     func recordAnswer(
         _ newCategory: AgeGateCategory,
         ageOutYearMonth: Int? = nil,
+        homeRegionId: String? = nil,
         at date: Date = .now
     ) {
         if category == .under13, newCategory == .teenAdult {
             return
+        }
+        if let homeRegionId {
+            defaults.set(homeRegionId, forKey: AgeGateStoreKeys.homeRegionId)
+        } else if category != newCategory {
+            defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
         }
         defaults.set(newCategory.rawValue, forKey: AgeGateStoreKeys.category)
         defaults.set(date.timeIntervalSince1970, forKey: AgeGateStoreKeys.answeredAt)
@@ -355,6 +385,7 @@ final class AgeGateStore: ObservableObject {
         defaults.removeObject(forKey: AgeGateStoreKeys.category)
         defaults.removeObject(forKey: AgeGateStoreKeys.answeredAt)
         defaults.removeObject(forKey: AgeGateStoreKeys.pendingChildDeclaration)
+        defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
         revision += 1
     }
 
@@ -470,6 +501,10 @@ final class AgeGateStore: ObservableObject {
     /// Idempotent: re-running it is a no-op on every set.
     func adoptTransferredChildIdentity(userId: String, at date: Date = .now) {
         guard !userId.isEmpty else { return }
+        // SRS L110: the place stored here was chosen by whoever answered the age screen on
+        // this phone, not by the child whose account is adopted. That child's record keeps
+        // the place their own answer gave it.
+        defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
         let plan = DeviceTransferAdoptionPolicy.adoption(
             currentCategory: category,
             isIdentityDetached: isIdentityDetached(userId),
@@ -549,6 +584,7 @@ final class AgeGateStore: ObservableObject {
         defaults.removeObject(forKey: AgeGateStoreKeys.category)
         defaults.removeObject(forKey: AgeGateStoreKeys.answeredAt)
         defaults.removeObject(forKey: AgeGateStoreKeys.pendingChildDeclaration)
+        defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
         if let deadline = AgeGateRetryCooldownPolicy.cooldownDeadline(
             clearedCategory: endedCategory,
             existingDeadline: under13CooldownUntil,

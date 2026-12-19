@@ -447,6 +447,7 @@ class FirebaseAuthService: ObservableObject {
         let store = AgeGateStore.shared
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
+        let homeRegionToCarry = store.homeRegionId
         try? await signOut()
         // SRS L101 (2026-12-17): `signOut()` swallows a failed Firebase sign-out (rare, a
         // Keychain error) and still clears the answer. While the signed-up sign-in is still
@@ -455,7 +456,7 @@ class FirebaseAuthService: ObservableObject {
         // finished) is the one the start check retries at the next start.
         if auth.currentUser != nil {
             if let answerToCarry, !store.isResolved {
-                store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+                store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
             }
             return
         }
@@ -465,7 +466,7 @@ class FirebaseAuthService: ObservableObject {
             try? createFreshLocalGuestUser()
         }
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
         }
         // The child posture for the session that follows (no id, under-13 answer), as the
         // guest door does at its end.
@@ -2279,10 +2280,11 @@ class FirebaseAuthService: ObservableObject {
         let store = AgeGateStore.shared
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
+        let homeRegionToCarry = store.homeRegionId
         try? await signOut()
         try? resetLocalUserToGuest()
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
         }
     }
 
@@ -2306,10 +2308,11 @@ class FirebaseAuthService: ObservableObject {
         let store = AgeGateStore.shared
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
+        let homeRegionToCarry = store.homeRegionId
         try await signOut()
         try resetLocalUserToGuest()
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
         }
         try await signInAnonymously()
     }
@@ -3086,8 +3089,14 @@ class FirebaseAuthService: ObservableObject {
     }
 
     /// Patches only login timestamps — never identity or private contact.
+    ///
+    /// SRS L110: and the home state or province, when `HomeRegionUploadPolicy` allows it. It
+    /// is the answer the player gave on the age screen, not a place captured at login. This
+    /// write runs at every session start behind the same holds as the profile save, so a
+    /// place that could not go with an earlier save (consent not yet given, the 24-hour
+    /// hold, a sign-in to an existing account) goes up at the next start.
     private func updateLoginTimestampsInFirestore(userId: String, loginDate: Date) async throws {
-        let data: [String: Any] = [
+        var data: [String: Any] = [
             "lastDateLoggedIn": Timestamp(date: loginDate),
             "lastUpdated": Timestamp(date: loginDate),
         ]
@@ -3095,6 +3104,9 @@ class FirebaseAuthService: ObservableObject {
             Set(data.keys) == AuthProfileSyncPolicy.loginTimestampFieldKeys,
             "Login tracking must only write AuthProfileSyncPolicy.loginTimestampFieldKeys"
         )
+        if let homeRegionId = HomeRegionUploadPolicy.homeRegionIdToSendNow() {
+            data[HomeRegion.profileFieldKey] = homeRegionId
+        }
         try await db.collection("users").document(userId).setData(data, merge: true)
     }
     
@@ -3636,6 +3648,12 @@ class FirebaseAuthService: ObservableObject {
         // rules refuse any change to it.
         assert(data["createdAt"] == nil, "the creation date is set once by the date step (SRS L104); never written by the profile save")
         data["createdAt"] = nil
+        // SRS L110 (owner 2026-12-19): the home state or province chosen with the age answer
+        // rides this save when `HomeRegionUploadPolicy` allows it (a child's only once consent
+        // is given). Otherwise the field is left out, never deleted.
+        if let homeRegionId = HomeRegionUploadPolicy.homeRegionIdToSendNow() {
+            data[HomeRegion.profileFieldKey] = homeRegionId
+        }
         try await docRef.setData(data, merge: true)
         // SRS L104: the date step starts here, after the profile write, and is not awaited.
         startCreationDateStep(userId: firebaseUID)
