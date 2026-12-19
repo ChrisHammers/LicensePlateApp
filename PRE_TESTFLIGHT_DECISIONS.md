@@ -574,3 +574,29 @@ Your go: "Sign in list: yes, push to private instead." Commit `5685071a`. App co
 | Commit without asking | ask / commit after the whole unit target | commit | your permission of 2026-12-18 for my before-TestFlight items, and your yes on this fix |
 | A check of the rules | trust the reading / run it | ran it on the local emulator | a refused profile save would break every account's save; 7 cases, all passed |
 
+## Home state question (SRS L110), built and committed (2026-12-19 (about 18:33 EST))
+
+Your go: "Yes build", with your four answers. Commit `0770e90c`. App code only; no server change, no deploy. The whole unit target passed (2,660 tests, 0 failed). Pictures: `.claude/studies/2026-12-19/home-state-shots/`.
+
+| Question | Options | I chose | Why |
+|---|---|---|---|
+| The two labels | "Country" and "State or province" / "Home country" and "Home state or province" | the "Home" ones | a family on a road trip must not pick the state the car is in; "home state" is your own word |
+| "Somewhere else" | save nothing / save the value `other` | save `other` | it tells an answered question from one never asked; it names no country |
+| When a child's place is sent | at any child save / only when the phone sees the child in its family | in its family | your word: "if consent is given"; the phone already uses this test for a consented child |
+| When the place goes up | only with a profile save / also at app start | also at app start | a reviewer found that no profile save follows consent, the end of the 24-hour hold, or a sign-in to an existing account; without it the place would stay on the phone |
+| A device set up for another child | keep the place answered on that phone / drop it | drop it | that place was chosen by someone else; the adopted child keeps the place its own answer gave |
+| The table of age lines | store the place only / one table where every place gives 13 | the table | your words: "so we can then change the age-line by the location"; about 25 lines |
+| The two new rows at large text | the system picker (long names were cut) / a row that wraps | the row that wraps | you do not want text cut; checked in three languages at the largest size |
+| The two existing rows (month, year) | fix them with the same helper / leave them | left them | it changes how they look, and you said no more label work before release; it waits for your word |
+| A check of the rules | trust the reading / run it | ran it on the local emulator | 9 cases; it also showed the list problem named below |
+
+**New English texts on the age screen (Spanish and French follow them):**
+- Under the title: "Select the month and year you were born, and where you live."
+- Labels: "Home country", "Home state or province". Placeholders: "Select country", "Select state or province". Last country row: "Somewhere else".
+- Note: "Your birth month and year are used only to set up your experience. We never ask for your full birthday. Your home state or province is saved with your profile."
+
+**Required before release, not built (legal):**
+- The parent's review of a child's data must show the home state (one server line, one app row, a deploy).
+- The parent e-mail, the consent card and Privacy section 12 must name it; "We do not collect a child's location" must be reworded.
+- The list of player records: on the local emulator any registered account could list records by home state, a child's included. This is finding R-1 of today's security report. The fix is a rules change.
+

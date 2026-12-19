@@ -313,7 +313,7 @@ https://www.roadtriproyale.com/fr-CA/privacy
 RoadTrip Royale is a license plate spotting game for passengers on family road trips. Players log plates from 101 states, provinces and territories in the United States, Canada and Mexico.
 
 HOW TO TRY IT WITHOUT AN ACCOUNT
-1. Agree to the safe driving notice, enter an adult age, then choose "Continue as Guest (no account)" and finish the short set-up.
+1. Agree to the safe driving notice, enter an adult age and a home country and state or province, then choose "Continue as Guest (no account)" and finish the short set-up.
 2. Tap Create Trip, then Next, and keep the License Plates game.
 3. Tap any state in the list to log it. Open the map at the top to see it. Tap End to see the trip recap.
 
