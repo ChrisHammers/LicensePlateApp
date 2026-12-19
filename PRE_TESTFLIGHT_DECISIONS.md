@@ -561,3 +561,16 @@ Your decisions, in your words: "Sign in list: yes, push to private instead." "I 
 | When Apple is asked | when the age screen appears / at Continue | at Continue, only for a pick of 13 or older, with a time limit | fewer system sheets; Apple can never block the screen |
 | Apple says under 13 but the pick was older | record "under 13" directly / refuse the pick and ask again / change the server | refuse the pick and ask again | a child answer without the month they turn 13 can never be approved by a parent; no server change |
 
+## Sign-in list to private (SRS L123), built and committed (2026-12-19 (about 17:20 EST))
+
+Your go: "Sign in list: yes, push to private instead." Commit `5685071a`. App code only; no server change, no deploy. The whole unit target passed (2,634 tests, 0 failed).
+
+| Question | Options | I chose | Why |
+|---|---|---|---|
+| The old reader of the public copy | delete it (pre-release rule allows) / leave it | leave it | zero lines changed there, and an entry an earlier build wrote is kept and moved at the next save |
+| The three helpers that built the public copy | keep unused / remove | remove | nothing uses them now; leaving them invites writing the public copy again |
+| An empty list | delete the private rows on every save / write nothing, as before | write nothing | a delete on every save would also run for guests and would wipe the list if a save ever ran right after a local reset |
+| Unlinking the last service comes back at the next load | fix now / fix with the linking feature | with the linking feature | the same flaw existed before; linking is hidden, so no one can reach it; smallest change |
+| Commit without asking | ask / commit after the whole unit target | commit | your permission of 2026-12-18 for my before-TestFlight items, and your yes on this fix |
+| A check of the rules | trust the reading / run it | ran it on the local emulator | a refused profile save would break every account's save; 7 cases, all passed |
+
