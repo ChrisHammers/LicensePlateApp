@@ -519,5 +519,5 @@ You wrote: "Commit C as it is.   We can look at it later if we get complaints, b
 
 ## Your answers on the policy wording and the age line (2026-12-19 (about 11:10 EST))
 
-Not decisions of mine: your words and what I found are in the SRS, L120 (policy) and L110 / L47 (age line). Nothing was applied or built. Two things are open for you there: the wording is app text, so it needs a second TestFlight build; and the age line itself, 14 or 18.
+Not decisions of mine: your words and what I found are in the SRS, L121 (policy) and L110 / L47 (age line). Nothing was applied or built. Two things are open for you there: the wording is app text, so it needs a second TestFlight build; and the age line itself, 14 or 18.
 
