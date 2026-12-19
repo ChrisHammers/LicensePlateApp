@@ -2913,8 +2913,8 @@ class FirebaseAuthService: ObservableObject {
                  }
              }
              
-             // Contact stays local + private/contact; only platform/platformUserId are
-             // serialized to the peer-readable users/{uid} doc (LinkedPlatformFirestore).
+             // The entry stays local + private/contact; nothing of it is serialized to the
+             // peer-readable users/{uid} doc (LinkedPlatformFirestore, SRS L123).
              let platformInfo = LinkedPlatform(
                  platform: platform,
                  platformUserId: linkedUser.uid,
@@ -3514,7 +3514,7 @@ class FirebaseAuthService: ObservableObject {
                     user.email = email
                 }
                 // N3: a phone number is never read back (a stale dev `phoneNumber` here is ignored).
-                // Linked-platform contact is owner-only too (public doc keeps identity only).
+                // The linked-platform list is owner-only too (SRS L123: read from here).
                 user.linkedPlatforms = LinkedPlatformFirestore.merging(
                     user.linkedPlatforms,
                     privateEntries: contact["linkedPlatforms"] as? [[String: Any]]
@@ -3649,7 +3649,7 @@ class FirebaseAuthService: ObservableObject {
     }
 
     /// Writes normalized contact under users/{uid}/private/contact for search indexes,
-    /// plus the owner-only linked-platform contact rows (FR-43).
+    /// plus the owner-only linked-platform rows (FR-43; the whole list since SRS L123).
     /// Non-destructive: a missing local email is omitted (never cleared with null).
     /// N3: no phone number is ever written.
     private func savePrivateContact(for user: AppUser, userId: String) async throws {
@@ -3950,11 +3950,10 @@ class FirebaseAuthService: ObservableObject {
         // `isRegistered: true` onto their own document (item 11 of SRS 3.1.1).
         data["isRegistered"] = Auth.auth().currentUser.map(Self.isCredentialedSession) ?? false
         
-        // Platform identity only; provider email/phone/displayName go to private/contact.
-        // Overwriting the array also migrates legacy docs that still carry those subfields.
-        if !user.linkedPlatforms.isEmpty {
-            data["linkedPlatforms"] = LinkedPlatformFirestore.publicEntries(from: user.linkedPlatforms)
-        }
+        // SRS L123: the list of sign-in services is owner-only. It is never written to this
+        // peer-readable document (the whole list goes to private/contact, see
+        // `savePrivateContact`); the delete removes a copy an earlier build wrote.
+        data["linkedPlatforms"] = FieldValue.delete()
 
         return data
     }
