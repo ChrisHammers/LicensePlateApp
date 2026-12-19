@@ -466,3 +466,44 @@ You wrote: "1. I don't want text to change for hte approval sheet.  It's not wor
 - **App Store pictures:** your go. Two scratch simulators, one at a time, deleted after the shoot.
 - **Competitive game on a small phone (entry 18):** post MVP on your word, with your idea: swipe up to a small header. SRS L116.
 
+## 21. App Store pictures, captured again (2026-12-19 (about 10:43 EST))
+
+Your go: "Yes, do whatever you need for the pictures." Committed as `9290785c` (40 pictures and `AppStore/LISTING.md`). Your private store-kit page shows the new set.
+
+**Which pictures to replace.** Options: (a) only the three the listing named (Spanish iPhone 1 and 3, the Spanish search image); (b) every picture whose screen really changed; (c) all 68. **I chose (b).** I captured all seven screens again in three languages and compared each with the picture of 2026-12-12:
+- Image 1 and 3 changed in every language (the three tiles have one size now; the red tile says FIN in Spanish and French).
+- Image 2 changed in Spanish and French: the place names on the map are now in the app's language ("Dakota del Norte", "Californie").
+- Images 4 to 7 and the English image 2 differ only in made-up dates and a made-up licence number, so the iPhone pictures of 2026-12-12 stay.
+- **iPad: all seven per language are new.** The iPad's status bar shows the date of the capture; a partly replaced set would mix "Dec 12" and "Dec 19".
+- The three search images are new (they hold the game screen). The header and the universal image hold no screen and stay.
+
+**How.** Scratch simulators one at a time, each deleted after its shoot: an iPhone 17 Pro Max, then an iPad. I first used the 13-inch iPad by mistake (the pictures of 2026-12-12 came from the 12.9-inch one, a few points smaller); those captures were not used and I shot again on the 12.9-inch model. The demo build is today's code without the sync change of yesterday evening (L99), which shows nothing on these screens.
+
+**Found on the way, written into the listing as points 6 and 7 (yours to decide):**
+- French iPhone image 3: in the trip leaderboard the first player's name is cut in the middle ("Case…Vous]" for "Casey [Vous]"). It is in the app at the default text size, and it was already in the picture of 2026-12-12. On the sweep list.
+- Every iPad image has an English status bar ("9:41 AM  Sat Dec 19"), also the Spanish and French ones. It comes from the simulator's own language. Small.
+
+I did not check points 2 to 5 of the listing again.
+
+## 22. Settings titles, choice C: built and tested, NOT committed (2026-12-19 (about 10:43 EST))
+
+**ASK: commit?** You chose C ("I agree C for hte full wrap.") and asked to approve before the commit.
+
+**What is in it** (work tree branch `claude/labels-wrap` at `baf97bc9`; patch `.claude/patches/labels-wrap-C.on-9290785c.patch`; five files):
+1. A title in a Settings row (the Settings list, Help & About, the two rows on the Profile) keeps its full size and wraps onto more lines, one word or several. Nothing shrinks there any more.
+2. The game screen's tab titles stay on one line and shrink as far as needed (until now they stopped at 70 % and then ended in "…").
+3. The shared shrink limit is "no practical limit" instead of 70 %. Only the tab titles use it; the three tiles already had it.
+
+**Checked.** Label suites 145 of 145. Whole unit target 2,630 tests, 2,629 passed, 0 failed, 1 skipped by design. One reviewer read it: no fault, five small points, all applied (tests and comments). Simulator (iPhone 17e): Settings, Help & About and the game tabs in English, Spanish and French at the default size, one smaller, the largest ordinary size and the largest size. Not seen: iPad, a real phone, the Profile's two rows.
+
+**What you should look at before you say yes** (pictures 53 to 58 in `.claude/studies/2026-12-18/buttons/`):
+- At the default size and one smaller, nothing changes: every title is on one line in all three languages (picture 55).
+- At the largest ordinary size a long word now breaks with a hyphen at full size: "Acknowledge-ments", "Reconocimien-tos", "Remercie-ments" (picture 56). Today "Acknowledgements" is on one line there, smaller than the other titles (picture 58, seen in English).
+- **At the largest size "Friends" becomes "Friend" and an "s" alone on the next line (picture 53).** Today it is whole on one line, a little smaller. The system finds no hyphen point in "Friends", so it breaks before the last letter. "Amigos" breaks as "Ami-gos"; "Profile", "Family", "Perfil", "Profil", "Amis", "FAQ" stay whole.
+- "Acknowledgements" at the largest size is "Ac-knowl-edge-ments" on four lines at full size (picture 54); today it ends in "Ackno…".
+- Tabs: whole in all three languages at every size; at the largest size "Progression" (the third tab, test builds only) is small (picture 57).
+
+**A choice you have not seen (not built):** shrink a title a little first, down to 70 %, and wrap at full size only when that is not enough. "Friends" would then stay whole as today, and "Acknowledgements" would wrap as in C. It needs more code than C.
+
+**Seen on the way, not part of this (on the sweep list):** at the largest size the first-find hint on the game screen is cut: "Touchez une plaque pour enregistrer v…".
+
