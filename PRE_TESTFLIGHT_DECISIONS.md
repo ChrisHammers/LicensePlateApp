@@ -456,3 +456,13 @@ Three builds were needed; each fault was found by looking at the screen, not by 
 
 **Also found:** the sync timing tests are still unreliable on a busy Mac (two failed in round 1 of 3 when run alone, all passed in the whole run). The change adds no test that waits.
 
+## 17 to 19 (answered 2026-12-19 (about 10:07 EST))
+
+You wrote: "1. I don't want text to change for hte approval sheet.  It's not worth it. 2. I agree C for hte full wrap. 3. I am fine with the tiles staying small text. 4. Yes, do whatever you need for the pictures. 5. Mark as post MVP to maybe have a swipe up to small header."
+
+- **Approval sheet wording (entry 19):** no text changes. The three sentences stay as they are. Closed.
+- **Settings titles (entry 17, the ASK):** choice C: a title in a row that can grow keeps its full size and wraps; nothing shrinks there. Being finished with tests; I ask you once more before it is committed, as you said.
+- **The three tiles (entry 17):** the small text of a long word at the largest sizes stays. No two-line try. Closed.
+- **App Store pictures:** your go. Two scratch simulators, one at a time, deleted after the shoot.
+- **Competitive game on a small phone (entry 18):** post MVP on your word, with your idea: swipe up to a small header. SRS L116.
+
