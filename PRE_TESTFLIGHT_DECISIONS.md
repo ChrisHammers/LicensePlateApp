@@ -521,3 +521,22 @@ You wrote: "Commit C as it is.   We can look at it later if we get complaints, b
 
 Not decisions of mine: your words and what I found are in the SRS, L121 (policy) and L110 / L47 (age line). Nothing was applied or built. Two things are open for you there: the wording is app text, so it needs a second TestFlight build; and the age line itself, 14 or 18.
 
+
+## Your message on the policy changes, the timing and the age line (2026-12-19 (about 14:26 EST))
+
+Not decisions of mine. Nothing was built or applied. Your words and what the readers found are in the SRS: L110 (age line), L47 (Texas), L121 (policy wording and timing), L122 (change list), L123 (sign-in services readable by other players).
+
+- **Age line:** you named the number: "Lets change the age line to 18". The scope with every side effect is in `.claude/studies/2026-12-19/age-18-and-texas-design.md`, section A. It waits for your yes. Size: 8 to 12 working days.
+- **Texas:** "Yes, I want the texas support in now. But we need to design it first." The design is section B of the same file, checked against the law, Apple's documents and the code. Four choices are yours (T1 to T4). Size: 6 to 9 working days for the app, 1 to 2 days on your iPhone.
+- **Timing of the policy wording:** open again on your question. One push (everything first) or the first TestFlight now with today's build.
+- **Change list:** your new standing rule. Design in SRS L122. One choice of mine there: the app shows one line that points to the website's list, so the list exists once.
+- **Sign-in services:** an easy fix (app only, about 20 to 30 lines). It waits for your go, because it is app code.
+
+**Choices of mine inside these proposals (they take effect only with your yes):**
+
+| Question | Options | I chose | Why |
+|---|---|---|---|
+| The stored reason code `child_turned_13` at an 18 line | keep the name and change only the shown text / rename it | rename it | a consent record should not say 13 when the line is 18; under half a day |
+| The change list inside the app | one line pointing to the website's list / the same list in the app | one line | your words name the web page; a second list would be six copies of every sentence and would lag every build |
+| Where consent e-mail changes are listed | their own list / on the Privacy page under section 12 | Privacy section 12 | a parent sees no separate page for them |
+| Texas: where the phone's memory of "child path" lives | a new record for Apple's answer / the one age record the app already has | the one age record | one source of truth; nothing Apple sent is kept |
