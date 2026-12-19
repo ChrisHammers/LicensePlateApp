@@ -1,6 +1,6 @@
 # RoadTrip Royale: App Store listing
 
-Written 2026-12-12 for the first App Store version. Paste each block into the field named above it. Every limit was counted. Every claim was read in the code of 2026-12-12.
+Written 2026-12-12 for the first App Store version. Paste each block into the field named above it. Every limit was counted. Every claim was read in the code of 2026-12-12. Images captured again on 2026-12-19: see point 1 at the end.
 
 ## Images
 
@@ -343,8 +343,10 @@ You type these yourself: the review contact (name, phone, e-mail) and the two de
 
 ## Fix or decide before you submit
 
-1. **Spanish, iPhone:** the red button shows "TERMI…" because "Terminar" does not fit. It is in the app, so it is also in Spanish iPhone images 1 and 3 and in the Spanish search image. After a fix, those three need a new capture.
+1. **Spanish, iPhone: FIXED 2026-12-18, new captures 2026-12-19.** The red button said "TERMI…". It now says FIN, and the three tiles are never cut (commits `e2c4efd0`, `37d7ea51`, `dddd1e35`). Captured again from the code of 2026-12-19, in all three languages because the tiles changed size everywhere: iPhone images 1 and 3 and the three search images, and Spanish and French iPhone image 2 (the place names on the map are now in the app's language). iPhone images 4 to 7 and English iPhone image 2 are the captures of 2026-12-12; a new capture differs only in made-up dates. All seven iPad images per language are new: the iPad's status bar shows the date of the capture, so the set was replaced whole.
 2. **Rank numbers:** the license card shows level 5 at 2,140 XP. That follows your uncommitted `ProgressionCatalog.v1.json`. With the committed numbers it would be level 2.
 3. **Membership wording:** the paywall says "Premium benefits coming soon", and iPad image 5 shows the milestone "Living Royale: Become a Royale member", which nobody can reach yet. Apple can reject unfinished features (my reading of guideline 2.1).
 4. **Website:** it says "Available on iPhone". The app also runs on iPad, and these images show it.
 5. **Privacy Policy, section 2:** it describes signing in with Google or Apple. Both buttons are hidden in this version.
+6. **French, iPhone image 3 (found 2026-12-19):** in the trip leaderboard the first player's name is cut in the middle ("Case…Vous]" for "Casey [Vous]"). It is in the app, and it was already in the image of 2026-12-12. English and Spanish show the whole name.
+7. **Spanish and French iPad images (found 2026-12-19):** the status bar at the top reads "9:41 AM  Sat Dec 19" in English in every iPad image, also the Spanish and French ones. It comes from the simulator's own language, not from the app, and it was the same on 2026-12-12 ("Sat Dec 12"). Small; your call whether it needs a new capture.
