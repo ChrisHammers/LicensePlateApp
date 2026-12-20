@@ -48,6 +48,8 @@ import {
   locationPayloadRetentionDays,
   sessionEndedAtMillis,
   stripLocationPayloadKeys,
+  stripLocationFromPlayerEvents,
+  LOCATION_AGING_EVENT_PAGE_SIZE,
 } from "./locationPayloadAging";
 
 function db(): FakeFirestore {
@@ -321,5 +323,118 @@ describe("OD-3 location-aging window plumbing", () => {
 
     process.env.LOCATION_PAYLOAD_RETENTION_DAYS = "   ";
     expect(locationPayloadRetentionDays()).toBe(LOCATION_PAYLOAD_RETENTION_DAYS_DEFAULT);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SRS L121, point 1 B: the place on a player's earlier finds, removed at the mark
+// ---------------------------------------------------------------------------
+
+describe("L121 1 B: the place on the finds of a player who is marked as a child", () => {
+  /** A find by `actorId` with a place and the server-stamped ledger. */
+  function seedFindBy(sessionId: string, eventId: string, actorId: string): void {
+    db().seed(`trip_sessions/${sessionId}/activity_events/${eventId}`, {
+      sessionId,
+      kind: "region_found",
+      actorId,
+      payload: {
+        regionId: "CA",
+        gameInstanceId: "game-1",
+        participantId: actorId,
+        inputMethod: "manual",
+        xpDayKey: "2023-04-02",
+        lateReplay: "true",
+        serverCommittedAt: "1680400000",
+        locationLatitude: "37.775",
+        locationLongitude: "-122.418",
+        locationTimestamp: "1680400000",
+      },
+    });
+  }
+
+  it("removes the place from the player's finds in every trip, live or ended, and keeps every other key", async () => {
+    seedSession("live-trip", null);
+    seedSession("ended-trip", RECENT);
+    seedFindBy("live-trip", "evt-1", "kid");
+    seedFindBy("ended-trip", "evt-2", "kid");
+
+    const stripped = await stripLocationFromPlayerEvents(asFirestore(db()), "kid");
+
+    expect(stripped).toBe(2);
+    for (const path of [
+      "trip_sessions/live-trip/activity_events/evt-1",
+      "trip_sessions/ended-trip/activity_events/evt-2",
+    ]) {
+      expect(payloadAt(path)).toEqual({
+        regionId: "CA",
+        gameInstanceId: "game-1",
+        participantId: "kid",
+        inputMethod: "manual",
+        xpDayKey: "2023-04-02",
+        lateReplay: "true",
+        serverCommittedAt: "1680400000",
+      });
+    }
+  });
+
+  it("leaves every other player's finds in the same trip exactly as they were", async () => {
+    seedSession("shared-trip", null);
+    seedFindBy("shared-trip", "evt-kid", "kid");
+    seedFindBy("shared-trip", "evt-parent", "parent");
+    const before = JSON.stringify(payloadAt("trip_sessions/shared-trip/activity_events/evt-parent"));
+
+    const stripped = await stripLocationFromPlayerEvents(asFirestore(db()), "kid");
+
+    expect(stripped).toBe(1);
+    expect(JSON.stringify(payloadAt("trip_sessions/shared-trip/activity_events/evt-parent"))).toBe(
+      before
+    );
+    expect(payloadAt("trip_sessions/shared-trip/activity_events/evt-parent").locationLatitude).toBe(
+      "37.775"
+    );
+    expect(db().writeCount).toBe(1);
+  });
+
+  it("does not write an event of the player that carries no place, and a repeat run writes nothing", async () => {
+    seedSession("trip", null);
+    seedFindBy("trip", "evt-1", "kid");
+    seedGameEndedEvent("trip", "evt-end");
+    db().store.get("trip_sessions/trip/activity_events/evt-end")!.actorId = "kid";
+
+    expect(await stripLocationFromPlayerEvents(asFirestore(db()), "kid")).toBe(1);
+    expect(db().writeCount).toBe(1);
+    expect(payloadAt("trip_sessions/trip/activity_events/evt-end")).toEqual({
+      gameInstanceId: "game-1",
+      membersAtGameEnd: "2",
+    });
+
+    expect(await stripLocationFromPlayerEvents(asFirestore(db()), "kid")).toBe(0);
+    expect(db().writeCount).toBe(1);
+  });
+
+  it("reaches every find when one batch cannot hold them all", async () => {
+    seedSession("long-trip", null);
+    // More than the 500 writes one batch may hold, so a step that never commits in between
+    // fails here (the real limit is checked on the emulator, outside this suite).
+    const total = 2 * LOCATION_AGING_EVENT_PAGE_SIZE + 7;
+    for (let i = 0; i < total; i += 1) {
+      seedFindBy("long-trip", `evt-${String(i).padStart(4, "0")}`, "kid");
+    }
+
+    expect(await stripLocationFromPlayerEvents(asFirestore(db()), "kid")).toBe(total);
+    for (let i = 0; i < total; i += 1) {
+      const payload = payloadAt(
+        `trip_sessions/long-trip/activity_events/evt-${String(i).padStart(4, "0")}`
+      );
+      expect(payload.locationLatitude).toBeUndefined();
+      expect(payload.regionId).toBe("CA");
+    }
+  });
+
+  it("writes nothing for a player with no events", async () => {
+    seedSession("trip", null);
+    seedFindBy("trip", "evt-1", "parent");
+    expect(await stripLocationFromPlayerEvents(asFirestore(db()), "kid")).toBe(0);
+    expect(db().writeCount).toBe(0);
   });
 });

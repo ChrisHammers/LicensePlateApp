@@ -372,6 +372,43 @@ describe("setFamilyMemberChildStatusFlow", () => {
     expect(db.store.get("users/kid")!.activeFamilyId).toBe("fam1");
   });
 
+  // SRS L121, point 1 B: the mark removes the place from the member's earlier finds.
+  it("set-true removes the place from the marked member's earlier finds and from nobody else's", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    db.seed("trip_sessions/t1", { name: "Summer", canonicalStatus: "ended", canonicalEndedAt: 1 });
+    const findBy = (actorId: string) => ({
+      sessionId: "t1",
+      kind: "region_found",
+      actorId,
+      payload: {
+        regionId: "CA",
+        gameInstanceId: "g1",
+        participantId: actorId,
+        serverCommittedAt: "1680400000",
+        locationLatitude: "37.775",
+        locationLongitude: "-122.418",
+        locationTimestamp: "1680400000",
+      },
+    });
+    db.seed("trip_sessions/t1/activity_events/find-kid", findBy("kid"));
+    db.seed("trip_sessions/t1/activity_events/find-cap", findBy("cap"));
+
+    const result = await setFamilyMemberChildStatusFlow(asFirestore(db), baseInput, stubDeps([]));
+    expect(result.success).toBe(true);
+
+    expect(db.store.get("trip_sessions/t1/activity_events/find-kid")!.payload).toEqual({
+      regionId: "CA",
+      gameInstanceId: "g1",
+      participantId: "kid",
+      serverCommittedAt: "1680400000",
+    });
+    expect(db.store.get("trip_sessions/t1/activity_events/find-cap")!.payload).toEqual(
+      findBy("cap").payload
+    );
+  });
+
   it("set-true is retry-safe: a second run finds nothing left to clean and reuses the request", async () => {
     const db = new FakeFirestore();
     seedFamily(db);

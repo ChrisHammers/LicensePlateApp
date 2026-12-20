@@ -9,10 +9,11 @@
  * ago than the OD-3 window, this sweep strips the location keys off its events and leaves
  * everything else exactly as it was.
  *
- * In practice this is an ADULT-account job: FR-33/75/76 mean a child's events never carry
- * location at all (the client does not send it and the server strips it if they do). The job
- * is age-scoped rather than actor-scoped anyway, because a coordinate's decay does not depend
- * on who recorded it.
+ * In practice this is an ADULT-account job: FR-33/75/76 mean a child's NEW finds never carry
+ * location (the client does not send it and the server strips it if they do), and a member
+ * who is marked as a child later has the place stripped from the earlier finds at the mark
+ * (`stripLocationFromPlayerEvents`, at the end of this file). The job is age-scoped rather
+ * than actor-scoped anyway, because a coordinate's decay does not depend on who recorded it.
  *
  * THE LOAD-BEARING CONSTRAINT (FR-77, late-replay ledger)
  * ------------------------------------------------------
@@ -29,9 +30,10 @@
  * `update({ payload })` replaces the map rather than deleting dotted subkeys, which is how
  * `accountDeletionDeidentify.ts` already strips these same keys — one mechanism, not two. The
  * rewrite is a read-modify-write, so it could in principle clobber a concurrent payload
- * write; nothing writes an existing event's payload except this sweep and the de-identify
- * pass, and the only server stamp that lands after creation (FR-28h `lateReplay`) is bounded
- * by a replay horizon measured in days against this job's three years.
+ * write. The other server passes that rewrite an existing event's payload are the child-mark
+ * strip at the end of this file and the de-identify pass, and the only server stamp that
+ * lands after creation (FR-28h `lateReplay`) is bounded by a replay horizon measured in days
+ * against this job's three years.
  *
  * IDEMPOTENT BY CONSTRUCTION: `stripLocationPayloadKeys` returns `null` when a payload holds
  * no location key, so a second run over an already-aged trip reads its events and writes
@@ -295,4 +297,57 @@ export async function ageLocationPayloadsOnEndedTrips(
   }
 
   return result;
+}
+
+/**
+ * SRS L121, point 1 B (owner 2026-12-19: "lets go with B"; scope approved 2026-12-20): the
+ * place on the finds a player uploaded BEFORE an adult marked them as under 13.
+ *
+ * A child's NEW finds never store a place: the resolver drops the keys at upload, keyed on
+ * the uploader's child flag. This removes the same keys from the finds already stored, so
+ * that "we do not collect a child's location" also holds for a member who is marked later.
+ * Called from `applyChildProtectionsAfterFlagSet`.
+ *
+ * Only the player's OWN events are read. A place can only be on a `region_found`, and the
+ * resolver makes its actor the finder, so `actorId` reaches every one of them; other
+ * players' finds in the same trips keep their places. Same mechanism as the sweep above:
+ * the whole payload map is rewritten without `LOCATION_PAYLOAD_KEYS`, nothing else changes,
+ * and an event without a place is not written, so a repeat run writes nothing.
+ *
+ * NOT UNDOABLE: nothing keeps the removed values, and clearing the mark does not bring
+ * them back. Copies already on phones are not reached from here; a phone that receives the
+ * changed event from a listener replaces its copy.
+ *
+ * REQUIRES the `activity_events` / `actorId` COLLECTION_GROUP fieldOverride in
+ * firestore.indexes.json (the deletion sweep and the child inventory use the same query).
+ */
+export async function stripLocationFromPlayerEvents(
+  db: Firestore,
+  userId: string
+): Promise<number> {
+  const snapshot = await db
+    .collectionGroup("activity_events")
+    .where("actorId", "==", userId)
+    .get();
+
+  let batch = db.batch();
+  let pending = 0;
+  let stripped = 0;
+  for (const doc of snapshot.docs) {
+    const payload = stripLocationPayloadKeys(doc.data()?.payload);
+    if (!payload) continue;
+    batch.update(doc.ref, { payload });
+    pending += 1;
+    if (pending === LOCATION_AGING_EVENT_PAGE_SIZE) {
+      await batch.commit();
+      stripped += pending;
+      batch = db.batch();
+      pending = 0;
+    }
+  }
+  if (pending > 0) {
+    await batch.commit();
+    stripped += pending;
+  }
+  return stripped;
 }

@@ -47,6 +47,7 @@ import {
   sweepChildTripsAfterFlagSet,
   type ChildTripInvariantSweepResult,
 } from "./childTripRosterInvariants";
+import { stripLocationFromPlayerEvents } from "./locationPayloadAging";
 import { familyMembershipLeaveUserUpdate } from "./wasEverInFamilyUserUpdates";
 import {
   executeAccountDeletionForUser,
@@ -141,18 +142,26 @@ async function loadManagerRole(
 }
 
 /**
- * FR-4 follow-ons, shared by `setFamilyMemberChildStatus` and the approval path in
- * `family.ts`. Runs AFTER the flag-set batch has committed. Idempotent and retry-safe:
- * the purge deletes only entries it owns, the invite expiry skips already-expired rows,
- * and the edge removal finds nothing on a re-run.
+ * FR-4 follow-ons, shared by `setFamilyMemberChildStatus` and the guardian's confirmation
+ * of a join (`runPostConfirmationFollowUps` in `consentRequests.ts`; a member an adult
+ * marks gets them once, at the mark). Runs AFTER the flag-set batch has committed.
+ * Idempotent and retry-safe: the purge deletes only entries it owns, the invite expiry
+ * skips already-expired rows, the edge removal finds nothing on a re-run, and the location
+ * strip writes nothing once the places are gone.
  *
- * FR-69(a) rides here too, last: pending invites are only half the exposure a flag-set
+ * FR-69(a) rides here too: pending invites are only half the exposure a flag-set
  * creates — a trip the child is ALREADY playing with non-family participants is the other
- * half, and nothing used to re-check it. Placed after the other follow-ons because it is
- * the most expensive (it discovers the child's sessions) and the least urgent of the four:
- * search, invites and friend edges are standing surfaces, a live trip is bounded by the
- * drive. It propagates failure like its siblings — the FR-4 discipline is that the
- * callable retries the whole idempotent block.
+ * half, and nothing used to re-check it. Placed after search, invites and friend edges
+ * because it is the most expensive (it discovers the child's sessions) and the least urgent
+ * of the four: search, invites and friend edges are standing surfaces, a live trip is
+ * bounded by the drive. It propagates failure like its siblings — the FR-4 discipline is
+ * that the callable retries the whole idempotent block.
+ *
+ * SRS L121 (1 B) comes last: the place on finds the player uploaded before the mark is
+ * removed (`stripLocationFromPlayerEvents`; it cannot be undone). Last, so that it can
+ * never stop one of the protections above: at a join confirmation the child has no earlier
+ * finds and a failure of this block is only logged there. At a mark a failure propagates
+ * like the others and the repeated call runs the step again.
  */
 export async function applyChildProtectionsAfterFlagSet(
   db: Firestore,
@@ -178,6 +187,8 @@ export async function applyChildProtectionsAfterFlagSet(
   const removedFriendEdgeCount = await removeAllFriendEdgesForUser(db, input.childUserId);
 
   const tripSweep = await sweepChildTripsAfterFlagSet(db, input.childUserId);
+
+  await stripLocationFromPlayerEvents(db, input.childUserId);
 
   return { removedFriendEdgeCount, expiredInviteCount, tripSweep };
 }
