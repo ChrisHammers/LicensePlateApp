@@ -4,6 +4,7 @@ import {
   CONSENT_TEXT_OUTDATED_MESSAGE,
 } from "./consentNoticeStrings";
 import {
+  AFFIRMATION_VERSION,
   AUDIT_CHILD_REGISTRATION_DECLARED,
   AUDIT_PARENTAL_CONSENT_CORRECTED,
   AUDIT_PARENTAL_CONSENT_GRANTED,
@@ -57,14 +58,18 @@ describe("consent event types", () => {
 });
 
 describe("F-21 version counters (slice 2, landed 2026-11-17)", () => {
-  it("pins the consent text, notice text and privacy policy versions", () => {
-    expect(CONSENT_TEXT_VERSION).toBe("2026-11-19.consent-scopes");
-    // notice-v2 by slice 3 (the scope restatements), notice-v3 by slice 6 (es / fr and
-    // the rest of the notice text); see consentNoticeTextLock.test.ts.
-    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
-    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-11-19.consent-scopes");
-    // Terms of Service text did not change in this slice.
-    expect(CONSENT_POLICY_VERSIONS.termsOfService).toBe("2026-08-09.c54758ed");
+  it("pins every consent version label to 2026-12-20", () => {
+    // 2026-12-20 (the owner's rule): every label is the plain date of the day its text last
+    // changed; the policy wording pass of that day changed all of these texts.
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-20");
+    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-20");
+    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-12-20");
+    expect(CONSENT_POLICY_VERSIONS.termsOfService).toBe("2026-12-20");
+    // The guardian sentence did not change that day; its label takes the same date on the
+    // owner's word ("the current version is what all of them should be changed to").
+    expect(AFFIRMATION_VERSION).toBe("2026-12-20");
+    // Exactly these two policies carry a label.
+    expect(Object.keys(CONSENT_POLICY_VERSIONS).sort()).toEqual(["privacyPolicy", "termsOfService"]);
   });
 
   it("the rejection messages are the approved copy (shown raw by older builds)", () => {
@@ -490,7 +495,9 @@ describe("validateSetChildStatusInput (FR-2)", () => {
   const attested = { expectedAgeOutYearMonth: (NOW_YEAR + 3) * 100 + 9 };
 
   it("set-true with another (or no) consent text version is refused with details.reason", () => {
-    for (const consentTextVersion of [undefined, "", "1.0.0-2026-08-10", 7]) {
+    // "2026-11-19.consent-scopes" is the label app builds carried until 2026-12-20: such a
+    // build is refused now.
+    for (const consentTextVersion of [undefined, "", "1.0.0-2026-08-10", "2026-11-19.consent-scopes", 7]) {
       expect(
         validateSetChildStatusInput({ ...base, ...attested, consentTextVersion })
       ).toEqual({
@@ -605,7 +612,7 @@ describe("evaluateApprovalChildDeclaration (FR-1 / FR-25)", () => {
   const childAck = { payloadIsChild: true, consentAcknowledged: true, guardianAffirmed: true };
 
   it("F-21: isChild true with another (or no) consent text version is refused with details.reason", () => {
-    for (const consentTextVersion of [undefined, "1.0.0-2026-08-10"]) {
+    for (const consentTextVersion of [undefined, "1.0.0-2026-08-10", "2026-11-19.consent-scopes"]) {
       expect(
         evaluateApprovalChildDeclaration({ ...base, ...childAck, consentTextVersion })
       ).toEqual({

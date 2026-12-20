@@ -144,6 +144,7 @@ import {
   LAUNCH_CONSENT_PAYLOAD,
 } from "./testSupport/consentTestHelpers";
 import {
+  AFFIRMATION_VERSION,
   CONSENT_NOTICE_TEXT_VERSION,
   CONSENT_POLICY_VERSIONS,
   CONSENT_TEXT_VERSION,
@@ -1797,6 +1798,59 @@ describe("F-21: both FR-64 commits record the evidence from the transaction's fr
       ...launchEvidence(),
     });
   }
+
+  // 2026-12-20: the labels became plain dates that day. A request made before a label
+  // change and confirmed after it must still commit, and the record must name the wording
+  // the parent was sent (the request's own labels), not the labels in force at the click.
+  const EARLIER_LABELS = {
+    consentTextVersion: "2026-11-19.consent-scopes",
+    noticeTextVersion: "2026-11-17.notice-v3",
+    policyVersions: {
+      termsOfService: "2026-08-09.c54758ed",
+      privacyPolicy: "2026-11-19.consent-scopes",
+    },
+  };
+
+  function setEarlierLabels(requestId: string): void {
+    const path = `${CONSENT_REQUESTS_COLLECTION}/${requestId}`;
+    db().store.set(path, { ...db().store.get(path)!, ...EARLIER_LABELS });
+  }
+
+  it("a request made under earlier labels still confirms, and the record keeps those labels", async () => {
+    expect(EARLIER_LABELS.consentTextVersion).not.toBe(CONSENT_TEXT_VERSION);
+    expect(EARLIER_LABELS.noticeTextVersion).not.toBe(CONSENT_NOTICE_TEXT_VERSION);
+    expect(EARLIER_LABELS.policyVersions).not.toEqual({ ...CONSENT_POLICY_VERSIONS });
+
+    const { familyId } = await childAwaiting();
+    const joinRequestId = findLiveConsentRequest(db(), { familyId, childUserId: "kid" })!.requestId;
+    setEarlierLabels(joinRequestId);
+    expect((await confirmGuardianConsent(db(), { familyId, childUserId: "kid" })).committed).toBe(
+      true
+    );
+
+    seedMemberFlag();
+    setEarlierLabels("mf2");
+    expect(
+      (await confirmGuardianConsent(db(), { familyId: "famM", childUserId: "flagged" })).committed
+    ).toBe(true);
+
+    const rows = grantedRows();
+    expect(rows).toHaveLength(2);
+    for (const [child, requestId] of [
+      ["kid", joinRequestId],
+      ["flagged", "mf2"],
+    ] as const) {
+      const row = rows.find((candidate) => candidate.subjectId === child)!;
+      expect(row.metadata).toMatchObject({ ...EARLIER_LABELS, consentRequestId: requestId });
+      // The guardian sentence's label is not kept on the request: the row takes the one in
+      // force at the click.
+      expect(row.metadata).toMatchObject({ affirmationVersion: AFFIRMATION_VERSION });
+      expect(db().store.get(`users/${child}/private/guardianship`)!).toMatchObject({
+        ...EARLIER_LABELS,
+        consentRequestId: requestId,
+      });
+    }
+  });
 
   it("join and member_flag write identical evidence into the GRANTED row and guardianship", async () => {
     const { familyId } = await childAwaiting();

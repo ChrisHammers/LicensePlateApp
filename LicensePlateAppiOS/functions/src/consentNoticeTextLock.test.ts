@@ -40,11 +40,12 @@ describe("consent-notice-text lock (F-21)", () => {
     expect(hash).toBe(CONSENT_NOTICE_TEXT_HASH);
   });
 
-  it("pins the slice-6 notice version; the app consent-text counter is untouched", () => {
-    // notice-v1 (slice 2) records carry the pre-restatement wording; v2 adds it in
-    // English; v3 adds es-419 and fr-CA and moves the rest of the notice text in.
-    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-11-17.notice-v3");
-    expect(CONSENT_TEXT_VERSION).toBe("2026-11-19.consent-scopes");
+  it("pins the notice label and the consent text label (plain dates) with the consent text hash", () => {
+    // Records made before 2026-12-20 carry the earlier names: notice-v1 (slice 2, before
+    // the restatements), v2 (English restatements), v3 (es-419 and fr-CA).
+    // 2026-12-20 (the owner's rule): plain dates, the day the text last changed.
+    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-20");
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-20");
     expect(CONSENT_TEXT_HASH).toBe(
       "02c52c828de7a83e9134b4d8a81b4f41517bf7d7b0a8045ec3452ebe2224ca70"
     );

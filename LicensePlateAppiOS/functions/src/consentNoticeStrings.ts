@@ -20,7 +20,9 @@
  * The text sits under CONSENT_NOTICE_TEXT_VERSION (childAccountCore.ts):
  * `consentNoticeTextLock.test.ts` hashes `consentNoticeTextHashInput()` (all three
  * languages) and compares it with CONSENT_NOTICE_TEXT_HASH, so no string here can change
- * without a version bump.
+ * unnoticed. The owner's rule of 2026-12-20: a change sets CONSENT_NOTICE_TEXT_VERSION to
+ * that day's date in the same commit (between 2026-12-01 and that day the label was kept
+ * through three pre-release edits).
  *
  * Shape: one `ConsentNoticeStrings` table per language. Lists and names are composed from
  * data, never code, so the whole table stays hashable. Templates carry `{child}`,

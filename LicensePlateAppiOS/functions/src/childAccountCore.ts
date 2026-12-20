@@ -50,9 +50,21 @@ export const CHILD_CONSENT_EVENT_TYPES: readonly string[] = [
  * counsel pre-launch per owner decision 2026-08-10 — see SRS OQ-2).
  * A date+slug version ("YYYY-MM-DD.slug") is acceptable when the wording change
  * lands in the same change as the bump — the change itself is the pin.
+ *
+ * 2026-12-20, THE OWNER'S RULE (it replaces the formats above and every "pre-release
+ * exception" note below): each label is the plain date, "YYYY-MM-DD", of the day its
+ * text last changed, and it is set in the same commit as the text change. One value in
+ * the code, so dev and production carry the same label once the same code is deployed
+ * to both. That day the policy
+ * wording pass changed the consent cards, the consent e-mail and pages, the Privacy
+ * Policy and the Terms, so every label below became "2026-12-20"; the guardian sentence
+ * did not change and takes the same date on his word ("the current version is what all
+ * of them should be changed to"). The app sends CONSENT_TEXT_VERSION and is refused when
+ * it differs (`checkConsentCapture`), so a new label needs the app build and the
+ * functions deploy together.
  */
-export const CONSENT_TEXT_VERSION = "2026-11-19.consent-scopes";
-export const AFFIRMATION_VERSION = "1.0.0-2026-08-10";
+export const CONSENT_TEXT_VERSION = "2026-12-20";
+export const AFFIRMATION_VERSION = "2026-12-20";
 
 /**
  * SHA-256 hex digest of `JSON.stringify([en, es, fr])` for the localized
@@ -68,7 +80,9 @@ export const AFFIRMATION_TEXT_HASH =
   "1051f1534c0e6029d739bfef368462797e7108318abee57517d84307e8b70466";
 
 export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
-  termsOfService: "2026-08-09.c54758ed",
+  // 2026-12-20: sections 2, 4 and 15, the French name and the date changed with the policy
+  // wording pass; the label is that date (the owner's rule above).
+  termsOfService: "2026-12-20",
   // 2026-11-17 (F-21 slice 2): §12 rewritten — the intro plus the per-scope subsections
   // 12.1–12.5 the consent cards link to, and the "Last updated" date.
   // 2026-11-19: §7 and §10 no longer mention phone-number discovery (removed by N3), and
@@ -77,7 +91,9 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
   // "Last updated" date moved to 2026-12-01. The label was KEPT on the owner's word of
   // 2026-12-01 (nothing is released); it is set once before the first release
   // (MANUAL_DUTIES.md F13).
-  privacyPolicy: "2026-11-19.consent-scopes",
+  // 2026-12-20: the exception ended. The policy wording pass changed section 12 and other
+  // sections that day and the label is that date (the owner's rule above).
+  privacyPolicy: "2026-12-20",
 };
 
 /**
@@ -94,6 +110,8 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
  * policy wording pass changed the consent card and section 12 texts (what is sent before
  * a parent agrees, the home state or province, who can read it, the marked player's
  * account), and this hash moved WITHOUT a version bump.
+ * 2026-12-20, later that day: the exception ended. CONSENT_TEXT_VERSION was set to that
+ * date (the owner's rule at the top of this block of constants), so label and text agree.
  */
 export const CONSENT_TEXT_HASH =
   "02c52c828de7a83e9134b4d8a81b4f41517bf7d7b0a8045ec3452ebe2224ca70";
@@ -109,8 +127,10 @@ export const CONSENT_TEXT_HASH =
  * notice-v1 (slice 2) predates the restatements; notice-v2 (slice 3) adds them in
  * English; notice-v3 (slice 6) moves the rest of the notice text into the module and
  * adds es-419 and fr-CA.
+ * 2026-12-20: plain date of the last text change (the owner's rule at the top); the
+ * policy wording pass changed the request e-mail, the pages and the follow-up notice.
  */
-export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
+export const CONSENT_NOTICE_TEXT_VERSION = "2026-12-20";
 
 /**
  * SHA-256 hex digest of `consentNoticeTextHashInput()` (every string in
@@ -126,6 +146,8 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
  * 2026-12-20 (the same pre-release exception; owner's word "Fix all that is needed"): the
  * policy wording pass changed the request email, the consent page, the follow-up notice
  * and the result pages (en / es / fr), and this hash moved WITHOUT a version bump.
+ * 2026-12-20, later that day: the exception ended. CONSENT_NOTICE_TEXT_VERSION was set to
+ * that date (the owner's rule above CONSENT_TEXT_VERSION), so label and text agree.
  */
 export const CONSENT_NOTICE_TEXT_HASH =
   "829ba4c459fe179348a24f9974b74418a5794f3e4cca89ea0c846c9ec42dab89";
