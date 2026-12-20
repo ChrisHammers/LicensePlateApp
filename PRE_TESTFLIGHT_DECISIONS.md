@@ -731,7 +731,7 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 | The older, narrower check in the settings writers | leave both / one check | one | the older one could no longer be reached and its comment was no longer true |
 | Device details on a child's log rows | keep / leave out for a child without consent | leave out | these rows are kept without limit |
 | The second simulator | wait for your click on a new one / the idle iPad simulator from the store pictures | the iPad simulator | you did not answer the access request; that simulator was already allowed and unused since 12 December. Its old store-picture build is replaced by the test build |
-| The captain for the walk | your own dev account (captain of the first test family) / a test account with a new family | a new test family ("Walk2B1220") | I do not sign in to your account without your word |
+| The captain for the walk | the test parent of the first test family / a second test account with a new family | a new test family ("Walk2B1220") | CORRECTED 2026-12-20 (about 13:56 EST): I first wrote that the first family's captain is your own dev account. That was wrong: it is the test parent on your +claude address; I misread my own accounts note. The new family did no harm and stays on dev |
 
 **What the walk on dev showed (child on the iPad simulator, adult on mine):** after the age screen, the family code and "Accept", the child's record holds the nickname, the avatar and the server's own marks, nothing else; the three log rows carry no device details; restarting the app twice, changing the avatar and flipping two switches while waiting changed only the avatar on the server.
 
