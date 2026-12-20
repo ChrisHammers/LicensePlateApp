@@ -1674,7 +1674,7 @@
 "family.guardianship.delete_data_hint" = "Permanently deletes their account and data";
 "family.guardianship.ended_subtitle" = "Left the family %@ — their account and data are kept protected";
 "family.guardianship.not_in_family" = "No longer in this family — their account and data are kept protected";
-"family.child.privacy_protections" = "No ads, no location collection, no search visibility, and no friends. Child accounts play only inside your family.";
+"family.child.privacy_protections" = "No ads, no GPS location, no search visibility, and no friends. Child accounts play only inside your family.";
 "family.child.privacy_consent_title" = "Consent history";
 "family.child.privacy_consent_loading" = "Loading consent history…";
 "family.child.privacy_consent_unavailable" = "Consent history can't be loaded right now. Your child's protections are unchanged.";

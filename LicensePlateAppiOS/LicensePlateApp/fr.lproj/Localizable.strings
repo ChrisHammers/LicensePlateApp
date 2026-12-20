@@ -1645,7 +1645,7 @@
 "family.guardianship.delete_data_hint" = "Supprime définitivement son compte et ses données";
 "family.guardianship.ended_subtitle" = "A quitté la famille le %@; son compte et ses données restent protégés";
 "family.guardianship.not_in_family" = "N'est plus dans cette famille; son compte et ses données restent protégés";
-"family.child.privacy_protections" = "Aucune publicité, aucune collecte de localisation, aucune visibilité dans la recherche et aucun ami. Les comptes d'enfants jouent uniquement dans votre famille.";
+"family.child.privacy_protections" = "Aucune publicité, aucune localisation GPS, aucune visibilité dans la recherche et aucun ami. Les comptes d'enfants jouent uniquement dans votre famille.";
 "family.child.privacy_consent_title" = "Historique de consentement";
 "family.child.privacy_consent_loading" = "Chargement de l'historique de consentement…";
 "family.child.privacy_consent_unavailable" = "L'historique de consentement ne peut pas être chargé pour le moment. Les protections de votre enfant restent inchangées.";
