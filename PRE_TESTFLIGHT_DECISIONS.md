@@ -692,3 +692,26 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **The sandbox account:** Apple's pages that I could read do not cover the verification e-mail or "cannot connect". My reading: the e-mail is about the tester account, so sign in with the tester's own address and the password you set for it (check the link is on apple.com first); "cannot connect" most likely means it is not verified yet.
 
+## A child session never asks iOS for the position (2026-12-20 (about 12:22 EST))
+
+**Your words:** "Yes block the large and small map asks. We also should disable the toggle switches if a child account. But that is post mvp." "YOU Are always allowed to make a second simulator if needed for a test." "Explain what issue 2b is solving a but more clear so I understand the need."
+
+**In your tree:** `79d12979`, app only, one file and its tests.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Where to block | in each map screen / once, in the one place every screen goes through | once | one guard covers the large map, the start after a permission grant, route tracking and the fix used when a find's place is saved; nothing can be forgotten |
+| Which sessions count as a child here | only sessions known to be a child / every session where location is held off | every session where location is held off | the same rule every other location switch already uses; it also covers the time before the app knows the answer |
+| A position already in memory | keep / drop it at a refused ask | drop | a child session should hold none |
+| Updates already running at the moment a member is marked | stop them too (about four more lines and a test that is hard to make steady) / leave | leave, and tell you | it needs the large map to be open at that very moment; the position stays in memory and is not shown, saved or sent; it ends when the map closes |
+
+**What I learned while doing it:** the small map never asked by itself; it only draws what is there. The request without a child check was the large map's.
+
+**One side effect, rare:** while the app does not yet know whether the player is 13 or older (for example the first start after a reinstall while offline), location is held off anyway. In that state the large map no longer fetches the position in the background. If the state clears while the map is open, the blue dot appears only after the map is opened again.
+
+**Tests:** 170 tests in the location suites, four mutations caught, two reviewers (nothing blocking), whole iOS unit target 2,689 tests, 0 failed. Not run: a phone.
+
+**After MVP on your word:** the location switches for a child account (SRS L124).
+
+**2 B:** explained in chat on your request; no yes yet; nothing built.
+
