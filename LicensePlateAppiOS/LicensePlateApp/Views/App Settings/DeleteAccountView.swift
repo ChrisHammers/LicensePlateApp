@@ -256,7 +256,7 @@ struct DeleteAccountExplanationCard: View {
                 )
                 DeleteAccountConsequenceRow(
                     icon: "person.3",
-                    text: "Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. A trip you started that is still going will end.".localized
+                    text: "Trips only you played are deleted. Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. A trip you started that is still going will end.".localized
                 )
                 DeleteAccountConsequenceRow(
                     icon: "shippingbox",
