@@ -834,3 +834,20 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Not run:** a consent e-mail really sent on dev with the new text, the pages in a browser, a phone.
 
+## Quebec's age line is 14 (SRS L110) (2026-12-20 (about 17:35 EST))
+
+**Your words:** "For now build, test and commit the Quebec 14, and any other ages we need to do different things for."
+
+**In your tree:** `5228a5a6` (8 files). Dev: the two functions that check the parent's date are deployed by name (`approveFamilyJoinRequest_CaptainStep`, `setFamilyMemberChildStatus`).
+
+| Question | My choice | Why |
+|---|---|---|
+| Other places | None | Only Quebec has a different number in force that the app's own line has to meet. Mexico is an open lawyer's question and would change what players of 13 to 17 may do, so it needs your word |
+| The parent's date limit | One limit for every place: 14 years | The server does not know a child's place before consent; one more year in the list harms nobody |
+| How the limit follows the table | A fixed number, with a test that fails when the table goes higher | The reviewer's option, computing it from the table, is one more change for no gain today |
+| The texts that say 13 | Not changed | Your go was for the line; the texts are wording you have not seen |
+| The look on a simulator | Not done | Both simulators I may use were busy with other sessions; the tests go through the real screen model |
+
+**Not run:** a simulator, a phone, Apple's real answer with 14, a call to the two functions after the deploy.
+
+**Yours to decide:** when the Quebec texts are done (required before a public release in Canada; SRS L110 lists the four places where it matters); the lawyer's questions; the teen account (after MVP on your word, SRS L125).
