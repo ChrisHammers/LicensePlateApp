@@ -777,3 +777,5 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Not run:** a signed-up account's deletion on dev, a parent deleting a child who has a solo trip, a shared trip on dev, a second device trying to upload after the deletion, the nightly jobs.
 
+**Added 2026-12-20 (about 15:31 EST):** on your word ("YES ADD the one sentence for signed up users.") the delete screen for signed-up accounts now starts with "Trips only you played are deleted." in three languages (`9be74f5d`). I added only that sentence; the rest of the text is unchanged.
+
