@@ -392,6 +392,14 @@ struct HomeRegionWiringPinTests {
         #expect(Self.count(".pickerStyle(.inline)", in: view) == 1)
     }
 
+    /// One layout for the whole card (owner 2026-12-20: "either all are stacked or a row"):
+    /// the row helper decides by the text size alone, never by what fits in one row.
+    @Test func theAgeCardHasOneLayoutForAllRows() throws {
+        let view = try Self.source("Views/Onboarding/AgeGateView.swift")
+        #expect(!view.contains("ViewThatFits"))
+        #expect(Self.count("if dynamicTypeSize.isAccessibilitySize {", in: view) == 1)
+    }
+
     /// The analytics event of the age screen carries the source only.
     @Test func theAgeScreenEventsCarryNoPlace() throws {
         let viewModel = try Self.source("ViewModels/AgeGateViewModel.swift")

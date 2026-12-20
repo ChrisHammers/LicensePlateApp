@@ -19,6 +19,8 @@ import SwiftUI
 struct AgeGateView: View {
     @StateObject private var viewModel: AgeGateViewModel
     private let onComplete: () -> Void
+    /// One layout for all four rows of the card, chosen by the text size.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// SRS L47: the running Continue. Cancelled when the screen goes away, so an answer is
     /// never recorded for a screen the player has left.
     @State private var continueTask: Task<Void, Never>?
@@ -192,12 +194,14 @@ struct AgeGateView: View {
         .disabled(viewModel.isCheckingAge)
     }
 
-    /// A label with its menu of choices; all four rows of the card use it. Side by side
-    /// when the row has room for both (the choice may then take a second line); the menu
-    /// under the label when it has not (a long name, large text). The shown choice is plain
-    /// text, so it wraps and the row grows: nothing is cut and no row runs into its
-    /// neighbour at any text size. A row with the system menu picker does not grow with its
-    /// text (at the largest size the text ran over the rows around it), so no row uses it.
+    /// A label with its menu of choices; all four rows of the card use it, and all four
+    /// take the same layout (owner 2026-12-20: "either all are stacked or a row"): side by
+    /// side at the ordinary text sizes, the menu under the label at the accessibility
+    /// sizes. Which of the two is used follows the text size only, never the chosen value,
+    /// so no row changes sides while the card is filled in. Label and choice are plain
+    /// text: they wrap and the row grows, so nothing is cut and no row runs into its
+    /// neighbour. A row with the system menu picker does not grow with its text (at the
+    /// largest size the text ran over the rows around it), so no row uses it.
     private func menuRow<Options: View>(
         label: String,
         value: String,
@@ -228,16 +232,19 @@ struct AgeGateView: View {
         .accessibilityLabel(label)
         .accessibilityValue(value)
         .accessibilityHint(hint)
-        return ViewThatFits(in: .horizontal) {
-            HStack {
-                title
-                Spacer(minLength: 12)
-                // Keeps the value off the card's right edge.
-                menu.padding(.trailing, 12)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                title
-                menu
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    menu
+                }
+            } else {
+                HStack {
+                    title
+                    Spacer(minLength: 12)
+                    // Keeps the value off the card's right edge.
+                    menu.padding(.trailing, 12)
+                }
             }
         }
     }
