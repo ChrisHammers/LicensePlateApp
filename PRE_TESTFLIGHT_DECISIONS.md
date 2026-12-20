@@ -851,3 +851,28 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 **Not run:** a simulator, a phone, Apple's real answer with 14, a call to the two functions after the deploy.
 
 **Yours to decide:** when the Quebec texts are done (required before a public release in Canada; SRS L110 lists the four places where it matters); the lawyer's questions; the teen account (after MVP on your word, SRS L125).
+
+## The consent version labels are dates (duty F13, SRS L121) (2026-12-20 (about 18:31 EST))
+
+**Your words:** "For the consent version it should always be by date. And the current version is what all of them should be changed to. Keep them the same on dev and production as you have been. Yes make the changes now. Commit if you feel the test cases have satisfied that it works. We should be updating it every time the test changes so using old dates is silly. The minimum should be the current dates version, as we are changing the policy text today."
+
+**In your tree:** `ebab1c71`. **Dev:** all functions deployed; one real approval seen with the new labels.
+
+| Question | Options | What I chose | Why |
+|---|---|---|---|
+| What does "by date" look like | the date alone; the date with a short name after it (as before) | the date alone, `2026-12-20` | Your words "always be by date". Nothing in the code needs the name part |
+| Which labels | only the four whose text changed that day; all five | all five, the guardian sentence too | Your words "the current version is what all of them should be changed to". Its text did not change; the label now says the wording in force that day |
+| The Terms label | leave (it was never in the old duty); set | set | The Terms changed that day (sections 2, 4, 15) |
+| A request that was waiting before the change | refuse it at the parent's click; let it confirm with its own labels | let it confirm (the code already did); one new test holds it | The record must name the wording the parent was actually sent |
+| The old literals in the rules-test seed documents | change; leave | left | Nothing compares them, and the security session was editing that file |
+| A guard that fails when a text changes without a new label | build now; not now | not built | You named the label change only. The lock tests already stop a text change from going unnoticed; they cannot check the date |
+
+**What it changes for you:** a build from before this commit is refused on dev when a captain approves a child or marks a member as a child ("To approve a child, first update RoadTrip Royale to the latest version."), until that device is rebuilt. Your phone, your wife's phone and the tablet are in that state now. Nothing else is gated by the label.
+
+**Two questions for you, neither urgent**
+
+1. If a text changes twice on one day, both wordings carry the same label. Accept that, or add a suffix for a second change after release?
+2. Do you want a test that refuses a text change unless the label changes with it?
+
+**Not run:** a phone; the refusal of an old build on a device (unit-tested only).
+
