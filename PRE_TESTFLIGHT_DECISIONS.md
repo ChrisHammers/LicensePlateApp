@@ -618,3 +618,27 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Changed from the design you saw:** the time limit (first row).
 
+## Apple's age check landed; the two older rows fixed (SRS L47, L110) (2026-12-20 (about 08:49 EST))
+
+**Your words:** "1. Done" (the capability). "2. Yes fix the row with the helper." "3. Unsure what you are asking here." "4. I will do that in that chat window."
+
+**In your tree:** `59fcf3af` Apple's age check (the held patch, unchanged). `5d6c3caa` the birth month and birth year rows (two files: the screen and one guard test).
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Land Apple's change on the earlier test run, or run again | the earlier run (one failure in the timing-sensitive sync test) / a new whole run | a new whole run on the exact tree | I had said I would; it passed: 2,679 tests, 0 failed, 1 skipped by design |
+| The small inset at the right of each choice | keep / remove | keep | removing it would move the country and state rows you already have; you did not ask for that |
+| A guard test for the rows | none / one that reads the screen's code | one, with three checks | it fails when a row goes back to the system picker (tried twice); a fourth check that depended on indentation was dropped on a reviewer's note |
+| Uneven rows in Spanish and French at the default size (see below) | leave / one rule for the whole card | leave | nothing is cut; one rule would also change the two rows you already have: your word |
+| Two comments that still said "pickers" or pointed at the old rows | leave / correct | corrected | they would have been untrue after the change |
+
+**What the two rows look like now:** the same as the home country row. English at the default size: label on the left, choice on the right, as before. At the largest text size: label on top, choice under it, each row as tall as its text. Before and after pictures: `.claude/studies/2026-12-20/age-rows-shots/`.
+
+**Seen, not changed, for your word (not urgent):**
+- Each row decides for itself whether the choice stands beside the label or under it. In Spanish at the default size the month row is stacked while the year and country rows are side by side with the choice on two lines. In French all rows start stacked and a row moves beside its label once a short value is picked. Nothing is cut. One rule for the whole card (side by side at ordinary sizes, stacked at the large ones) is about 6 lines and changes all four rows.
+- Older than this work: at the largest text size the Back button of the first-run screens floats over the scrolled content.
+
+**Your question 3, the App Privacy answer, in plain words:** in App Store Connect there is a form called App Privacy where you tick what the app collects (it becomes the privacy label on the store page). The app carries a file that says the same. Both already say "Coarse Location", because analytics and ads see a rough location. The home state is also a rough location of the player, so it needs no new entry: only one more tick under Coarse Location, the purpose "App Functionality". If you say yes, I add that one line to the app's file, and you tick the same box when you fill in the form (your hand list, 2.5b). Yesterday I wrote this as if it were a new entry; that was wrong.
+
+**Tests:** Apple's change alone: whole unit target 2,679 tests, 0 failed. With the rows: targeted 109 tests passed; whole unit target 2,680 tests, 0 failed (run on the exact tree that landed). Three reviewers on the rows: nothing blocking. Simulator: English, Spanish and French at the default and the largest size, English also one size smaller; the year list scrolls and a year far down can be chosen; Apple's real call still runs and the flow goes on. Not run: a real phone.
+
