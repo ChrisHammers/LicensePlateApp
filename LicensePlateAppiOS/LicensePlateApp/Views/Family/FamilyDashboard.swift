@@ -21,12 +21,14 @@ struct FamilyDashboard: View {
     @State private var showPendingApprovalsView = false
     
     init() {
-        // Create a temporary authService for initialization - will be replaced in onAppear
-        let tempAuthService = FirebaseAuthService()
+        // Temporary authService, replaced in onAppear. It must be created INSIDE the
+        // StateObject expression: SwiftUI evaluates that once per visit to this screen.
+        // Created outside it, every rebuild of this view made a new service, and each new
+        // service's Firebase sign-in listener caused the next rebuild (a full core of CPU).
         _viewModel = StateObject(wrappedValue: FamilyDashboardViewModel(
             familyRepository: .shared,
             userRepository: UserRepository.shared,
-            authService: tempAuthService
+            authService: FirebaseAuthService()
         ))
     }
     
