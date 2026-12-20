@@ -804,3 +804,33 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Tests:** server types clean, 1,836 unit tests, 240 rules tests; 25 deliberate faults, all caught; three reviewers, nothing blocking. Not run: a real deletion by the new step (no dev account is 36 months old).
 
+## The policy wording pass (SRS L121, L122) (2026-12-20 (about 16:55 EST))
+
+**Your words:** "\"the rest\" meant whatever else is on your list to get done." Your four wording answers. "Gotcha.  Fix all that is needed." "Please make all website changes to the main branch going forward." "Check that all branches of the website changes have been merged to main, so we don't lose any work."
+
+**In your tree:** `815ecd44` (app texts, consent card, consent e-mails and pages, three languages) and `e50ec4c7` (retention policy file, my duty rows). **Website:** `f02f02b` on `main` of your website checkout, not pushed. **Dev:** all functions deployed.
+
+**What you read:** `.claude/studies/2026-12-20/policy-wording-what-changed.md`: only the English that is new or different from what you read on 19 December.
+
+**My choices**
+
+| Point | What I chose | Why |
+|---|---|---|
+| Who can read a child's home state | One sentence everywhere: family members "can see the nickname, avatar, and scores"; "Their apps can also read the rest of your child's profile, including the home state or province." | Your answer 2: the text must be correct. The screens show it only to the parent, but family members' apps can read the profile record |
+| The empty record of a deleted solo trip | "an empty record holding a placeholder in place of the account", without the word "anonymous" in these new sentences | We can trace the placeholder back through our own deletion record. The older "anonymous placeholder" wording is still on your list for the lawyer; the delete screens keep the sentences you approved |
+| Device details and children | The texts name the two kept records that hold none (the record that a child asked for consent; the deletion after a child turned down an invitation) | "None for any child without consent" would be untrue: a member an adult marks as under 13 counts as consented on the server until confirmation, and a signed-up child who deletes the account still has them on that record. No code change |
+| The 36 months for accounts with no last-use date | Said outright in Privacy section 9: for those, any sign-in or sign-in renewal our sign-in service recorded counts | That is how 5 B measures it; it keeps such an account longer than the old sentence said, never shorter |
+| A marked player whose adult never confirms | "deleted 36 months after its last recorded use, or later, unless it is deleted sooner" | Your 3 A; the nightly job handles a limited number a night, and the player or a parent can delete sooner |
+| Nightly limit in the Retention page | "a limited number of accounts each night" instead of "at most 25" | With 5 B's second step the number is no longer 25 |
+| Apple's age check | Described in section 2 with your purpose, and named in Apple's line in section 7 | Your answer 3 |
+| The home state's name | One phrase: "the home state or province given with the age" | Same fact, same words everywhere |
+| Dates | December 20, 2026 on Privacy, Terms and Retention, app and website | The day the texts changed |
+| Spanish footer label on the website | "Términos de Servicio", as the page title and the app say | It differed in one place |
+| Not taken | A sentence on the child-removal dialog; an extra consent-card sentence about a child returning with an older account; a public sentence about records the 36-month check cannot read (it is in the retention policy file) | Smallest change; none of them is needed for the texts to be true |
+
+**Website branches, checked on your word:** every branch of the website repository is contained in `main`. One branch (`start-trip-link`) holds one commit under another id; `main` has the same change as `b4d5224`. No stash, no uncommitted work in the three website work trees.
+
+**Yours to do:** "Push origin" for the website; the production functions deploy carries the consent e-mails; the consent version labels at release (duty F13).
+
+**Not run:** a consent e-mail really sent on dev with the new text, the pages in a browser, a phone.
+
