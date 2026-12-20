@@ -44,23 +44,48 @@ struct ChildConsentDraftTests {
 
     @Test func expectedAgeOutYearWindowMatchesTheServer() {
         // `validateExpectedAgeOutYearMonth` (owner ruling 2026-08-27: full month + year
-        // as one YYYYMM integer): month 1–12, year nowYear ... nowYear + 13.
+        // as one YYYYMM integer): month 1–12, year nowYear ... nowYear + 14 (SRS L110: the
+        // highest age line, Quebec's).
         #expect(ExpectedAgeOutYearOptions.isValid(nil, currentYear: 2026))
         #expect(ExpectedAgeOutYearOptions.isValid(202601, currentYear: 2026))
         #expect(ExpectedAgeOutYearOptions.isValid(203912, currentYear: 2026))
+        #expect(ExpectedAgeOutYearOptions.isValid(204012, currentYear: 2026))
         #expect(!ExpectedAgeOutYearOptions.isValid(202506, currentYear: 2026))
-        #expect(!ExpectedAgeOutYearOptions.isValid(204001, currentYear: 2026))
+        #expect(!ExpectedAgeOutYearOptions.isValid(204101, currentYear: 2026))
         // Month bounds — and a bare year (the superseded shape) no longer validates.
         #expect(!ExpectedAgeOutYearOptions.isValid(202600, currentYear: 2026))
         #expect(!ExpectedAgeOutYearOptions.isValid(202613, currentYear: 2026))
         #expect(!ExpectedAgeOutYearOptions.isValid(2031, currentYear: 2026))
-        #expect(ExpectedAgeOutYearOptions.options(currentYear: 2026).count == 14)
+        #expect(ExpectedAgeOutYearOptions.options(currentYear: 2026).count == 15)
+        #expect(ExpectedAgeOutYearOptions.options(currentYear: 2026).last == 2040)
         // The two-picker composition round-trips.
         #expect(ExpectedAgeOutYearOptions.compose(month: 3, year: 2031) == 203103)
         #expect(ExpectedAgeOutYearOptions.compose(month: nil, year: 2031) == nil)
         #expect(ExpectedAgeOutYearOptions.compose(month: 3, year: nil) == nil)
         #expect(ExpectedAgeOutYearOptions.month(of: 203103) == 3)
         #expect(ExpectedAgeOutYearOptions.year(of: 203103) == 2031)
+    }
+
+    /// SRS L110: one window for every place, as wide as the highest age line of the place
+    /// table, and the same number on the server (read from its source, the
+    /// CallableRefusalReasonParityTests precedent). A line above the window fails here until
+    /// both windows follow; a missing server file fails rather than passing silently.
+    @Test func theWindowReachesTheHighestAgeLineOnPhoneAndServer() throws {
+        let highestLine = max(
+            AgeLinePolicy.defaultAgeLine,
+            AgeLinePolicy.ageLineByHomeRegionId.values.max() ?? AgeLinePolicy.defaultAgeLine
+        )
+        #expect(ExpectedAgeOutYearOptions.maxYearsAhead == highestLine)
+
+        let server = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()              // LicensePlateAppTests
+                .deletingLastPathComponent()              // LicensePlateAppiOS
+                .appendingPathComponent("functions/src/childAccountCore.ts"),
+            encoding: .utf8
+        )
+        #expect(server.contains("const MAX_AGE_OUT_YEARS_AHEAD = \(highestLine);"))
+        #expect(server.components(separatedBy: "const MAX_AGE_OUT_YEARS_AHEAD = ").count == 2)
     }
 
     @Test func correctionReasonsAreExactlyTheTwoServerSlugs() {

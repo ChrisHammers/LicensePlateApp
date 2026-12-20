@@ -362,9 +362,18 @@ describe("validateExpectedAgeOutYearMonth", () => {
       ok: true,
       yearMonth: (NOW_YEAR + 5) * 100 + 3,
     });
-    // Year window unchanged from the year-only rule.
+    // Year window: this year up to 14 years ahead (SRS L110: the highest age line is
+    // Quebec's 14, and the window is the same for every place).
     expect(validateExpectedAgeOutYearMonth((NOW_YEAR - 1) * 100 + 6, NOW_YEAR).ok).toBe(false);
-    expect(validateExpectedAgeOutYearMonth((NOW_YEAR + 14) * 100 + 6, NOW_YEAR).ok).toBe(false);
+    expect(validateExpectedAgeOutYearMonth(NOW_YEAR * 100 + 1, NOW_YEAR).ok).toBe(true);
+    expect(validateExpectedAgeOutYearMonth((NOW_YEAR + 13) * 100 + 12, NOW_YEAR).ok).toBe(true);
+    expect(validateExpectedAgeOutYearMonth((NOW_YEAR + 14) * 100 + 12, NOW_YEAR)).toEqual({
+      ok: true,
+      yearMonth: (NOW_YEAR + 14) * 100 + 12,
+    });
+    expect(validateExpectedAgeOutYearMonth((NOW_YEAR + 15) * 100 + 1, NOW_YEAR).ok).toBe(false);
+    const tooFar = validateExpectedAgeOutYearMonth((NOW_YEAR + 15) * 100 + 1, NOW_YEAR);
+    expect(tooFar.ok === false && tooFar.message).toContain(`${NOW_YEAR} and ${NOW_YEAR + 14}`);
     // Month bounds.
     expect(validateExpectedAgeOutYearMonth(NOW_YEAR * 100, NOW_YEAR).ok).toBe(false);
     expect(validateExpectedAgeOutYearMonth(NOW_YEAR * 100 + 13, NOW_YEAR).ok).toBe(false);

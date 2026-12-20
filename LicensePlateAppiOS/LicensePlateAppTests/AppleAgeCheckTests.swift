@@ -146,6 +146,39 @@ struct AppleAgeOnTheAgeScreenTests {
         #expect(store.ageOutYearMonth == 202905)
     }
 
+    /// SRS L110: Apple is asked with the line of the chosen place. For Quebec that is 14.
+    @Test func aQuebecPickAsksAppleWithFourteen() async {
+        let apple = StandInAppleAge(answer: false)
+        let (vm, store) = make(apple: apple)
+        vm.selectedHomeCountry = .country(.canada)
+        vm.selectedHomeRegionId = "ca-qc"
+        pickAdult(vm)
+
+        #expect(await vm.continueTapped() == true)
+
+        #expect(apple.askedLines == [14])
+        #expect(store.category == .teenAdult)
+        #expect(store.homeRegionId == "ca-qc")
+    }
+
+    /// A 13-year-old from Quebec (born 2013-06, asked in 2026-08) is under the Quebec line:
+    /// a child with the month they turn 14, and Apple is not asked.
+    @Test func aThirteenYearOldFromQuebecNeverAsksApple() async {
+        let apple = StandInAppleAge(answer: false)
+        let (vm, store) = make(apple: apple)
+        vm.selectedHomeCountry = .country(.canada)
+        vm.selectedHomeRegionId = "ca-qc"
+        vm.selectedBirthYear = 2013
+        vm.selectedBirthMonth = 6
+
+        #expect(await vm.continueTapped() == true)
+
+        #expect(apple.askedLines.isEmpty)
+        #expect(store.category == .under13)
+        #expect(store.ageOutYearMonth == 202706)
+        #expect(store.hasPendingChildDeclaration == true)
+    }
+
     /// Apple says 13 or older, or gives no answer (older iOS, no age law here, declined,
     /// an error, too slow): the player's own answer decides, as before.
     @Test(arguments: [Bool?.some(false), Bool?.none])

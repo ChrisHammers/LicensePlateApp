@@ -27,16 +27,20 @@ enum HomeRegion {
 
 /// The age line by home place: a player younger than the line is treated as a child.
 ///
-/// Every place gives 13 today, and so does "no place". The table exists so that one place
-/// can get another line later. An entry here is NOT the whole change for that place: the
-/// parent's date window (`maxYearsAhead` in FamilyChildStatusPolicy.swift, and the server's
-/// `MAX_AGE_OUT_YEARS_AHEAD`), every text that says 13 and the parent notice must follow
-/// (SRS L110 lists them).
+/// Every place gives 13 except the places in the table, and so does "no place". Quebec gives
+/// 14 (owner 2026-12-20): its privacy act asks for a parent's consent for a minor under 14
+/// (CQLR c. P-39.1, s. 4.1 and 14; SRS L110).
+///
+/// An entry here is NOT the whole change for that place: the parent's date window
+/// (`maxYearsAhead` in FamilyChildStatusPolicy.swift, and the server's
+/// `MAX_AGE_OUT_YEARS_AHEAD`) must reach the highest line in the table (a test holds them
+/// together), and every text that says 13 and the parent notice must follow (SRS L110 lists
+/// them; for Quebec the texts still say 13).
 enum AgeLinePolicy {
     static let defaultAgeLine = 13
 
     /// Home place id → age line, only for the places whose line is not the default.
-    static let ageLineByHomeRegionId: [String: Int] = [:]
+    static let ageLineByHomeRegionId: [String: Int] = ["ca-qc": 14]
 
     static func ageLine(forHomeRegionId homeRegionId: String?) -> Int {
         guard let homeRegionId else { return defaultAgeLine }

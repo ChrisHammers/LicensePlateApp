@@ -193,21 +193,82 @@ struct HomeRegionViewModelTests {
         #expect(store.ageOutYearMonth == 202905)
         #expect(store.homeRegionId == "us-tx")
     }
+
+    /// SRS L110: a 13-year-old (born 2013-06, asked in 2026-08) who lives in Quebec is
+    /// recorded as a child, with the month they turn 14 as the marker.
+    @Test func aThirteenYearOldFromQuebecIsRecordedAsAChild() {
+        let (vm, store) = makeViewModel()
+        vm.selectedBirthYear = 2013
+        vm.selectedBirthMonth = 6
+        vm.selectedHomeCountry = .country(.canada)
+        vm.selectedHomeRegionId = "ca-qc"
+        #expect(vm.submit() == true)
+        #expect(store.category == .under13)
+        #expect(store.ageOutYearMonth == 202706)
+        #expect(store.homeRegionId == "ca-qc")
+    }
+
+    /// The same birth month and year in another province: 13 or older, and no marker.
+    @Test func aThirteenYearOldFromOntarioIsNot() {
+        let (vm, store) = makeViewModel()
+        vm.selectedBirthYear = 2013
+        vm.selectedBirthMonth = 6
+        vm.selectedHomeCountry = .country(.canada)
+        vm.selectedHomeRegionId = "ca-on"
+        #expect(vm.submit() == true)
+        #expect(store.category == .teenAdult)
+        #expect(store.ageOutYearMonth == nil)
+        #expect(store.homeRegionId == "ca-on")
+    }
+
+    /// A child under 13 from Quebec gets the Quebec marker too: the month they turn 14.
+    @Test func aYoungerChildFromQuebecGetsTheMonthTheyTurnFourteen() {
+        let (vm, store) = makeViewModel()
+        vm.selectedBirthYear = 2016
+        vm.selectedBirthMonth = 5
+        vm.selectedHomeCountry = .country(.canada)
+        vm.selectedHomeRegionId = "ca-qc"
+        #expect(vm.submit() == true)
+        #expect(store.category == .under13)
+        #expect(store.ageOutYearMonth == 203005)
+    }
 }
 
 @MainActor
 struct AgeLinePolicyTests {
-    /// Today every place gives 13: no place, "somewhere else", and every state or province
-    /// of the plate list. The table of exceptions is empty.
-    @Test func everyPlaceGivesThirteenToday() {
+    /// Every place gives 13 except Quebec, which gives 14: no place, "somewhere else", and
+    /// every other state or province of the plate list. The table holds that one entry, and
+    /// its key is a place of the plate list (a key the age screen can never record would
+    /// change nothing).
+    @Test func everyPlaceGivesThirteenExceptQuebec() {
         #expect(AgeLinePolicy.defaultAgeLine == 13)
-        #expect(AgeLinePolicy.ageLineByHomeRegionId.isEmpty)
+        #expect(AgeLinePolicy.ageLineByHomeRegionId == ["ca-qc": 14])
         #expect(AgeLinePolicy.ageLine(forHomeRegionId: nil) == 13)
         #expect(AgeLinePolicy.ageLine(forHomeRegionId: HomeRegion.elsewhereId) == 13)
         #expect(AgeLinePolicy.ageLine(forHomeRegionId: "no-such-place") == 13)
+        #expect(PlateRegion.all.contains { $0.id == "ca-qc" && $0.country == .canada })
         for region in PlateRegion.all {
-            #expect(AgeLinePolicy.ageLine(forHomeRegionId: region.id) == 13)
+            #expect(AgeLinePolicy.ageLine(forHomeRegionId: region.id) == (region.id == "ca-qc" ? 14 : 13))
         }
+    }
+
+    /// Quebec at the edges (asked in 2026-08). Born 2012-08: 14 this month, and the birthday
+    /// month stays on the protected side. Born 2012-07: 14 last month, no longer a child.
+    /// Born 2013-06: 13 years old, a child in Quebec and not in Ontario.
+    @Test func theQuebecLineAtItsEdges() {
+        func category(_ month: Int, _ year: Int, in place: String) -> AgeGateCategory {
+            AgeGateStore.category(
+                forBirthMonth: month, birthYear: year, currentMonth: 8, currentYear: 2026,
+                ageLine: AgeLinePolicy.ageLine(forHomeRegionId: place)
+            )
+        }
+        #expect(category(8, 2012, in: "ca-qc") == .under13)
+        #expect(category(7, 2012, in: "ca-qc") == .teenAdult)
+        #expect(category(6, 2013, in: "ca-qc") == .under13)
+        #expect(category(6, 2013, in: "ca-on") == .teenAdult)
+        // Under 13 is a child in both places.
+        #expect(category(6, 2014, in: "ca-qc") == .under13)
+        #expect(category(6, 2014, in: "ca-on") == .under13)
     }
 
     /// The line is an input of the age question, so another line gives another answer:

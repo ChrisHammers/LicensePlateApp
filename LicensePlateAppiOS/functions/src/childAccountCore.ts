@@ -374,8 +374,14 @@ export type ChildConsentRevocationReason =
 /** Roles allowed to set/clear child status and request child data deletion (OQ-1). */
 export const CHILD_STATUS_MANAGER_ROLES: readonly string[] = ["creator", "captain"];
 
-/** expectedAgeOutYearMonth sanity window: a child is under 13 today (FR-26). */
-const MAX_AGE_OUT_YEARS_AHEAD = 13;
+/**
+ * expectedAgeOutYearMonth sanity window (FR-26): a child is younger than the age line of
+ * their home place, so they reach it within that many years. One window for every place,
+ * as wide as the highest line: 14 (Quebec, SRS L110; the app's `AgeLinePolicy`). The app's
+ * `ExpectedAgeOutYearOptions.maxYearsAhead` is the same number and an app test reads this
+ * line to hold the two together.
+ */
+const MAX_AGE_OUT_YEARS_AHEAD = 14;
 
 // ---------------------------------------------------------------------------
 // Flag / state predicates

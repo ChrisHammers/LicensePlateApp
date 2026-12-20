@@ -86,8 +86,9 @@ final class AgeGateStore: ObservableObject {
     /// Protection runs through the whole birthday month at both ends; flipping either
     /// comparison ages a child out during a month they may still be 12.
     ///
-    /// SRS L110: `ageLine` is the line for the player's home place (`AgeLinePolicy`). It is
-    /// 13 for every place today, so the case names keep their meaning.
+    /// SRS L110: `ageLine` is the line for the player's home place (`AgeLinePolicy`): 13,
+    /// and 14 for Quebec. The case names are older than the table: `.under13` means "younger
+    /// than the line of their place" (a 13-year-old from Quebec), `.teenAdult` the rest.
     static func category(
         forBirthMonth birthMonth: Int,
         birthYear: Int,

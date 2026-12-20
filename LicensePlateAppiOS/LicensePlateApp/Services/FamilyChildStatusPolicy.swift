@@ -67,9 +67,12 @@ struct ChildConsentDraft: Equatable, Sendable {
 }
 
 /// Sanity window for the optional age-out year, mirroring `validateExpectedAgeOutYear`
-/// (`childAccountCore.ts`): a child is under 13 today, so they turn 13 within 13 years.
+/// (`childAccountCore.ts`): a child is younger than the age line of their home place, so
+/// they reach it within that many years. The window is the same for every place and is as
+/// wide as the highest line in `AgeLinePolicy` (14, Quebec, SRS L110); a test holds the
+/// three numbers together.
 enum ExpectedAgeOutYearOptions {
-    static let maxYearsAhead = 13
+    static let maxYearsAhead = 14
     static let monthOptions = Array(1...12)
 
     static func options(currentYear: Int) -> [Int] {
