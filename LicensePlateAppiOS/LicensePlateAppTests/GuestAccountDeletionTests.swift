@@ -385,7 +385,7 @@ struct GuestAccountDeletionTests {
 
     static let newKeys = [
         "This permanently deletes your account from our servers and this device, right away.",
-        "Trips you played stay on our servers, with your account replaced by an anonymous placeholder. A trip you started that is still going will end.",
+        "Trips only you played are deleted. Trips you played with others stay on our servers, with your account replaced by an anonymous placeholder.",
         "This deletes your account, trips, and discoveries from this device, right away. A Local Account is not stored on our servers, so nothing is deleted there. Some service providers, such as Google, keep data on their own schedules.",
         "This account is no longer a guest account. Close this screen, then open Delete Account on the Profile screen again.",
         "This account can't be deleted on this screen.",

@@ -39,7 +39,7 @@ struct GuestDeleteAccountExplanationCard: View {
                 if !isLocalOnly {
                     DeleteAccountConsequenceRow(
                         icon: "person.3",
-                        text: "Trips you played stay on our servers, with your account replaced by an anonymous placeholder. A trip you started that is still going will end.".localized
+                        text: "Trips only you played are deleted. Trips you played with others stay on our servers, with your account replaced by an anonymous placeholder.".localized
                     )
                 }
                 DeleteAccountConsequenceRow(
