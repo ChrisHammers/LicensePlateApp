@@ -385,7 +385,7 @@ struct GuestAccountDeletionTests {
 
     static let newKeys = [
         "This permanently deletes your account from our servers and this device, right away.",
-        "Trips only you played are deleted. Trips you played with others stay on our servers, with your account replaced by an anonymous placeholder.",
+        "Trips only you played are deleted. Trips you played with others stay on our servers, with your account replaced by an anonymous placeholder. Another player's phone that already saved a finished trip may still show your username on it.",
         "This deletes your account, trips, and discoveries from this device, right away. A Local Account is not stored on our servers, so nothing is deleted there. Some service providers, such as Google, keep data on their own schedules.",
         "This account is no longer a guest account. Close this screen, then open Delete Account on the Profile screen again.",
         "This account can't be deleted on this screen.",
@@ -394,7 +394,7 @@ struct GuestAccountDeletionTests {
         "Your account couldn't be deleted from this device. Please try again.",
     ]
 
-    static let section11Key = "You can delete your account and associated data from within the app in Settings; a deletion in the app happens right away. A guest account has no email address, so a guest deletes it in the app: Settings, then Profile, then Delete Account. A parent can delete their child's account in the app at any time. You can also email support@roadtriproyale.com from the email address on your account. If you ask by email, we delete the account within 30 days of confirming that the request comes from the account's owner or the child's parent. Deleting the app from your device does not by itself delete data already synced to your account."
+    static let section11Key = "You can delete your account and associated data from within the app in Settings; a deletion in the app happens right away. A guest account has no email address, so a guest deletes it in the app: Settings, then Profile, then Delete Account. A child under 13 whose account was made with a family share code, and a guest whom an adult marked as under 13, cannot delete the account alone, also while a request is waiting and after leaving a family. While a child is in a family, that family's creator and captains can delete the child's account in the app under Family settings, while the phone is online. After the child has left the family, the adult who gave consent in the app (by approving the child, or by marking a family member as under 13) and then confirmed by email may still be able to delete it there, if that adult is still the creator or a captain of that family. In every case, the child's parent or guardian can ask us by email. You can also email support@roadtriproyale.com from the email address on your account. If you ask by email, we delete the account within 30 days of confirming that the request comes from the account's owner or the child's parent. Deleting the app from your device does not by itself delete data already synced to your account."
 
     static let oldSection11Key = "You can delete your account and associated data from within the app in Settings, or by emailing support@roadtriproyale.com from the email address on your account. If you ask by email, we delete the account within 30 days of confirming that the request comes from the account's owner or the child's parent. Deleting the app from your device does not by itself delete data already synced to your account."
 

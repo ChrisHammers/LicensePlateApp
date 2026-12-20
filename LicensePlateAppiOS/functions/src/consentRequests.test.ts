@@ -946,7 +946,7 @@ describe("member_flag: refusal-by-silence removes the member, never the account"
     });
     expect(content.subject).toContain("to continue in");
     expect(content.text).toContain("marked the family member");
-    expect(content.text).toContain("removed from the family");
+    expect(content.text).toContain("removes this player from the family");
     expect(content.text).not.toContain("pending account information is deleted");
   });
 

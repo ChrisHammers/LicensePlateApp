@@ -90,9 +90,13 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
  * 2026-12-01 (pre-release exception, owner's word): §12.1 and the cross-family card text
  * changed and this hash moved WITHOUT a version bump, because nothing is released; the
  * label is set once before the first release (MANUAL_DUTIES.md F13).
+ * 2026-12-20 (the same pre-release exception; owner's word "Fix all that is needed"): the
+ * policy wording pass changed the consent card and section 12 texts (what is sent before
+ * a parent agrees, the home state or province, who can read it, the marked player's
+ * account), and this hash moved WITHOUT a version bump.
  */
 export const CONSENT_TEXT_HASH =
-  "0315aa746b2224b21874601711ac0467e28705f02488b581db2aaea8b960bad3";
+  "02c52c828de7a83e9134b4d8a81b4f41517bf7d7b0a8045ec3452ebe2224ca70";
 
 /**
  * Version of the server-only consent notice text (F-21 versionBump, counter 2): every
@@ -119,9 +123,12 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-11-17.notice-v3";
  * 2026-12-11 (the same pre-release exception; owner approved the wording that day): the
  * request email gained its Privacy Policy line with the link to the online notice
  * (C14, 16 CFR 312.4(c)(1); en / es / fr), and this hash moved WITHOUT a version bump.
+ * 2026-12-20 (the same pre-release exception; owner's word "Fix all that is needed"): the
+ * policy wording pass changed the request email, the consent page, the follow-up notice
+ * and the result pages (en / es / fr), and this hash moved WITHOUT a version bump.
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "c988a7d888414656d48fcf57d00def5080812db52d023db1a27851aaf65b5d48";
+  "829ba4c459fe179348a24f9974b74418a5794f3e4cca89ea0c846c9ec42dab89";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)

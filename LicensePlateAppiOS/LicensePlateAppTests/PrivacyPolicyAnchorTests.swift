@@ -67,25 +67,25 @@ struct PrivacyPolicyAnchorTests {
         // 2026-12-11: section 9 gained the uses of crash reports and the install identifier
         // and how they are kept from other uses (SRS C13); the date moved with it.
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "en")
-            == "Last updated: December 11, 2026")
+            == "Last updated: December 20, 2026")
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "es")
-            == "Última actualización: 11 de diciembre de 2026")
+            == "Última actualización: 20 de diciembre de 2026")
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "fr")
-            == "Dernière mise à jour : 11 décembre 2026")
+            == "Dernière mise à jour : 20 décembre 2026")
     }
 
-    /// The Terms print the same date as the website's Terms page: December 5, 2026.
+    /// The Terms print the same date as the website's Terms page: December 20, 2026.
     /// Owner rule of 2026-11-17: "update the date each time we update them but use today to
     /// start". Owner rule of 2026-12-03: website and app always say the same. Until 2026-12-03
     /// the app still printed August 8, 2026. A change of the Terms text moves this date on
     /// both sides in the same piece of work (2026-12-05: section 4's guest sentence moved it
     /// from November 17, 2026).
     @Test func termsDateMatchesTheWebsite() throws {
-        #expect(try ConsentTextBundles.value(for: "Last updated: December 5, 2026", language: "en")
-            == "Last updated: December 5, 2026")
-        #expect(try ConsentTextBundles.value(for: "Last updated: December 5, 2026", language: "es")
-            == "Última actualización: 5 de diciembre de 2026")
-        #expect(try ConsentTextBundles.value(for: "Last updated: December 5, 2026", language: "fr")
-            == "Dernière mise à jour : 5 décembre 2026")
+        #expect(try ConsentTextBundles.value(for: "Last updated: December 20, 2026", language: "en")
+            == "Last updated: December 20, 2026")
+        #expect(try ConsentTextBundles.value(for: "Last updated: December 20, 2026", language: "es")
+            == "Última actualización: 20 de diciembre de 2026")
+        #expect(try ConsentTextBundles.value(for: "Last updated: December 20, 2026", language: "fr")
+            == "Dernière mise à jour : 20 décembre 2026")
     }
 }

@@ -129,7 +129,7 @@ describe("the consent request email restates the stored vector (both kinds)", ()
     // The old collection paragraph is gone; the kept lines stay.
     expect(content.text).not.toContain("What we collect if you consent");
     expect(content.text).toContain(
-      "We do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging."
+      "Apart from what is listed above, we do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging."
     );
     expect(content.text).toContain("How it is used:");
     // Text order: heading, core, then not-available.

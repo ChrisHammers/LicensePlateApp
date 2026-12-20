@@ -256,7 +256,7 @@ struct DeleteAccountExplanationCard: View {
                 )
                 DeleteAccountConsequenceRow(
                     icon: "person.3",
-                    text: "Trips only you played are deleted. Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. A trip you started that is still going will end.".localized
+                    text: "Trips only you played are deleted. Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. Another player's phone that already saved a finished trip may still show your username on it. A trip you started that is still going will end.".localized
                 )
                 DeleteAccountConsequenceRow(
                     icon: "shippingbox",
@@ -268,7 +268,7 @@ struct DeleteAccountExplanationCard: View {
                 )
                 DeleteAccountConsequenceRow(
                     icon: "person.2.slash",
-                    text: "You will be removed from your friends lists and your family group. If you created the family group, it is closed and all its members, including children, are removed.".localized
+                    text: "You will be removed from your friends lists and your family group. A friend's app may still show you as a friend. If you created the family group, it is closed and all its members, including children, are removed.".localized
                 )
             }
 

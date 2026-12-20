@@ -196,15 +196,15 @@ const EN: ConsentNoticeStrings = {
     },
     scopesHeading: "What you are agreeing to",
     scopeCore: {
-      join: "Family play: required to join a family. We save your child's nickname, cartoon avatar, game activity (plates found, scores, ranks, achievements, and the trips they join), the month and year they turn 13, and an account ID the app creates, plus a notification token if notifications are on, basic device details, and crash reports. Members of your family see the nickname, avatar, and scores, and people on a trip with your child (always family) see that trip. Notifications are about your family, your trips, and play reminders, never ads.",
+      join: "Family play: required to join a family. We save your child's nickname, cartoon avatar and cosmetics, game activity (plates found, scores, ranks, achievements, the trips they join, and the names they give to trips), the month and year they turn 13, the home state or province given with the age, an account ID the app creates, and account dates and settings, plus a notification token if notifications are on, basic device details, and crash reports. Some of this was already sent to us when your child entered your family's share code (Privacy Policy, section 12.1). Members of your family can see the nickname, avatar, and scores, and people on a trip with your child see that trip; while the trip is in progress, they are always family. Their apps can also read the rest of your child's profile, including the home state or province. Notifications are about your family, your trips, and play reminders, never ads.",
       memberFlag:
-        "Family play: required to stay in the family. We save this player's nickname, cartoon avatar, game activity (plates found, scores, ranks, achievements, and the trips they join), the month and year they turn 13, and an account ID the app creates, plus a notification token if notifications are on, basic device details, and crash reports. Members of your family see the nickname, avatar, and scores, and people on a trip with them (always family) see that trip. Notifications are about your family, your trips, and play reminders, never ads.",
+        "Family play: required to stay in the family. We save this player's nickname, cartoon avatar and cosmetics, game activity (plates found, scores, ranks, achievements, the trips they join, and the names they give to trips), the month and year they turn 13, the home state or province given with the age, an account ID the app creates, and account dates and settings, plus a notification token if notifications are on, basic device details, and crash reports. The account also keeps what it already holds, such as earlier play and an email address the player signed up with. Until you confirm, the player stays in the family and their play is still sent to us and saved. Members of your family can see the nickname, avatar, and scores, and people on a trip with them see that trip; while the trip is in progress, they are always family. Their apps can also read the rest of this player's profile, including the home state or province. Notifications are about your family, your trips, and play reminders, never ads.",
     },
     notCollected:
-      "We do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging.",
+      "Apart from what is listed above, we do not collect their real name, photos, contact information, or precise location, and there is no chat or messaging.",
     whoCanSee: {
       label: "Who can see it:",
-      body: "only members of your family group, which you control, and the creator and captains of a family your child asks to join while that request is waiting. Nothing is public, and children cannot be found or contacted by other users.",
+      body: "only members of your family group, which you control, and the creator and captains of a family your child asks to join while that request is waiting. People who played a trip with your child keep that finished trip. Nothing is public, and children cannot be found or contacted by other users.",
     },
     howUsed: {
       label: "How it is used:",
@@ -218,9 +218,9 @@ const EN: ConsentNoticeStrings = {
     linkIntro: "To give your consent, open this link within {hours} hours:",
     linkExpiry: "This link works once and expires in {hours} hours.",
     refusal: {
-      join: "If you do not consent, do nothing: the request expires and the player's pending account information is deleted. You can withdraw consent at any time from Family settings in the app, which stops collection and lets you delete their data.",
+      join: "If you do not consent, do nothing: the request expires, and our nightly cleanup deletes the temporary account made for this request, usually within a day after the link stops working (it is kept while another request by the same player is waiting). An account the player still has from an earlier family is kept, and we keep a record that the request was made, without any name (see the Privacy Policy). You can withdraw consent at any time: in the app under Family settings while you are the family's creator or a captain, or by contacting us. Withdrawing stops sending their play and profile to us and lets you delete their data.",
       memberFlag:
-        "If you do not consent, do nothing: the request expires and this player is removed from the family. Their account is kept, protected and paused, and they can rejoin later with your consent. You can withdraw consent at any time from Family settings in the app, which stops collection and lets you delete their data.",
+        "If you do not consent, do nothing: the request expires, and a nightly check after the link stops working (normally the first one) removes this player from the family. Until then their play is still sent to us and saved. Their account is then kept, protected and paused, and deleted 36 months after its last recorded use, or later (see the Privacy Policy, section 9). A player who signed up can delete it sooner in the app, and you can ask us by email to delete it. You can withdraw consent at any time: in the app under Family settings while you are the family's creator or a captain, or by contacting us. Withdrawing stops sending their play and profile to us and lets you delete their data.",
     },
   },
   scopesUnavailable: {
@@ -235,7 +235,7 @@ const EN: ConsentNoticeStrings = {
       "You followed a parental-consent link from a RoadTrip Royale email. To confirm your consent and activate the player's account, press the button below.",
     scopesHeading: "By confirming, you agree to:",
     scopeCore:
-      "Family play: your child's nickname, cartoon avatar, game activity, the month and year they turn 13, an account ID, basic device details, crash reports, and a notification token if notifications are on are saved and shared with your family. Notifications are about your family, your trips, and play reminders, never ads. This is required for your child to play in your family.",
+      "Family play: your child's nickname, cartoon avatar and cosmetics, game activity, the month and year they turn 13, the home state or province given with the age, an account ID, account dates and settings, basic device details, crash reports, and a notification token if notifications are on are saved. Members of your family can see the nickname, avatar, and scores, and people on a trip with your child see that trip; while the trip is in progress, they are always family. Their apps can also read the rest of your child's profile, including the home state or province. Notifications are about your family, your trips, and play reminders, never ads. This is required for your child to play in your family.",
     footer:
       "Nothing happens without the button. If you did not expect this page, you can simply close it.",
   },
@@ -246,9 +246,9 @@ const EN: ConsentNoticeStrings = {
       "This is a follow-up to the consent you recently confirmed for the player {child} in the {family} family on RoadTrip Royale. U.S. law (COPPA) requires this second notice so you have a record of that consent and a way to change your mind.",
     scopesHeading: "What you agreed to",
     scopeCore: {
-      join: "Family play (required to join a family): we save this player's nickname, cartoon avatar, game activity, the month and year they turn 13, and an account ID, plus a notification token if notifications are on, basic device details, and crash reports. Members of your family see the nickname, avatar, and scores, and people on a trip with them see that trip. Notifications are about your family, your trips, and play reminders.",
+      join: "Family play (required to join a family): we save this player's nickname, cartoon avatar and cosmetics, game activity, the month and year they turn 13, the home state or province given with the age, an account ID, and account dates and settings, plus a notification token if notifications are on, basic device details, and crash reports. Members of your family can see the nickname, avatar, and scores, and people on a trip with them see that trip. Their apps can also read the rest of this player's profile, including the home state or province. Notifications are about your family, your trips, and play reminders.",
       memberFlag:
-        "Family play (required to stay in the family): we save this player's nickname, cartoon avatar, game activity, the month and year they turn 13, and an account ID, plus a notification token if notifications are on, basic device details, and crash reports. Members of your family see the nickname, avatar, and scores, and people on a trip with them see that trip. Notifications are about your family, your trips, and play reminders.",
+        "Family play (required to stay in the family): we save this player's nickname, cartoon avatar and cosmetics, game activity, the month and year they turn 13, the home state or province given with the age, an account ID, and account dates and settings, plus a notification token if notifications are on, basic device details, and crash reports. The account also keeps what it already holds, such as earlier play and an email address the player signed up with. Members of your family can see the nickname, avatar, and scores, and people on a trip with them see that trip. Their apps can also read the rest of this player's profile, including the home state or province. Notifications are about your family, your trips, and play reminders.",
     },
     scopesUnavailable: {
       prefix: "Nothing else is turned on: ",
@@ -256,23 +256,23 @@ const EN: ConsentNoticeStrings = {
     },
     withdraw: {
       label: "To withdraw consent at any time:",
-      body: "open RoadTrip Royale and go to Family settings. Withdrawing stops collection and lets you delete the player's data.",
+      body: "open RoadTrip Royale and go to Family settings. This works while you are the family's creator or a captain; you can also contact us at support@roadtriproyale.com. Withdrawing stops sending the player's play and profile to us and lets you delete their data.",
     },
     notYou:
-      "If you did not confirm this consent, open Family settings and remove the player from your family — that withdraws the consent and stops collection immediately.",
+      "If you did not confirm this consent, open Family settings and remove the player from your family — that withdraws the consent and stops sending their play and profile to us.",
   },
   confirmed: {
     title: "Consent confirmed",
     body: {
-      join: "Thank you. The player's account is now active in your family. You agreed to Family play: their nickname, cartoon avatar, and game activity are saved and shown to your family, and notifications are about your family, your trips, and play reminders. Nothing else is turned on: usage analytics, ads made for kids, location shared with family, and being seen by other families are not available. You can review this, or withdraw consent, at any time from Family settings in the RoadTrip Royale app.",
+      join: "Thank you. The player's account is now active in your family. You agreed to Family play: their nickname, cartoon avatar, and game activity are saved and shown to your family, and notifications are about your family, your trips, and play reminders. Nothing else is turned on: usage analytics, ads made for kids, location shared with family, and being seen by other families are not available. You can review this, or withdraw consent, at any time: in Family settings in the RoadTrip Royale app while you are the family's creator or a captain, or by contacting us at support@roadtriproyale.com.",
       memberFlag:
-        "Thank you. Their account stays active in your family. You agreed to Family play: their nickname, cartoon avatar, and game activity are saved and shown to your family, and notifications are about your family, your trips, and play reminders. Nothing else is turned on: usage analytics, ads made for kids, location shared with family, and being seen by other families are not available. You can review this, or withdraw consent, at any time from Family settings in the RoadTrip Royale app.",
+        "Thank you. Their account stays active in your family. You agreed to Family play: their nickname, cartoon avatar, and game activity are saved and shown to your family, and notifications are about your family, your trips, and play reminders. Nothing else is turned on: usage analytics, ads made for kids, location shared with family, and being seen by other families are not available. You can review this, or withdraw consent, at any time: in Family settings in the RoadTrip Royale app while you are the family's creator or a captain, or by contacting us at support@roadtriproyale.com.",
     },
   },
   pages: {
     alreadyConfirmed: {
       title: "Already confirmed",
-      body: "This consent was already confirmed — nothing more to do. You can manage it from Family settings in the app.",
+      body: "This consent was already confirmed — nothing more to do. You can manage it from Family settings in the app while you are the family's creator or a captain, or by contacting us at support@roadtriproyale.com.",
     },
     expired: {
       title: "Link expired",
@@ -347,15 +347,15 @@ const ES: ConsentNoticeStrings = {
     },
     scopesHeading: "Lo que estás aceptando",
     scopeCore: {
-      join: "Juego en familia: obligatorio para unirse a una familia. Guardamos el apodo de tu hijo, su avatar de caricatura, su actividad de juego (placas encontradas, puntajes, rangos, logros y los viajes a los que se une), el mes y el año en que cumple 13 años y un ID de cuenta que crea la app, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Los miembros de tu familia ven el apodo, el avatar y los puntajes, y las personas que están en un viaje con tu hijo (siempre de la familia) ven ese viaje. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios.",
+      join: "Juego en familia: obligatorio para unirse a una familia. Guardamos el apodo de tu hijo, su avatar de caricatura y sus cosméticos, su actividad de juego (placas encontradas, puntajes, rangos, logros, los viajes a los que se une y los nombres que les pone a los viajes), el mes y el año en que cumple 13 años, el estado o provincia de residencia indicado junto con la edad, un ID de cuenta que crea la app, y las fechas y la configuración de la cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Una parte de esto ya se nos envió cuando tu hijo ingresó el código para compartir de tu familia (Política de Privacidad, sección 12.1). Los miembros de tu familia pueden ver el apodo, el avatar y los puntajes, y las personas que están en un viaje con tu hijo ven ese viaje; mientras el viaje está en curso, siempre son de la familia. Sus apps también pueden leer el resto del perfil de tu hijo, incluido el estado o provincia de residencia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios.",
       memberFlag:
-        "Juego en familia: obligatorio para seguir en la familia. Guardamos el apodo de este jugador, su avatar de caricatura, su actividad de juego (placas encontradas, puntajes, rangos, logros y los viajes a los que se une), el mes y el año en que cumple 13 años y un ID de cuenta que crea la app, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Los miembros de tu familia ven el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador (siempre de la familia) ven ese viaje. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios.",
+        "Juego en familia: obligatorio para seguir en la familia. Guardamos el apodo de este jugador, su avatar de caricatura y sus cosméticos, su actividad de juego (placas encontradas, puntajes, rangos, logros, los viajes a los que se une y los nombres que les pone a los viajes), el mes y el año en que cumple 13 años, el estado o provincia de residencia indicado junto con la edad, un ID de cuenta que crea la app, y las fechas y la configuración de la cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. La cuenta también conserva lo que ya contiene, como su actividad de juego anterior y un correo electrónico con el que el jugador se registró. Hasta que lo confirmes, el jugador sigue en la familia y su actividad de juego se nos sigue enviando y guardando. Los miembros de tu familia pueden ver el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador ven ese viaje; mientras el viaje está en curso, siempre son de la familia. Sus apps también pueden leer el resto del perfil de este jugador, incluido el estado o provincia de residencia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios.",
     },
     notCollected:
-      "No recopilamos el nombre real, las fotos, la información de contacto ni la ubicación precisa del menor, y no hay chat ni mensajería.",
+      "Aparte de lo indicado arriba, no recopilamos el nombre real, las fotos, la información de contacto ni la ubicación precisa del menor, y no hay chat ni mensajería.",
     whoCanSee: {
       label: "Quién puede verlo:",
-      body: "solo los miembros de tu grupo familiar, que tú controlas, y el creador y los capitanes de una familia a la que tu hijo pida unirse, mientras esa solicitud esté pendiente. Nada es público, y otros usuarios no pueden encontrar ni contactar a los menores.",
+      body: "solo los miembros de tu grupo familiar, que tú controlas, y el creador y los capitanes de una familia a la que tu hijo pida unirse, mientras esa solicitud esté pendiente. Las personas que jugaron un viaje con tu hijo conservan ese viaje terminado. Nada es público, y otros usuarios no pueden encontrar ni contactar a los menores.",
     },
     howUsed: {
       label: "Cómo se usa:",
@@ -369,9 +369,9 @@ const ES: ConsentNoticeStrings = {
     linkIntro: "Para dar tu consentimiento, abre este enlace en un plazo de {hours} horas:",
     linkExpiry: "Este enlace funciona una sola vez y vence en {hours} horas.",
     refusal: {
-      join: "Si no das tu consentimiento, no hagas nada: la solicitud vence y se elimina la información pendiente de la cuenta del jugador. Puedes retirar tu consentimiento en cualquier momento desde Configuración de la familia en la app, lo que detiene la recopilación y te permite eliminar sus datos.",
+      join: "Si no das tu consentimiento, no hagas nada: la solicitud vence, y nuestra limpieza nocturna elimina la cuenta temporal creada para esta solicitud, por lo general en el plazo de un día después de que el enlace deje de funcionar (se conserva mientras otra solicitud del mismo jugador esté en espera). Una cuenta que el jugador todavía tenga de una familia anterior se conserva, y guardamos un registro de que se hizo la solicitud, sin ningún nombre (consulta la Política de Privacidad). Puedes retirar tu consentimiento en cualquier momento: en la app, en Configuración de la familia, mientras seas el creador o un capitán de la familia, o contactándonos. Al retirarlo, se deja de enviarnos su actividad de juego y su perfil, y puedes eliminar sus datos.",
       memberFlag:
-        "Si no das tu consentimiento, no hagas nada: la solicitud vence y este jugador sale de la familia. Su cuenta se conserva, protegida y en pausa, y puede volver a unirse más adelante con tu consentimiento. Puedes retirar tu consentimiento en cualquier momento desde Configuración de la familia en la app, lo que detiene la recopilación y te permite eliminar sus datos.",
+        "Si no das tu consentimiento, no hagas nada: la solicitud vence, y una revisión nocturna después de que el enlace deje de funcionar (normalmente la primera) quita a este jugador de la familia. Hasta entonces, su actividad de juego se nos sigue enviando y guardando. Después, su cuenta se conserva, protegida y en pausa, y se elimina 36 meses después de su último uso registrado, o más tarde (consulta la Política de Privacidad, sección 9). Un jugador que se registró puede eliminarla antes en la app, y tú puedes pedirnos por correo electrónico que la eliminemos. Puedes retirar tu consentimiento en cualquier momento: en la app, en Configuración de la familia, mientras seas el creador o un capitán de la familia, o contactándonos. Al retirarlo, se deja de enviarnos su actividad de juego y su perfil, y puedes eliminar sus datos.",
     },
   },
   scopesUnavailable: {
@@ -386,7 +386,7 @@ const ES: ConsentNoticeStrings = {
       "Abriste un enlace de consentimiento parental de un correo electrónico de RoadTrip Royale. Para confirmar tu consentimiento y activar la cuenta del jugador, presiona el botón de abajo.",
     scopesHeading: "Al confirmar, aceptas lo siguiente:",
     scopeCore:
-      "Juego en familia: el apodo de tu hijo, su avatar de caricatura, su actividad de juego, el mes y el año en que cumple 13 años, un ID de cuenta, datos básicos del dispositivo, informes de fallos y un token de notificaciones si las notificaciones están activadas se guardan y se comparten con tu familia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios. Esto es obligatorio para que tu hijo juegue en tu familia.",
+      "Juego en familia: se guardan el apodo de tu hijo, su avatar de caricatura y sus cosméticos, su actividad de juego, el mes y el año en que cumple 13 años, el estado o provincia de residencia indicado junto con la edad, un ID de cuenta, las fechas y la configuración de la cuenta, datos básicos del dispositivo, informes de fallos y un token de notificaciones si las notificaciones están activadas. Los miembros de tu familia pueden ver el apodo, el avatar y los puntajes, y las personas que están en un viaje con tu hijo ven ese viaje; mientras el viaje está en curso, siempre son de la familia. Sus apps también pueden leer el resto del perfil de tu hijo, incluido el estado o provincia de residencia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego, nunca anuncios. Esto es obligatorio para que tu hijo juegue en tu familia.",
     footer: "No sucede nada hasta que presiones el botón. Si no esperabas esta página, puedes simplemente cerrarla.",
   },
   plus: {
@@ -396,9 +396,9 @@ const ES: ConsentNoticeStrings = {
       "Este es un seguimiento del consentimiento que confirmaste recientemente para el jugador {child} en la familia {family} en RoadTrip Royale. La ley de EE. UU. (COPPA) exige este segundo aviso para que tengas un registro de ese consentimiento y una forma de cambiar de opinión.",
     scopesHeading: "Lo que aceptaste",
     scopeCore: {
-      join: "Juego en familia (obligatorio para unirse a una familia): guardamos el apodo de este jugador, su avatar de caricatura, su actividad de juego, el mes y el año en que cumple 13 años y un ID de cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Los miembros de tu familia ven el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador ven ese viaje. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego.",
+      join: "Juego en familia (obligatorio para unirse a una familia): guardamos el apodo de este jugador, su avatar de caricatura y sus cosméticos, su actividad de juego, el mes y el año en que cumple 13 años, el estado o provincia de residencia indicado junto con la edad, un ID de cuenta, y las fechas y la configuración de la cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Los miembros de tu familia pueden ver el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador ven ese viaje. Sus apps también pueden leer el resto del perfil de este jugador, incluido el estado o provincia de residencia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego.",
       memberFlag:
-        "Juego en familia (obligatorio para seguir en la familia): guardamos el apodo de este jugador, su avatar de caricatura, su actividad de juego, el mes y el año en que cumple 13 años y un ID de cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. Los miembros de tu familia ven el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador ven ese viaje. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego.",
+        "Juego en familia (obligatorio para seguir en la familia): guardamos el apodo de este jugador, su avatar de caricatura y sus cosméticos, su actividad de juego, el mes y el año en que cumple 13 años, el estado o provincia de residencia indicado junto con la edad, un ID de cuenta, y las fechas y la configuración de la cuenta, además de un token de notificaciones si las notificaciones están activadas, datos básicos del dispositivo e informes de fallos. La cuenta también conserva lo que ya contiene, como su actividad de juego anterior y un correo electrónico con el que el jugador se registró. Los miembros de tu familia pueden ver el apodo, el avatar y los puntajes, y las personas que están en un viaje con este jugador ven ese viaje. Sus apps también pueden leer el resto del perfil de este jugador, incluido el estado o provincia de residencia. Las notificaciones son sobre tu familia, tus viajes y recordatorios de juego.",
     },
     scopesUnavailable: {
       prefix: "No se activa nada más: ",
@@ -406,23 +406,23 @@ const ES: ConsentNoticeStrings = {
     },
     withdraw: {
       label: "Para retirar tu consentimiento en cualquier momento:",
-      body: "abre RoadTrip Royale y ve a Configuración de la familia. Al retirarlo, se detiene la recopilación y puedes eliminar los datos del jugador.",
+      body: "abre RoadTrip Royale y ve a Configuración de la familia. Esto funciona mientras seas el creador o un capitán de la familia; también puedes escribirnos a support@roadtriproyale.com. Al retirarlo, se deja de enviarnos la actividad de juego y el perfil del jugador, y puedes eliminar sus datos.",
     },
     notYou:
-      "Si no confirmaste este consentimiento, abre Configuración de la familia y quita al jugador de tu familia — eso retira el consentimiento y detiene la recopilación de inmediato.",
+      "Si no confirmaste este consentimiento, abre Configuración de la familia y quita al jugador de tu familia — eso retira el consentimiento y deja de enviarnos su actividad de juego y su perfil.",
   },
   confirmed: {
     title: "Consentimiento confirmado",
     body: {
-      join: "Gracias. La cuenta del jugador ya está activa en tu familia. Aceptaste el Juego en familia: su apodo, su avatar de caricatura y su actividad de juego se guardan y se muestran a tu familia, y las notificaciones son sobre tu familia, tus viajes y recordatorios de juego. No se activa nada más: Analítica de uso, Anuncios para niños, Ubicación compartida con la familia y Visible para otras familias no están disponibles. Puedes revisar esto, o retirar tu consentimiento, en cualquier momento desde Configuración de la familia en la app RoadTrip Royale.",
+      join: "Gracias. La cuenta del jugador ya está activa en tu familia. Aceptaste el Juego en familia: su apodo, su avatar de caricatura y su actividad de juego se guardan y se muestran a tu familia, y las notificaciones son sobre tu familia, tus viajes y recordatorios de juego. No se activa nada más: Analítica de uso, Anuncios para niños, Ubicación compartida con la familia y Visible para otras familias no están disponibles. Puedes revisar esto, o retirar tu consentimiento, en cualquier momento: en Configuración de la familia en la app RoadTrip Royale, mientras seas el creador o un capitán de la familia, o escribiéndonos a support@roadtriproyale.com.",
       memberFlag:
-        "Gracias. La cuenta del jugador sigue activa en tu familia. Aceptaste el Juego en familia: su apodo, su avatar de caricatura y su actividad de juego se guardan y se muestran a tu familia, y las notificaciones son sobre tu familia, tus viajes y recordatorios de juego. No se activa nada más: Analítica de uso, Anuncios para niños, Ubicación compartida con la familia y Visible para otras familias no están disponibles. Puedes revisar esto, o retirar tu consentimiento, en cualquier momento desde Configuración de la familia en la app RoadTrip Royale.",
+        "Gracias. La cuenta del jugador sigue activa en tu familia. Aceptaste el Juego en familia: su apodo, su avatar de caricatura y su actividad de juego se guardan y se muestran a tu familia, y las notificaciones son sobre tu familia, tus viajes y recordatorios de juego. No se activa nada más: Analítica de uso, Anuncios para niños, Ubicación compartida con la familia y Visible para otras familias no están disponibles. Puedes revisar esto, o retirar tu consentimiento, en cualquier momento: en Configuración de la familia en la app RoadTrip Royale, mientras seas el creador o un capitán de la familia, o escribiéndonos a support@roadtriproyale.com.",
     },
   },
   pages: {
     alreadyConfirmed: {
       title: "Ya confirmado",
-      body: "Este consentimiento ya se confirmó — no hay nada más que hacer. Puedes administrarlo desde Configuración de la familia en la app.",
+      body: "Este consentimiento ya se confirmó — no hay nada más que hacer. Puedes administrarlo desde Configuración de la familia en la app, mientras seas el creador o un capitán de la familia, o escribiéndonos a support@roadtriproyale.com.",
     },
     expired: {
       title: "Enlace vencido",
@@ -497,15 +497,15 @@ const FR: ConsentNoticeStrings = {
     },
     scopesHeading: "Ce que vous acceptez",
     scopeCore: {
-      join: "Jeu en famille : obligatoire pour rejoindre une famille. Nous sauvegardons le surnom de votre enfant, son avatar de style dessin animé, son activité de jeu (plaques trouvées, scores, rangs, succès et voyages auxquels il participe), le mois et l'année où il aura 13 ans et un identifiant de compte créé par l'app, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Les membres de votre famille voient le surnom, l'avatar et les scores, et les personnes en voyage avec votre enfant (toujours de la famille) voient ce voyage. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités.",
+      join: "Jeu en famille : obligatoire pour rejoindre une famille. Nous sauvegardons le surnom de votre enfant, son avatar de style dessin animé et ses objets cosmétiques, son activité de jeu (plaques trouvées, scores, rangs, succès, voyages auxquels il participe et noms qu'il donne aux voyages), le mois et l'année où il aura 13 ans, l'État ou la province de résidence indiqué avec l'âge, un identifiant de compte créé par l'app, les dates et les réglages du compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Une partie de ces renseignements nous a déjà été envoyée lorsque votre enfant a entré le code de partage de votre famille (Politique de Confidentialité, section 12.1). Les membres de votre famille peuvent voir le surnom, l'avatar et les scores, et les personnes en voyage avec votre enfant voient ce voyage; pendant que le voyage est en cours, ce sont toujours des membres de la famille. Leurs apps peuvent aussi lire le reste du profil de votre enfant, y compris l'État ou la province de résidence. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités.",
       memberFlag:
-        "Jeu en famille : obligatoire pour rester dans la famille. Nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé, son activité de jeu (plaques trouvées, scores, rangs, succès et voyages auxquels il participe), le mois et l'année où il aura 13 ans et un identifiant de compte créé par l'app, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Les membres de votre famille voient le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur (toujours de la famille) voient ce voyage. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités.",
+        "Jeu en famille : obligatoire pour rester dans la famille. Nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé et ses objets cosmétiques, son activité de jeu (plaques trouvées, scores, rangs, succès, voyages auxquels il participe et noms qu'il donne aux voyages), le mois et l'année où il aura 13 ans, l'État ou la province de résidence indiqué avec l'âge, un identifiant de compte créé par l'app, les dates et les réglages du compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Le compte garde aussi ce qu'il contient déjà, comme son activité de jeu antérieure et une adresse courriel avec laquelle le joueur s'est inscrit. Jusqu'à votre confirmation, le joueur reste dans la famille et son activité de jeu continue de nous être envoyée et d'être sauvegardée. Les membres de votre famille peuvent voir le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur voient ce voyage; pendant que le voyage est en cours, ce sont toujours des membres de la famille. Leurs apps peuvent aussi lire le reste du profil de ce joueur, y compris l'État ou la province de résidence. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités.",
     },
     notCollected:
-      "Nous ne recueillons pas son vrai nom, ses photos, ses coordonnées ni sa localisation précise, et il n'y a ni clavardage ni messagerie.",
+      "En dehors de ce qui est indiqué ci-dessus, nous ne recueillons pas son vrai nom, ses photos, ses coordonnées ni sa localisation précise, et il n'y a ni clavardage ni messagerie.",
     whoCanSee: {
       label: "Qui peut le voir :",
-      body: "seulement les membres de votre groupe familial, que vous contrôlez, ainsi que le créateur et les capitaines d'une famille que votre enfant demande à rejoindre pendant que cette demande est en attente. Rien n'est public, et les enfants ne peuvent pas être trouvés ni joints par d'autres utilisateurs.",
+      body: "seulement les membres de votre groupe familial, que vous contrôlez, ainsi que le créateur et les capitaines d'une famille que votre enfant demande à rejoindre pendant que cette demande est en attente. Les personnes qui ont participé à un voyage avec votre enfant gardent ce voyage terminé. Rien n'est public, et les enfants ne peuvent pas être trouvés ni joints par d'autres utilisateurs.",
     },
     howUsed: {
       label: "Utilisation :",
@@ -519,9 +519,9 @@ const FR: ConsentNoticeStrings = {
     linkIntro: "Pour donner votre consentement, ouvrez ce lien d'ici {hours} heures :",
     linkExpiry: "Ce lien ne fonctionne qu'une fois et expire dans {hours} heures.",
     refusal: {
-      join: "Si vous ne consentez pas, ne faites rien : la demande expire et les renseignements du compte en attente du joueur sont supprimés. Vous pouvez retirer votre consentement en tout temps dans Réglages de la famille dans l'app, ce qui arrête la collecte et vous permet de supprimer ses données.",
+      join: "Si vous ne consentez pas, ne faites rien : la demande expire, et notre nettoyage de nuit supprime le compte temporaire créé pour cette demande, habituellement dans la journée qui suit l'expiration du lien (il est conservé tant qu'une autre demande du même joueur est en attente). Un compte que le joueur a encore d'une famille précédente est conservé, et nous gardons un registre indiquant que la demande a été faite, sans aucun nom (voir la Politique de Confidentialité). Vous pouvez retirer votre consentement en tout temps : dans l'app, sous Réglages de la famille, tant que vous êtes le créateur ou un capitaine de la famille, ou en communiquant avec nous. Le retrait arrête l'envoi de son activité de jeu et de son profil à nos serveurs, et vous permet de supprimer ses données.",
       memberFlag:
-        "Si vous ne consentez pas, ne faites rien : la demande expire et ce joueur est retiré de la famille. Son compte est conservé, protégé et en pause, et il pourra rejoindre la famille plus tard avec votre consentement. Vous pouvez retirer votre consentement en tout temps dans Réglages de la famille dans l'app, ce qui arrête la collecte et vous permet de supprimer ses données.",
+        "Si vous ne consentez pas, ne faites rien : la demande expire, et lors d'une vérification de nuit après l'expiration du lien (normalement la première), ce joueur est retiré de la famille. D'ici là, son activité de jeu continue de nous être envoyée et d'être sauvegardée. Son compte est ensuite conservé, protégé et en pause, et il est supprimé 36 mois après sa dernière utilisation enregistrée, ou plus tard (voir la Politique de Confidentialité, section 9). Un joueur inscrit peut le supprimer plus tôt dans l'app, et vous pouvez nous demander par courriel de le supprimer. Vous pouvez retirer votre consentement en tout temps : dans l'app, sous Réglages de la famille, tant que vous êtes le créateur ou un capitaine de la famille, ou en communiquant avec nous. Le retrait arrête l'envoi de son activité de jeu et de son profil à nos serveurs, et vous permet de supprimer ses données.",
     },
   },
   scopesUnavailable: {
@@ -536,7 +536,7 @@ const FR: ConsentNoticeStrings = {
       "Vous avez suivi un lien de consentement parental provenant d'un courriel de RoadTrip Royale. Pour confirmer votre consentement et activer le compte du joueur, appuyez sur le bouton ci-dessous.",
     scopesHeading: "En confirmant, vous acceptez ce qui suit :",
     scopeCore:
-      "Jeu en famille : le surnom de votre enfant, son avatar de style dessin animé, son activité de jeu, le mois et l'année où il aura 13 ans, un identifiant de compte, des renseignements de base sur l'appareil, des rapports de plantage et un jeton de notifications si les notifications sont activées sont sauvegardés et partagés avec votre famille. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités. Ceci est obligatoire pour que votre enfant joue dans votre famille.",
+      "Jeu en famille : le surnom de votre enfant, son avatar de style dessin animé et ses objets cosmétiques, son activité de jeu, le mois et l'année où il aura 13 ans, l'État ou la province de résidence indiqué avec l'âge, un identifiant de compte, les dates et les réglages du compte, des renseignements de base sur l'appareil, des rapports de plantage et un jeton de notifications si les notifications sont activées sont sauvegardés. Les membres de votre famille peuvent voir le surnom, l'avatar et les scores, et les personnes en voyage avec votre enfant voient ce voyage; pendant que le voyage est en cours, ce sont toujours des membres de la famille. Leurs apps peuvent aussi lire le reste du profil de votre enfant, y compris l'État ou la province de résidence. Les notifications portent sur votre famille, vos voyages et des rappels de jeu, jamais sur des publicités. Ceci est obligatoire pour que votre enfant joue dans votre famille.",
     footer:
       "Rien ne se passe tant que vous n'appuyez pas sur le bouton. Si vous ne vous attendiez pas à cette page, vous pouvez simplement la fermer.",
   },
@@ -547,9 +547,9 @@ const FR: ConsentNoticeStrings = {
       "Ceci fait suite au consentement que vous avez récemment confirmé pour le joueur {child} dans la famille {family} sur RoadTrip Royale. La loi des États-Unis (COPPA) exige ce deuxième avis afin que vous ayez une trace écrite de ce consentement et un moyen de changer d'avis.",
     scopesHeading: "Ce que vous avez accepté",
     scopeCore: {
-      join: "Jeu en famille (obligatoire pour rejoindre une famille) : nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé, son activité de jeu, le mois et l'année où il aura 13 ans et un identifiant de compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Les membres de votre famille voient le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur voient ce voyage. Les notifications portent sur votre famille, vos voyages et des rappels de jeu.",
+      join: "Jeu en famille (obligatoire pour rejoindre une famille) : nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé et ses objets cosmétiques, son activité de jeu, le mois et l'année où il aura 13 ans, l'État ou la province de résidence indiqué avec l'âge, un identifiant de compte, les dates et les réglages du compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Les membres de votre famille peuvent voir le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur voient ce voyage. Leurs apps peuvent aussi lire le reste du profil de ce joueur, y compris l'État ou la province de résidence. Les notifications portent sur votre famille, vos voyages et des rappels de jeu.",
       memberFlag:
-        "Jeu en famille (obligatoire pour rester dans la famille) : nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé, son activité de jeu, le mois et l'année où il aura 13 ans et un identifiant de compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Les membres de votre famille voient le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur voient ce voyage. Les notifications portent sur votre famille, vos voyages et des rappels de jeu.",
+        "Jeu en famille (obligatoire pour rester dans la famille) : nous sauvegardons le surnom de ce joueur, son avatar de style dessin animé et ses objets cosmétiques, son activité de jeu, le mois et l'année où il aura 13 ans, l'État ou la province de résidence indiqué avec l'âge, un identifiant de compte, les dates et les réglages du compte, ainsi qu'un jeton de notifications si les notifications sont activées, des renseignements de base sur l'appareil et des rapports de plantage. Le compte garde aussi ce qu'il contient déjà, comme son activité de jeu antérieure et une adresse courriel avec laquelle le joueur s'est inscrit. Les membres de votre famille peuvent voir le surnom, l'avatar et les scores, et les personnes en voyage avec ce joueur voient ce voyage. Leurs apps peuvent aussi lire le reste du profil de ce joueur, y compris l'État ou la province de résidence. Les notifications portent sur votre famille, vos voyages et des rappels de jeu.",
     },
     scopesUnavailable: {
       prefix: "Rien d'autre n'est activé : ",
@@ -557,23 +557,23 @@ const FR: ConsentNoticeStrings = {
     },
     withdraw: {
       label: "Pour retirer votre consentement en tout temps :",
-      body: "ouvrez RoadTrip Royale et allez dans Réglages de la famille. Le retrait arrête la collecte et vous permet de supprimer les données du joueur.",
+      body: "ouvrez RoadTrip Royale et allez dans Réglages de la famille. Cela fonctionne tant que vous êtes le créateur ou un capitaine de la famille; vous pouvez aussi nous écrire à support@roadtriproyale.com. Le retrait arrête l'envoi de l'activité de jeu et du profil du joueur à nos serveurs, et vous permet de supprimer ses données.",
     },
     notYou:
-      "Si vous n'avez pas confirmé ce consentement, ouvrez Réglages de la famille et retirez le joueur de votre famille — cela retire le consentement et arrête la collecte immédiatement.",
+      "Si vous n'avez pas confirmé ce consentement, ouvrez Réglages de la famille et retirez le joueur de votre famille — cela retire le consentement et arrête l'envoi de son activité de jeu et de son profil à nos serveurs.",
   },
   confirmed: {
     title: "Consentement confirmé",
     body: {
-      join: "Merci. Le compte du joueur est maintenant actif dans votre famille. Vous avez accepté le Jeu en famille : son surnom, son avatar de style dessin animé et son activité de jeu sont sauvegardés et montrés à votre famille, et les notifications portent sur votre famille, vos voyages et des rappels de jeu. Rien d'autre n'est activé : Analytique d'utilisation, Publicités pour enfants, Localisation partagée avec la famille et Visible par d'autres familles ne sont pas disponibles. Vous pouvez consulter ceci, ou retirer votre consentement, en tout temps dans Réglages de la famille dans l'app RoadTrip Royale.",
+      join: "Merci. Le compte du joueur est maintenant actif dans votre famille. Vous avez accepté le Jeu en famille : son surnom, son avatar de style dessin animé et son activité de jeu sont sauvegardés et montrés à votre famille, et les notifications portent sur votre famille, vos voyages et des rappels de jeu. Rien d'autre n'est activé : Analytique d'utilisation, Publicités pour enfants, Localisation partagée avec la famille et Visible par d'autres familles ne sont pas disponibles. Vous pouvez consulter ceci, ou retirer votre consentement, en tout temps : dans Réglages de la famille dans l'app RoadTrip Royale, tant que vous êtes le créateur ou un capitaine de la famille, ou en nous écrivant à support@roadtriproyale.com.",
       memberFlag:
-        "Merci. Le compte du joueur reste actif dans votre famille. Vous avez accepté le Jeu en famille : son surnom, son avatar de style dessin animé et son activité de jeu sont sauvegardés et montrés à votre famille, et les notifications portent sur votre famille, vos voyages et des rappels de jeu. Rien d'autre n'est activé : Analytique d'utilisation, Publicités pour enfants, Localisation partagée avec la famille et Visible par d'autres familles ne sont pas disponibles. Vous pouvez consulter ceci, ou retirer votre consentement, en tout temps dans Réglages de la famille dans l'app RoadTrip Royale.",
+        "Merci. Le compte du joueur reste actif dans votre famille. Vous avez accepté le Jeu en famille : son surnom, son avatar de style dessin animé et son activité de jeu sont sauvegardés et montrés à votre famille, et les notifications portent sur votre famille, vos voyages et des rappels de jeu. Rien d'autre n'est activé : Analytique d'utilisation, Publicités pour enfants, Localisation partagée avec la famille et Visible par d'autres familles ne sont pas disponibles. Vous pouvez consulter ceci, ou retirer votre consentement, en tout temps : dans Réglages de la famille dans l'app RoadTrip Royale, tant que vous êtes le créateur ou un capitaine de la famille, ou en nous écrivant à support@roadtriproyale.com.",
     },
   },
   pages: {
     alreadyConfirmed: {
       title: "Déjà confirmé",
-      body: "Ce consentement a déjà été confirmé — il n'y a rien d'autre à faire. Vous pouvez le gérer dans Réglages de la famille dans l'app.",
+      body: "Ce consentement a déjà été confirmé — il n'y a rien d'autre à faire. Vous pouvez le gérer dans Réglages de la famille dans l'app, tant que vous êtes le créateur ou un capitaine de la famille, ou en nous écrivant à support@roadtriproyale.com.",
     },
     expired: {
       title: "Lien expiré",
