@@ -327,3 +327,90 @@ describe("FR-60(c): admission clears the redemption-window marker", () => {
     expect(kid.isRegistered).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// SRS L121, point 2 B: no device details are kept for a child without consent
+// ---------------------------------------------------------------------------
+
+describe("L121 2 B: the phone's device details are not kept for a child without consent", () => {
+  const DEVICE = {
+    phoneModel: "iPhone",
+    phoneModelIdentifier: "iPhone17,2",
+    phoneOSVersion: "26.6",
+    clientAppVersion: "1.0",
+    clientAppBuild: "5",
+  };
+
+  function auditRows(eventType: string, actorId: string): Array<Record<string, unknown>> {
+    return [...db().store.entries()]
+      .filter(([path]) => path.startsWith("audit_logs/"))
+      .map(([, data]) => data as Record<string, unknown>)
+      .filter((row) => row.eventType === eventType && row.actorId === actorId);
+  }
+
+  const redeemWithDevice = (ctx: unknown, code: string) =>
+    (redeemShareCode as unknown as Runnable).run(
+      { code, expectedType: "family", clientMetadata: DEVICE },
+      ctx
+    ) as Promise<{ inviteId: string }>;
+  const respondWithDevice = (ctx: unknown, inviteId: string, response: "accept" | "decline") =>
+    (respondToFamilyInvite_UserStep as unknown as Runnable).run(
+      { inviteId, response, clientMetadata: DEVICE },
+      ctx
+    );
+
+  it("a child's code entry and join request leave rows without device details", async () => {
+    const { familyId } = await run.createFamily("parent", "Real Family");
+    const { code } = await run.createShareCode("parent", familyId);
+
+    const { inviteId } = await redeemWithDevice(anonymous("kid"), code);
+    // Entering the same code again takes the reuse path: a second row of the same kind.
+    await redeemWithDevice(anonymous("kid"), code);
+    await respondWithDevice(anonymous("kid"), inviteId, "accept");
+
+    const used = auditRows("share_code_used", "kid");
+    expect(used).toHaveLength(2);
+    for (const row of used) {
+      expect(row.clientMetadata).toBeUndefined();
+    }
+    const requested = auditRows("family_join_request_created", "kid");
+    expect(requested).toHaveLength(1);
+    expect(requested[0].clientMetadata).toBeUndefined();
+    // The request itself still works: the adult sees a pending row for the child.
+    expect(pendingRows(familyId)).toHaveLength(1);
+  });
+
+  it("REGRESSION: the same two steps by an adult keep the device details", async () => {
+    db().seed("users/otheradult", { userName: "Other" });
+    const { familyId } = await run.createFamily("parent", "Real Family");
+    const { code } = await run.createShareCode("parent", familyId);
+
+    const { inviteId } = await redeemWithDevice(registered("otheradult"), code);
+    // Entering the same code again takes the reuse path for an adult too.
+    await redeemWithDevice(registered("otheradult"), code);
+    await respondWithDevice(registered("otheradult"), inviteId, "accept");
+
+    const used = auditRows("share_code_used", "otheradult");
+    expect(used).toHaveLength(2);
+    for (const row of used) {
+      expect(row.clientMetadata).toEqual(DEVICE);
+    }
+    expect(auditRows("share_code_used", "otheradult")[0].clientMetadata).toEqual(DEVICE);
+    expect(auditRows("family_join_request_created", "otheradult")[0].clientMetadata).toEqual(
+      DEVICE
+    );
+  });
+
+  it("a child who declines the invitation is deleted, and the deletion row has no device details", async () => {
+    const { familyId } = await run.createFamily("parent", "Real Family");
+    const { code } = await run.createShareCode("parent", familyId);
+    const { inviteId } = await redeemWithDevice(anonymous("kid"), code);
+
+    await respondWithDevice(anonymous("kid"), inviteId, "decline");
+
+    expect(db().store.get("users/kid")).toBeUndefined();
+    const deleted = auditRows("AUDIT_ACCOUNT_DELETED", "kid");
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0].clientMetadata).toBeUndefined();
+  });
+});

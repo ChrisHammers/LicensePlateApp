@@ -407,10 +407,13 @@ export async function declareChildRegistrationFlow(
   }
   await userRef.set(declaration, { merge: true });
 
+  // SRS L121 (2 B): a declaration is made before any parent has agreed, and this row is
+  // kept without limit, so the phone's device details are not stored on it. The phone still
+  // sends them (project rule for cloud calls); they are dropped here.
   await writeChildRegistrationDeclared(db, {
     childUserId: input.userId,
     ageOutYearMonth: input.ageOutYearMonth,
-    clientMetadata: input.clientMetadata,
+    clientMetadata: null,
   });
 
   return { success: true, isChildAccount: true, alreadyDeclared: false };

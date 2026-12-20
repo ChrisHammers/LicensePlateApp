@@ -603,7 +603,8 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
         subjectType: "invite",
         subjectId: inviteId,
         metadata: { familyId },
-        clientMetadata,
+        // SRS L121 (2 B): no device details are kept for a child without consent.
+        clientMetadata: isUnconsentedChildUserData(requesterData) ? null : clientMetadata,
       });
     }
 
@@ -630,7 +631,9 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
         await deleteProvisionalChildAccountIfNeverConsented(db, {
           userId,
           actorId: userId,
-          clientMetadata,
+          // SRS L121 (2 B): this deletes only a child who never had consent, and the
+          // deletion row is kept without limit: no device details on it.
+          clientMetadata: null,
           revenueCatApiKey: currentRevenueCatApiKey(),
         });
       } catch (error) {

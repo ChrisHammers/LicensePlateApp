@@ -496,6 +496,10 @@ describe("declareChildRegistrationFlow (FR-27 server half)", () => {
     const metadata = declared[0].metadata as Record<string, unknown>;
     expect(consentMetadataPiiViolations(metadata)).toEqual([]);
     expect(metadata.childUserId).toBe("newkid");
+    // SRS L121 (2 B): the call carried the phone's device details; the row, which is kept
+    // without limit and is written before any parent has agreed, does not keep them.
+    expect(CLIENT_METADATA.phoneModel).toBeTruthy();
+    expect(declared[0].clientMetadata).toBeUndefined();
 
     // No search-index entries were created anywhere.
     expect(

@@ -11,6 +11,7 @@ import { assertCallerIsNotChild, isChildAccount } from "./childAccessGuards";
 import {
   CHILD_STATUS_MANAGER_ROLES,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
+  isUnconsentedChildUserData,
 } from "./childAccountCore";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import { SHARE_CODE_EXPIRED_REASON, SHARE_CODE_OWN_REASON } from "./callableRefusalReasons";
@@ -302,9 +303,15 @@ export const redeemShareCode = enforcedCallable(
     // PENDING_REQUEST_IDENTITY_FIELDS (§312.5(c)(1) — identity for the purpose of
     // obtaining consent). The stamp always describes `toUserId`, never the sender.
     let inviteeIdentity = {};
+    // SRS L121 (2 B): no device details are kept for a child who has no parent's consent
+    // yet. Only a family code can be redeemed by such a child, so the read below decides.
+    let auditClientMetadata = clientMetadata;
     if (codeData.type === "family") {
       const redeemerDoc = await db.collection("users").doc(userId).get();
       inviteeIdentity = buildPendingRequestIdentity(redeemerDoc.data());
+      if (isUnconsentedChildUserData(redeemerDoc.data())) {
+        auditClientMetadata = null;
+      }
     }
 
     // F-44: ONE live family invite per (family, recipient).
@@ -359,7 +366,7 @@ export const redeemShareCode = enforcedCallable(
             type: codeData.type,
             reusedExistingInvite: true,
           },
-          clientMetadata,
+          clientMetadata: auditClientMetadata,
         });
 
         return {
@@ -401,7 +408,7 @@ export const redeemShareCode = enforcedCallable(
       subjectType: "invite",
       subjectId: inviteRef.id,
       metadata: { codeId: codeDoc.id, type: codeData.type },
-      clientMetadata,
+      clientMetadata: auditClientMetadata,
     });
 
     return {
