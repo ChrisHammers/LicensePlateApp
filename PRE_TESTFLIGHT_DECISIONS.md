@@ -779,3 +779,28 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Added 2026-12-20 (about 15:31 EST):** on your word ("YES ADD the one sentence for signed up users.") the delete screen for signed-up accounts now starts with "Trips only you played are deleted." in three languages (`9be74f5d`). I added only that sentence; the rest of the text is unchanged.
 
+## 5 B: the 36-month deletion reaches accounts it could not see (SRS L121) (2026-12-20 (about 16:19 EST))
+
+**Your words:** "Build 5b and the rest in parallel.  Ask me any questions you need." Then your questions whether such records exist at all and whether it could wait; then: "land 5B now then."
+
+**In your tree:** `2ae760b6`, server only. Dev runs it.
+
+**What it does:** the nightly 36-month job has a second step. It goes through the sign-in records and reads the times Firebase itself keeps: when the record was made, the last sign-in, and the last time the app renewed its sign-in. If the latest of these is older than 36 months and the account has no profile, or a profile without a readable last-use date, the normal account deletion runs. Accounts that have a last-use date are handled by the first step exactly as before.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Which date to trust | a date the phone sends / a new server stamp on each profile / Firebase's own times | Firebase's own times | only they exist for a sign-in record that has no profile; the phone cannot move them back; no app change, no rules change, no index |
+| A new nightly job | new job / second step in the existing one | second step | no new function to deploy or to forget |
+| What "used" means for these two kinds | only sign-in and app start (the published wording) / anything Firebase saw, renewals included | anything Firebase saw | it is the only clock there is for them; it keeps such an account longer than the text says, never shorter. Told to you; the wording pass says it |
+| If Firebase stops sending the renewal time | go on with the other two times / delete nothing | delete nothing | without it a guest who still plays looks unused since the install day |
+| The dev switch that shortens the window | also shortens the second step / never below 36 months | never below 36 months | a zero window would delete every such account, in use or not |
+| One account whose deletion fails | stop the run (as the first step does) / go on | go on, at most 25 failures a night | the list comes in the same order every night; one bad account would block all behind it for good |
+| The first step fails | skip the second / still run it | still run it | the first step's error is logged and is still the run's result |
+| Check the sign-in record once more right before deleting | yes (one more call per deletion) / no | no | the first step has the same gap; it needs a person to return in the very minutes of the nightly run after three years away. Written down as known |
+
+**Seen on dev:** I had the dev scheduler run the nightly job once. The new step listed all 153 sign-in records, the renewal time is delivered, nothing was idle, nothing was deleted, the run ended fine after about 4 seconds.
+
+**Known and left:** a profile whose date is a plain number, or lies in the future, is reached by neither step (the rules let a phone write such a value; the app never does). Beyond 50,000 sign-in records the step needs a stored position.
+
+**Tests:** server types clean, 1,836 unit tests, 240 rules tests; 25 deliberate faults, all caught; three reviewers, nothing blocking. Not run: a real deletion by the new step (no dev account is 36 months old).
+
