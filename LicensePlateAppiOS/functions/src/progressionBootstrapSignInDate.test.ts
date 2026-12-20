@@ -2,8 +2,8 @@
  * Server-set sign-in date at profile set-up (owner, 2026-12-02: "lets do the server side fix,
  * so in production we never have this situation with no date").
  *
- * `purgeInactiveAccounts` (FR-77 / NP-3 row 11) skips any `users/{uid}` with no
- * `lastDateLoggedIn` — absent evidence is never deleted on. Until now only the app wrote that
+ * The first sweep of `purgeInactiveAccounts` (FR-77 / NP-3 row 11) skips any `users/{uid}`
+ * with no `lastDateLoggedIn` — absent evidence is never deleted on. Until now only the app wrote that
  * field, as a separate write after the profile, and on dev that write sometimes never landed,
  * leaving accounts the 36-month rule could never reach. `ensureUserProgressionDocument` — which
  * the app calls right after it saves a profile — now stamps the date server-side when, and only

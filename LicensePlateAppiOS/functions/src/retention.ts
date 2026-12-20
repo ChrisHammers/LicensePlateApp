@@ -48,6 +48,8 @@ import {
   inactiveAccountDeletionCutoffMillis,
   inactiveAccountRetentionDays,
   sweepInactiveAccounts,
+  sweepUndatedInactiveAccounts,
+  undatedInactiveAccountRetentionDays,
 } from "./inactiveAccountRetention";
 import { finishInterruptedClosingsPass } from "./interruptedClosings";
 import { runFounderAtConsentFailuresPassWithinBudget } from "./founderAtConsentFailures";
@@ -169,10 +171,16 @@ export const purgeAbandonedRevokedChildAccounts = functions
 
 /**
  * FR-77 / NP-3 row 11 — OD-3 (owner 2026-08-30): 36 months, ALL AGES. Deletes accounts with
- * no authenticated activity since the window, through the shared deletion machinery. Skips
- * anything with no login stamp (absent evidence), a parent-directed deletion already in
- * flight, or a live consent decision. See `inactiveAccountRetention.ts` for why the window is
+ * no authenticated activity since the window, through the shared deletion machinery. The
+ * first sweep skips anything with no login stamp (absent evidence), a parent-directed deletion
+ * already in flight, or a live consent decision. See `inactiveAccountRetention.ts` for why the window is
  * measured per ACCOUNT and never per family.
+ *
+ * A second pass then runs `sweepUndatedInactiveAccounts`: the accounts the first sweep cannot
+ * date (a profile with no login stamp, a sign-in record with no profile), measured on the
+ * sign-in service's own clock, with a window never shorter than 36 months. It also runs on a
+ * night the first sweep threw; that error is logged and is the run's result. If only the
+ * second pass throws, the run fails with its error.
  */
 export const purgeInactiveAccounts = functions
   .runWith({ timeoutSeconds: RETENTION_TIMEOUT_SECONDS })
@@ -182,19 +190,57 @@ export const purgeInactiveAccounts = functions
     const windowDays = inactiveAccountRetentionDays();
     const cutoffMillis = inactiveAccountDeletionCutoffMillis(Date.now(), windowDays);
 
-    const result = await sweepInactiveAccounts(db, {
-      cutoffMillis,
-      // Uid-only audit actor: no parent or user authorised this, the OD-3 schedule did.
-      actorId: "system_retention",
-      revenueCatApiKey: currentRevenueCatApiKey(),
-    });
+    let firstSweepFailure: { error: unknown } | null = null;
+    try {
+      const result = await sweepInactiveAccounts(db, {
+        cutoffMillis,
+        // Uid-only audit actor: no parent or user authorised this, the OD-3 schedule did.
+        actorId: "system_retention",
+        revenueCatApiKey: currentRevenueCatApiKey(),
+      });
 
-    functions.logger.info("retention: OD-3 swept inactive accounts", {
-      windowDays,
-      cutoff: new Date(cutoffMillis).toISOString(),
-      result,
-    });
+      functions.logger.info("retention: OD-3 swept inactive accounts", {
+        windowDays,
+        cutoff: new Date(cutoffMillis).toISOString(),
+        result,
+      });
+    } catch (error) {
+      firstSweepFailure = { error };
+      functions.logger.error("retention: OD-3 inactive account sweep failed", {
+        error: String(error),
+      });
+    }
 
+    try {
+      const undatedWindowDays = undatedInactiveAccountRetentionDays(windowDays);
+      const undatedCutoffMillis = inactiveAccountDeletionCutoffMillis(
+        Date.now(),
+        undatedWindowDays
+      );
+      const undatedResult = await sweepUndatedInactiveAccounts(db, {
+        cutoffMillis: undatedCutoffMillis,
+        actorId: "system_retention",
+        revenueCatApiKey: currentRevenueCatApiKey(),
+      });
+      // A pass that could not do its work is logged as an error, so it is not lost among the
+      // nightly info lines: the refresh time is not delivered, or an account failed.
+      const stuck = undatedResult.refreshTimeUnavailable || undatedResult.failedUids.length > 0;
+      (stuck ? functions.logger.error : functions.logger.info)(
+        "retention: OD-3 swept undated inactive accounts",
+        {
+          windowDays: undatedWindowDays,
+          cutoff: new Date(undatedCutoffMillis).toISOString(),
+          result: undatedResult,
+        }
+      );
+    } catch (error) {
+      if (!firstSweepFailure) throw error;
+      functions.logger.error("retention: OD-3 undated inactive account pass failed", {
+        error: String(error),
+      });
+    }
+
+    if (firstSweepFailure) throw firstSweepFailure.error;
     return null;
   });
 

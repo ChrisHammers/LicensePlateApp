@@ -30,13 +30,21 @@
  * whose creator has not signed in for three years has no one left holding the parental
  * controls, and the remaining members' own accounts are untouched and keep their history.
  *
- * WHAT THIS SWEEP DELIBERATELY DOES NOT DO
- * ----------------------------------------
- * It does not touch an account with NO `lastDateLoggedIn` at all. A missing timestamp is
- * absent evidence, not evidence of absence, and this sweep never deletes on absent evidence.
- * The two populations that legitimately lack one — the redemption-window child and the
- * sticky post-revocation child — have their own event-anchored sweeps
+ * WHAT THE FIRST SWEEP DELIBERATELY DOES NOT DO
+ * ----------------------------------------------
+ * `sweepInactiveAccounts` does not touch an account with NO `lastDateLoggedIn` at all. A
+ * missing timestamp is absent evidence, not evidence of absence, and that sweep never deletes
+ * on absent evidence. The two populations that legitimately lack one — the redemption-window
+ * child and the sticky post-revocation child — have their own event-anchored sweeps
  * (`provisionalChildAccounts.ts`, `revokedChildRetention.ts`).
+ *
+ * THE SECOND PASS: ACCOUNTS THE FIRST SWEEP CANNOT SEE
+ * ----------------------------------------------------
+ * Two kinds of account carry no date the first sweep can read: a profile with no readable
+ * `lastDateLoggedIn`, and a sign-in record whose profile never reached the server.
+ * `sweepUndatedInactiveAccounts` reaches both. Its evidence of use is not in Firestore; it is
+ * the sign-in service's own clock (creation, last sign-in, last token refresh), which only
+ * that service writes. An account the first sweep can date is left to the first sweep.
  */
 
 import * as admin from "firebase-admin";
@@ -94,6 +102,21 @@ export function inactiveAccountDeletionCutoffMillis(
   windowDays: number = inactiveAccountRetentionDays()
 ): number {
   return nowMillis - windowDays * MS_PER_DAY;
+}
+
+/**
+ * The window of the second pass (`sweepUndatedInactiveAccounts`): the larger of the configured
+ * window and the 36-month default, so it is never shorter than 36 months. The dev knob may
+ * shrink the first sweep's window for a live check (0 is allowed there), but it must not shrink
+ * this one: with a 0-day window every undated or profile-less account, in use or not, would
+ * qualify.
+ */
+export function undatedInactiveAccountRetentionDays(
+  configuredDays: number = inactiveAccountRetentionDays()
+): number {
+  return Number.isFinite(configuredDays)
+    ? Math.max(configuredDays, INACTIVE_ACCOUNT_RETENTION_DAYS_DEFAULT)
+    : INACTIVE_ACCOUNT_RETENTION_DAYS_DEFAULT;
 }
 
 export const INACTIVE_ACCOUNT_SWEEP_MAX_DELETES = 25;
@@ -304,6 +327,190 @@ export async function sweepInactiveAccounts(
       await deps.deleteAuthUser(doc.id);
       result.deleted += 1;
       result.deletedUids.push(doc.id);
+    }
+  }
+
+  return result;
+}
+
+export const UNDATED_ACCOUNT_SWEEP_MAX_PAGES = 50;
+export const UNDATED_ACCOUNT_SWEEP_MAX_IDLE = 2000;
+export const UNDATED_ACCOUNT_SWEEP_MAX_FAILURES = 25;
+
+/** The part of a sign-in record the second pass reads (times as the sign-in service gives them). */
+export interface AuthUserRecordLike {
+  uid: string;
+  metadata: {
+    creationTime?: string | null;
+    lastSignInTime?: string | null;
+    lastRefreshTime?: string | null;
+  };
+}
+
+/** One page of sign-in records, and the token of the next page when there is one. */
+export type ListAuthUsers = (
+  pageToken?: string
+) => Promise<{ users: AuthUserRecordLike[]; pageToken?: string }>;
+
+export const liveListAuthUsers: ListAuthUsers = async (pageToken) => {
+  const page = await admin.auth().listUsers(1000, pageToken);
+  return { users: page.users, pageToken: page.pageToken };
+};
+
+function parsedAuthTimeMillis(value: string | null | undefined): number | null {
+  if (typeof value !== "string") return null;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) ? millis : null;
+}
+
+export interface UndatedInactiveAccountSweepResult {
+  listed: number;
+  idle: number;
+  deleted: number;
+  /** uid-only, matching the first sweep's logging discipline. */
+  deletedUids: string[];
+  failedUids: string[];
+  skipped: {
+    noAuthDate: number;
+    dated: number;
+    pendingDeletion: number;
+    liveJoinRequest: number;
+  };
+  truncated: boolean;
+  /** No listed record carried a last-refresh time: nothing was deleted. */
+  refreshTimeUnavailable: boolean;
+}
+
+/**
+ * The second pass: delete accounts the first sweep cannot date, once the sign-in service has
+ * seen no use of them since `cutoffMillis`. Use is the latest of the sign-in record's creation,
+ * last sign-in and last token refresh, so any sign-in or token refresh the sign-in service saw
+ * counts as use. An account used only offline is not seen as used, as in the first sweep. A
+ * child's own sweeps act earlier (7 days, 12 months); for a child this pass is only their
+ * backstop.
+ *
+ * Every skip fails safe toward retention:
+ *  - no parseable time on the sign-in record → never deleted;
+ *  - not one listed record carries a last-refresh time → the field is not being delivered, and
+ *    an anonymous user's times stay at the install day; nothing is deleted;
+ *  - `users/{uid}` carries a date the first sweep reads → the first sweep governs it;
+ *  - a parent-directed deletion mark or a live join request → the first sweep's two vetoes.
+ * A failure for one account is counted and the pass goes on; it stops after `maxFailures`.
+ */
+export async function sweepUndatedInactiveAccounts(
+  db: Firestore,
+  options: {
+    cutoffMillis: number;
+    actorId: string;
+    revenueCatApiKey?: string | null;
+    maxDeletes?: number;
+    maxPages?: number;
+    maxIdle?: number;
+    maxFailures?: number;
+  },
+  deps: ProvisionalChildCleanupDeps & { listAuthUsers?: ListAuthUsers } =
+    liveProvisionalChildCleanupDeps
+): Promise<UndatedInactiveAccountSweepResult> {
+  const maxDeletes = options.maxDeletes ?? INACTIVE_ACCOUNT_SWEEP_MAX_DELETES;
+  const maxPages = options.maxPages ?? UNDATED_ACCOUNT_SWEEP_MAX_PAGES;
+  const maxIdle = options.maxIdle ?? UNDATED_ACCOUNT_SWEEP_MAX_IDLE;
+  const maxFailures = options.maxFailures ?? UNDATED_ACCOUNT_SWEEP_MAX_FAILURES;
+  const listAuthUsers = deps.listAuthUsers ?? liveListAuthUsers;
+  // Every comparison with a cutoff that is not a time is false, which would call every
+  // account idle.
+  if (!Number.isFinite(options.cutoffMillis)) {
+    throw new Error("sweepUndatedInactiveAccounts: cutoffMillis is not a finite time");
+  }
+
+  const result: UndatedInactiveAccountSweepResult = {
+    listed: 0,
+    idle: 0,
+    deleted: 0,
+    deletedUids: [],
+    failedUids: [],
+    skipped: { noAuthDate: 0, dated: 0, pendingDeletion: 0, liveJoinRequest: 0 },
+    truncated: false,
+    refreshTimeUnavailable: false,
+  };
+
+  const idleUids: string[] = [];
+  let anyRefreshTime = false;
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    if (pages >= maxPages) {
+      result.truncated = true;
+      break;
+    }
+    const page = await listAuthUsers(pageToken);
+    pages += 1;
+    pageToken = page.pageToken;
+    for (const user of page.users) {
+      result.listed += 1;
+      const refreshedAt = parsedAuthTimeMillis(user.metadata.lastRefreshTime);
+      if (refreshedAt !== null) anyRefreshTime = true;
+      const times = [
+        parsedAuthTimeMillis(user.metadata.creationTime),
+        parsedAuthTimeMillis(user.metadata.lastSignInTime),
+        refreshedAt,
+      ].filter((millis): millis is number => millis !== null);
+      if (times.length === 0) {
+        result.skipped.noAuthDate += 1;
+        continue;
+      }
+      if (Math.max(...times) >= options.cutoffMillis) continue;
+      if (idleUids.length >= maxIdle) {
+        result.truncated = true;
+        continue;
+      }
+      idleUids.push(user.uid);
+    }
+  } while (pageToken);
+  result.idle = idleUids.length;
+
+  if (result.listed > 0 && !anyRefreshTime) {
+    result.refreshTimeUnavailable = true;
+    return result;
+  }
+
+  for (let index = 0; index < idleUids.length; index += 1) {
+    if (result.deleted >= maxDeletes || result.failedUids.length >= maxFailures) {
+      result.truncated = true;
+      break;
+    }
+    const uid = idleUids[index];
+    try {
+      const snapshot = await db.collection("users").doc(uid).get();
+      const data = snapshot.data();
+      if (snapshot.exists && lastAuthenticatedActivityMillis(data) !== null) {
+        result.skipped.dated += 1;
+        continue;
+      }
+      if (hasParentDirectedDeletionMarker(data, uid)) {
+        result.skipped.pendingDeletion += 1;
+        continue;
+      }
+      if (await hasLiveJoinRequest(db, uid)) {
+        result.skipped.liveJoinRequest += 1;
+        continue;
+      }
+
+      await executeAccountDeletionForUser(
+        db,
+        {
+          userId: uid,
+          actorId: options.actorId,
+          clientMetadata: null,
+          revenueCatApiKey: options.revenueCatApiKey ?? null,
+        },
+        deps.accountDeletionDeps
+      );
+      await deps.deleteAuthUser(uid);
+      result.deleted += 1;
+      result.deletedUids.push(uid);
+    } catch (error) {
+      result.failedUids.push(uid);
+      console.error(`FR-77: undated inactive account ${uid} was not deleted`, error);
     }
   }
 
