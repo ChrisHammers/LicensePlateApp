@@ -64,6 +64,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   Timestamp,
@@ -3016,5 +3017,169 @@ describe("E1c: family invites and pending join requests are manager-only", () =>
       await assertSucceeds(getDoc(doc(caller, "families/fam1")));
       await assertSucceeds(getDocs(collection(caller, "families/fam1/members")));
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// users — the app's user-name check query
+// ---------------------------------------------------------------------------
+
+/**
+ * Pins what the rules answer for the exact query shape of
+ * `FirebaseAuthService.isUsernameTaken`: `users` where `userName ==` a value, limit 1.
+ * A client may read one user document by id but may not list the collection, so this
+ * query is refused for every caller, whether a record matches or not. The app treats a
+ * refused query as "not taken"; unique user names rest on the server.
+ */
+const NAME_CHECK_CALLERS = {
+  registeredAdult: () => registered("askingAdult"),
+  guest: () => anonymous("guestCaller"),
+  consentedChild: () => anonymous("childCaller"),
+} as const;
+
+const NAME_CHECK_VALUES = {
+  matchingAdultRecord: "MatchAdult",
+  matchingChildRecord: "MatchChild",
+  noMatchingRecord: "NobodyHasThisName",
+} as const;
+
+describe("users: the app's user-name check query", () => {
+  beforeEach(async () => {
+    await seed({
+      "users/askingAdult": { userName: "AskingAdult", isRegistered: true },
+      "users/guestCaller": { userName: "GuestCaller", isRegistered: false },
+      "users/childCaller": {
+        userName: "ChildCaller",
+        isChildAccount: true,
+        activeFamilyId: "famCaller",
+        isRegistered: false,
+      },
+      "users/parentCaller": { userName: "ParentCaller", isRegistered: true, activeFamilyId: "famCaller" },
+      "families/famCaller": { name: "Caller", creatorId: "parentCaller", status: "active" },
+      "families/famCaller/members/parentCaller": { role: "creator" },
+      "families/famCaller/members/childCaller": { role: "member" },
+      "users/matchAdult": { userName: "MatchAdult", isRegistered: true },
+      "users/matchChild": {
+        userName: "MatchChild",
+        isChildAccount: true,
+        activeFamilyId: "famOther",
+        isRegistered: false,
+      },
+      "users/otherParent": { userName: "OtherParent", isRegistered: true, activeFamilyId: "famOther" },
+      "families/famOther": { name: "Other", creatorId: "otherParent", status: "active" },
+      "families/famOther/members/otherParent": { role: "creator" },
+      "families/famOther/members/matchChild": { role: "member" },
+    });
+  });
+
+  for (const caller of Object.keys(NAME_CHECK_CALLERS) as Array<keyof typeof NAME_CHECK_CALLERS>) {
+    for (const [record, value] of Object.entries(NAME_CHECK_VALUES)) {
+      it(`${caller}, ${record}: refused`, async () => {
+        await assertFails(
+          getDocs(
+            query(
+              collection(NAME_CHECK_CALLERS[caller](), "users"),
+              where("userName", "==", value),
+              limit(1)
+            )
+          )
+        );
+      });
+    }
+  }
+
+  it("a registered adult still reads one adult record by id", async () => {
+    await assertSucceeds(getDoc(doc(registered("askingAdult"), "users/matchAdult")));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// users — a child is not findable by anyone outside the child's family
+// ---------------------------------------------------------------------------
+
+/**
+ * Owner requirement (2026-12-20): no child is findable. A stranger — a registered adult, a
+ * guest, or a consented child of another family — reads nothing about a child: not the
+ * user document by id, not the child's other per-user documents, and nothing through a
+ * list query. `kidSigned` carries `isRegistered: true`, a state dev has held for a child.
+ * The two controls keep the child's own family and the child itself able to read.
+ */
+const NOT_FINDABLE_STRANGERS = {
+  strangerAdult: () => registered("strangerAdult"),
+  strangerGuest: () => anonymous("strangerGuest"),
+  otherFamilyChild: () => anonymous("otherKid"),
+} as const;
+
+const NOT_FINDABLE_READS: Record<string, (db: Firestore) => Promise<unknown>> = {
+  "child user doc by id": (db) => getDoc(doc(db, "users/kidPlain")),
+  "child user doc by id (isRegistered true)": (db) => getDoc(doc(db, "users/kidSigned")),
+  "child public stats by id": (db) => getDoc(doc(db, "public_lifetime_stats/kidPlain")),
+  "child progression by id": (db) => getDoc(doc(db, "user_progression/kidPlain")),
+  "child achievement by id": (db) => getDoc(doc(db, "user_achievements/kidPlain/achievements/a1")),
+  "child's family by id": (db) => getDoc(doc(db, "families/famKid")),
+  "child's member record by id": (db) => getDoc(doc(db, "families/famKid/members/kidPlain")),
+  "users by user name": (db) =>
+    getDocs(query(collection(db, "users"), where("userName", "==", "KidPlain"), limit(1))),
+  "users by family": (db) =>
+    getDocs(query(collection(db, "users"), where("activeFamilyId", "==", "famKid"))),
+  "users unfiltered": (db) => getDocs(collection(db, "users")),
+  "child's family roster": (db) => getDocs(collection(db, "families/famKid/members")),
+  "public stats unfiltered": (db) => getDocs(collection(db, "public_lifetime_stats")),
+};
+
+describe("users: a child is not findable outside the child's family", () => {
+  beforeEach(async () => {
+    await seed({
+      "users/parentKid": { userName: "ParentKid", isRegistered: true, activeFamilyId: "famKid" },
+      "users/kidPlain": {
+        userName: "KidPlain",
+        isChildAccount: true,
+        activeFamilyId: "famKid",
+        isRegistered: false,
+        ageOutYearMonth: 203101,
+      },
+      "users/kidSigned": {
+        userName: "KidSigned",
+        isChildAccount: true,
+        activeFamilyId: "famKid",
+        isRegistered: true,
+      },
+      "families/famKid": { name: "Kid", creatorId: "parentKid", status: "active" },
+      "families/famKid/members/parentKid": { role: "creator" },
+      "families/famKid/members/kidPlain": { role: "member" },
+      "families/famKid/members/kidSigned": { role: "member" },
+      "public_lifetime_stats/kidPlain": { platesFound: 3 },
+      "user_progression/kidPlain": { totalXP: 10 },
+      "user_achievements/kidPlain/achievements/a1": { unlockedAt: Timestamp.fromMillis(0) },
+      "users/strangerAdult": { userName: "StrangerAdult", isRegistered: true },
+      "users/strangerGuest": { userName: "StrangerGuest", isRegistered: false },
+      "users/otherKid": {
+        userName: "OtherKid",
+        isChildAccount: true,
+        activeFamilyId: "famOther",
+        isRegistered: false,
+      },
+      "users/otherParent": { userName: "OtherParent", isRegistered: true, activeFamilyId: "famOther" },
+      "families/famOther": { name: "Other", creatorId: "otherParent", status: "active" },
+      "families/famOther/members/otherParent": { role: "creator" },
+      "families/famOther/members/otherKid": { role: "member" },
+    });
+  });
+
+  for (const stranger of Object.keys(NOT_FINDABLE_STRANGERS) as Array<keyof typeof NOT_FINDABLE_STRANGERS>) {
+    for (const [read, run] of Object.entries(NOT_FINDABLE_READS)) {
+      it(`${stranger}: ${read} refused`, async () => {
+        await assertFails(run(NOT_FINDABLE_STRANGERS[stranger]()));
+      });
+    }
+  }
+
+  it("control: the child's own family reads the child by id", async () => {
+    await assertSucceeds(getDoc(doc(registered("parentKid"), "users/kidPlain")));
+    await assertSucceeds(getDoc(doc(registered("parentKid"), "users/kidSigned")));
+  });
+
+  it("control: the child reads its own record", async () => {
+    await assertSucceeds(getDoc(doc(anonymous("kidPlain"), "users/kidPlain")));
   });
 });

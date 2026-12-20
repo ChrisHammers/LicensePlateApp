@@ -1557,23 +1557,17 @@ class FirebaseAuthService: ObservableObject {
             return false
         }
         
+        // Clients never list `users`: the server answers taken or free and nothing else. It
+        // honours `excludingUserId` only when it is this caller's own uid.
         do {
-            let usersRef = db.collection("users")
-            let query = usersRef.whereField("userName", isEqualTo: username).limit(to: 1)
-            let snapshot = try await query.getDocuments()
-            
-            guard !snapshot.documents.isEmpty else {
-                return false
+            var payload: [String: Any] = ["userName": username]
+            if let excludingUserId {
+                payload["excludingUserId"] = excludingUserId
             }
-            
-            if let excludingUID = excludingUserId {
-                let matchingDocs = snapshot.documents.filter { doc in
-                    doc.documentID != excludingUID
-                }
-                return !matchingDocs.isEmpty
-            }
-            
-            return true
+            let result = try await Functions.functions()
+                .httpsCallable("isUserNameTaken")
+                .call(payload.addingClientMetadata())
+            return (result.data as? [String: Any])?["taken"] as? Bool ?? false
         } catch {
             print("⚠️ Firebase username check failed: \(error)")
             return false

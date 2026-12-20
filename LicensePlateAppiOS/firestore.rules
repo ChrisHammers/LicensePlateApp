@@ -329,7 +329,10 @@ service cloud.firestore {
     // the Firestore emulator, which this change cannot execute against; unexecuted
     // against RE2 itself pending the coordinator's emulator run (SRS §2).
     match /users/{userId} {
-      allow read: if isSignedIn() && isDiscoverableUserProfile(userId);
+      // One user document at a time, by id. Clients never list `users`: the app's user-name
+      // check goes through the `isUserNameTaken` callable (owner 2026-12-20).
+      allow get: if isSignedIn() && isDiscoverableUserProfile(userId);
+      allow list: if false;
       allow create: if isSignedIn() && uid() == userId && userDocHasNoPrivateFields()
         && userDocCreateOmitsServerControlledFields()
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)

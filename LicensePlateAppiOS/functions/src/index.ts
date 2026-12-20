@@ -77,6 +77,7 @@ export {
   onUserProfileSearchIndexSync,
   onUserContactSearchIndexSync,
 } from "./userSearch";
+export { isUserNameTaken } from "./userNameCheck";
 export { onUserProfileSendWelcomeEmail } from "./welcomeEmail";
 
 // FR-59/FR-59.1 email_plus consent core (SRS v3 §3.1.2)

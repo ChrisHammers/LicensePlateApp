@@ -617,7 +617,7 @@ struct NoSignInRequestGuardPinTests {
         Self.expectOrder(
             ["isUsernameTakenLocally(", "guard isOnline",
              "guard SignedInCloudAccess.decision(.any, key: nil, signedInUid: auth.currentUser?.uid) else {",
-             "return false", "do {", #"db.collection("users")"#],
+             "return false", "do {", #"httpsCallable("isUserNameTaken")"#],
             in: check, "isUsernameTaken"
         )
     }
