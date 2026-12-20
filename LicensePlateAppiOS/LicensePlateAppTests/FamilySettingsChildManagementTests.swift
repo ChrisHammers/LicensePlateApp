@@ -674,6 +674,27 @@ struct FamilyChildPrivacyViewModelTests {
         #expect(text.contains("Sam"))
         #expect(text.contains("KidRacer"))
         #expect(text.contains("Summer trip"))
+        // SRS L110: no saved home state, no line for it.
+        #expect(!text.contains("family.child.inventory.home_region".localized))
+    }
+
+    /// SRS L110: the export names the child's saved home state, as the screen does.
+    @Test(arguments: ["ca-nl", "other"])
+    func theExportNamesTheHomeState(homeRegionId: String) async throws {
+        var inventory = sampleInventory()
+        inventory.profile?.homeRegionId = homeRegionId
+        let viewModel = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in ParentalConsentStatus(records: []) },
+            loadInventory: { _ in inventory }
+        )
+        await viewModel.load(childUserId: "child-1", displayName: "Sam")
+        let text = try #require(viewModel.exportText(childDisplayName: "Sam"))
+        let shownName = HomeRegion.displayName(forId: homeRegionId)
+        #expect(shownName != homeRegionId)
+        #expect(text.contains("\("family.child.inventory.home_region".localized): \(shownName)"))
+        let lines = text.components(separatedBy: "\n")
+        let ageLine = try #require(lines.firstIndex { $0.hasPrefix("family.child.inventory.age_out".localized) })
+        #expect(lines[ageLine + 1].hasPrefix("family.child.inventory.home_region".localized))
     }
 
     // A parseable-but-nil server answer (unexpected shape) degrades the same way a
@@ -893,6 +914,7 @@ struct ChildDataInventoryParsingTests {
                     "userName": "KidRacer",
                     "avatarId": "fox",
                     "ageOutYearMonth": 203107,
+                    "homeRegion": "ca-nl",
                 ],
                 "private_subcollection": [
                     "present": true,
@@ -948,6 +970,7 @@ struct ChildDataInventoryParsingTests {
         #expect(parsed.viaGuardianship)
         #expect(parsed.profile?.userName == "KidRacer")
         #expect(parsed.profile?.ageOutYearMonth == 203107)
+        #expect(parsed.profile?.homeRegionId == "ca-nl")
         #expect(parsed.privateData?.hasEmail == true)
         #expect(parsed.privateData?.hasPhoneNumber == false)
         #expect(parsed.privateData?.pushTokenPresent == true)
@@ -967,6 +990,22 @@ struct ChildDataInventoryParsingTests {
         #expect(gameplay.trips.count == 1)
         #expect(gameplay.trips.first?.tripName == "Summer trip")
         #expect(gameplay.trips.first?.authoredEventCountsByKind == ["region_found": 9])
+    }
+
+    /// SRS L110: no saved home state, or a value that is not text, parses to "none".
+    @Test func aMissingOrMalformedHomeStateParsesToNone() throws {
+        let values: [Any?] = [nil, NSNull(), 7, ["us-tx"]]
+        for value in values {
+            var payload = serverPayload()
+            var sections = try #require(payload["sections"] as? [String: Any])
+            var profile = try #require(sections["user_profile"] as? [String: Any])
+            profile["homeRegion"] = value
+            sections["user_profile"] = profile
+            payload["sections"] = sections
+            let parsed = try #require(ChildDataInventory.parse(payload))
+            #expect(parsed.profile?.userName == "KidRacer")
+            #expect(parsed.profile?.homeRegionId == nil)
+        }
     }
 
     @Test func aMissingTopLevelShapeParsesToNil() {

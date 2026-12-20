@@ -1640,6 +1640,7 @@
 "family.child.inventory.username" = "Username";
 "family.child.inventory.avatar" = "Avatar";
 "family.child.inventory.age_out" = "Turns 13";
+"family.child.inventory.home_region" = "Home state or province";
 "family.child.inventory.has_email" = "Email address on file";
 "family.child.inventory.has_phone" = "Phone number on file";
 "family.child.inventory.push_token" = "Push notification token";

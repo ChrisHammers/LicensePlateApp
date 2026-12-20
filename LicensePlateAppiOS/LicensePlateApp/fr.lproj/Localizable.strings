@@ -1611,6 +1611,7 @@
 "family.child.inventory.username" = "Nom d'utilisateur";
 "family.child.inventory.avatar" = "Avatar";
 "family.child.inventory.age_out" = "Aura 13 ans";
+"family.child.inventory.home_region" = "État ou province de résidence";
 "family.child.inventory.has_email" = "Adresse courriel au dossier";
 "family.child.inventory.has_phone" = "Numéro de téléphone au dossier";
 "family.child.inventory.push_token" = "Jeton de notifications push";

@@ -17,6 +17,12 @@ enum HomeRegion {
 
     /// The field on `users/{uid}` that carries the place.
     static let profileFieldKey = "homeRegion"
+
+    /// The shown name of a saved place: the region's name in the app's language, or
+    /// "Somewhere else". An id that names no region is shown as it is.
+    static func displayName(forId id: String) -> String {
+        id == elsewhereId ? "age_gate.country_elsewhere".localized : PlateRegion.displayName(forId: id)
+    }
 }
 
 /// The age line by home place: a player younger than the line is treated as a child.

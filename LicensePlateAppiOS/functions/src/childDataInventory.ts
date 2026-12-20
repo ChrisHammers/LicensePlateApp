@@ -180,6 +180,9 @@ export async function buildChildDataInventoryFlow(
     isChildAccount: true,
     ageOutYearMonth:
       typeof userData.ageOutYearMonth === "number" ? userData.ageOutYearMonth : null,
+    // SRS L110: the home state or province the child's phone saved with the profile
+    // (a region id such as "ca-nl", or "other"). null when none is saved.
+    homeRegion: typeof userData.homeRegion === "string" ? userData.homeRegion : null,
     wasEverInFamily: userData.wasEverInFamily === true,
     createdAtMillis: millisFromTimestampLike(userData.createdAt),
     lastDateLoggedInMillis: millisFromTimestampLike(userData.lastDateLoggedIn),

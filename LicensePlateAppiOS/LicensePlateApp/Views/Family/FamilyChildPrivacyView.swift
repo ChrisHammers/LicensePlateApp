@@ -224,6 +224,13 @@ struct FamilyChildPrivacyView: View {
                         "\(LocalizationHelper.monthName(month)) \(String(ageOut / 100))"
                     )
                 }
+                // SRS L110: the home state or province saved with the child's profile.
+                if let homeRegionId = profile.homeRegionId {
+                    inventoryRow(
+                        "family.child.inventory.home_region",
+                        HomeRegion.displayName(forId: homeRegionId)
+                    )
+                }
             }
             let privateData = inventory.privateData ?? ChildDataInventory.PrivateData()
             inventoryRow("family.child.inventory.has_email", yesNo(privateData.hasEmail))
@@ -459,7 +466,9 @@ private func previewInventory() -> ChildDataInventory {
         viaGuardianship: false,
         generatedAt: Date(timeIntervalSince1970: 1_787_000_000)
     )
-    inventory.profile = .init(userName: "KidRacer", avatarId: "fox", ageOutYearMonth: 203107)
+    inventory.profile = .init(
+        userName: "KidRacer", avatarId: "fox", ageOutYearMonth: 203107, homeRegionId: "ca-nl"
+    )
     inventory.privateData = .init(pushTokenPresent: true)
     inventory.searchIndexes = .init()
     return inventory

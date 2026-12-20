@@ -400,6 +400,25 @@ struct HomeRegionWiringPinTests {
         #expect(Self.count("if dynamicTypeSize.isAccessibilitySize {", in: view) == 1)
     }
 
+    /// The parent's review screen shows the saved home state through the one shown-name
+    /// rule. (No test draws the screen; the export and the parsing have their own tests.)
+    @Test func theParentsReviewShowsTheHomeState() throws {
+        let view = try Self.source("Views/Family/FamilyChildPrivacyView.swift")
+        #expect(Self.count("if let homeRegionId = profile.homeRegionId {", in: view) == 1)
+        #expect(Self.count("\"family.child.inventory.home_region\",", in: view) == 1)
+        #expect(Self.count("HomeRegion.displayName(forId: homeRegionId)", in: view) == 1)
+    }
+
+    /// The shown name of a saved place: a region's own name, "Somewhere else" for the
+    /// place outside the three countries, and an unknown id as it is.
+    @Test func theShownNameOfASavedPlace() {
+        #expect(HomeRegion.displayName(forId: "ca-nl") == PlateRegion.displayName(forId: "ca-nl"))
+        #expect(HomeRegion.displayName(forId: "ca-nl") != "ca-nl")
+        #expect(HomeRegion.displayName(forId: HomeRegion.elsewhereId) == "age_gate.country_elsewhere".localized)
+        #expect(HomeRegion.displayName(forId: HomeRegion.elsewhereId) != HomeRegion.elsewhereId)
+        #expect(HomeRegion.displayName(forId: "zz-unknown") == "zz-unknown")
+    }
+
     /// The analytics event of the age screen carries the source only.
     @Test func theAgeScreenEventsCarryNoPlace() throws {
         let viewModel = try Self.source("ViewModels/AgeGateViewModel.swift")
@@ -418,7 +437,7 @@ struct HomeRegionStringsTests {
             "age_gate.country_label", "age_gate.country_placeholder", "age_gate.country_elsewhere",
             "age_gate.picker_hint_country", "age_gate.region_label", "age_gate.region_placeholder",
             "age_gate.picker_hint_region", "age_gate.subtitle", "age_gate.privacy_note",
-            "age_gate.continue_hint",
+            "age_gate.continue_hint", "family.child.inventory.home_region",
         ] {
             let value = bundle.localizedString(forKey: key, value: "\u{1}missing", table: nil)
             #expect(value != "\u{1}missing", "\(language): \(key)")

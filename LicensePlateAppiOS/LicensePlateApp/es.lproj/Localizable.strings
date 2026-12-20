@@ -1610,6 +1610,7 @@
 "family.child.inventory.username" = "Nombre de usuario";
 "family.child.inventory.avatar" = "Avatar";
 "family.child.inventory.age_out" = "Cumple 13";
+"family.child.inventory.home_region" = "Estado o provincia de residencia";
 "family.child.inventory.has_email" = "Correo electrónico registrado";
 "family.child.inventory.has_phone" = "Número de teléfono registrado";
 "family.child.inventory.push_token" = "Token de notificaciones push";

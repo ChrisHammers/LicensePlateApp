@@ -41,6 +41,7 @@ function seedChildWorld(): void {
     avatarId: "fox",
     isChildAccount: true,
     ageOutYearMonth: 203107,
+    homeRegion: "ca-nl",
     wasEverInFamily: true,
   });
   db.seed(`users/${CHILD}/private/contact`, { email: "kid@example.com" });
@@ -235,6 +236,7 @@ describe("FR-61 section synthesis", () => {
       userName: "KidRacer",
       avatarId: "fox",
       ageOutYearMonth: 203107,
+      homeRegion: "ca-nl",
     });
 
     // Contact identifiers are presence booleans, never values.

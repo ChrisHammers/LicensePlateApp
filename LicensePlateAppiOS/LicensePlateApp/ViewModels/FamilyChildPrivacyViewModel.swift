@@ -230,6 +230,11 @@ enum ChildDataInventoryExportBuilder {
             if let ageOut = profile.ageOutYearMonth {
                 lines.append(line("family.child.inventory.age_out", String(ageOut)))
             }
+            if let homeRegionId = profile.homeRegionId {
+                lines.append(
+                    line("family.child.inventory.home_region", HomeRegion.displayName(forId: homeRegionId))
+                )
+            }
             lines.append("")
         }
 

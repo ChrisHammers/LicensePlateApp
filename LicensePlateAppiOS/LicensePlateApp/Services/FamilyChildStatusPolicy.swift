@@ -699,6 +699,9 @@ struct ChildDataInventory: Equatable, Sendable {
         var userName: String?
         var avatarId: String?
         var ageOutYearMonth: Int?
+        /// SRS L110: the saved home state or province (a region id, or "other"); nil when
+        /// the server holds none.
+        var homeRegionId: String?
         var createdAt: Date?
         var lastDateLoggedIn: Date?
     }
@@ -777,6 +780,8 @@ struct ChildDataInventory: Equatable, Sendable {
                 userName: profile["userName"] as? String,
                 avatarId: profile["avatarId"] as? String,
                 ageOutYearMonth: int(profile["ageOutYearMonth"]),
+                // The server returns the profile field under its own name.
+                homeRegionId: profile[HomeRegion.profileFieldKey] as? String,
                 createdAt: date(fromMillis: profile["createdAtMillis"]),
                 lastDateLoggedIn: date(fromMillis: profile["lastDateLoggedInMillis"])
             )
