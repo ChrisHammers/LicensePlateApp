@@ -14,7 +14,7 @@ import { appendGameplayEventPayingShownLateFindXp } from "./refusedLateFindXp";
 import { mergeFairnessAckSeconds } from "./fairnessWatermarkMerge";
 import { clientMetadataWrite, normalizeClientMetadata } from "./clientMetadata";
 import { enforcedCallable } from "./callableOptions";
-import { assertNotUnconsentedChild } from "./callableAuth";
+import { assertMayUploadTripState, assertNotUnconsentedChild } from "./callableAuth";
 import {
   loadParticipationDefaultsForUser,
   parseTripParticipantPrefsInput,
@@ -238,7 +238,7 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
     throw new functions.https.HttpsError("unauthenticated", "User must be authenticated");
   }
   const userId = context.auth.uid;
-  await assertNotUnconsentedChild(db, userId); // COPPA FR-28
+  await assertMayUploadTripState(db, userId); // COPPA FR-28; deletion mark
   const tripSessionId = data?.tripSessionId as string | undefined;
   const session = data?.session as Record<string, unknown> | undefined;
   const games = data?.games as Record<string, unknown>[] | undefined;
@@ -366,7 +366,7 @@ export const publishTripCanonicalState = enforcedCallable(async (data, context) 
   // publish carries the owner's per-trip settings as the sibling field `ownerParticipantPrefs`
   // (the New Trip screen's switches), and the record is written FROM THEM. Only when nothing
   // valid was passed (an older build) is it seeded from the account's saved defaults, as before.
-  // It is the caller's OWN record, after assertNotUnconsentedChild and assertTripOwner above; the
+  // It is the caller's OWN record, after assertMayUploadTripState and assertTripOwner above; the
   // four booleans are read only by the owner's phones. An invalid field is ignored, not refused:
   // every client caller of this callable swallows errors, and the sync queue relies on the game
   // writes above.
@@ -421,7 +421,7 @@ export const appendTripActivityEvent = enforcedCallable(async (data, context) =>
     throw new functions.https.HttpsError("unauthenticated", "User must be authenticated");
   }
   const userId = context.auth.uid;
-  await assertNotUnconsentedChild(db, userId); // COPPA FR-28
+  await assertMayUploadTripState(db, userId); // COPPA FR-28; deletion mark
   const tripSessionId = data?.tripSessionId as string | undefined;
   const event = data?.event as Record<string, unknown> | undefined;
   const clientMetadata = normalizeClientMetadata(data?.clientMetadata);

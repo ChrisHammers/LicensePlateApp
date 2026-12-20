@@ -385,6 +385,7 @@ describe("deidentifyUserResidue", () => {
       tombstonedShareCodeCount: 0,
       removedNotifyBufferCount: 0,
       endedOwnedSessionCount: 0,
+      deletedSoloSessionCount: 0,
     });
   });
 });
@@ -425,10 +426,64 @@ describe("deidentifyUserResidue resumability", () => {
 });
 
 describe("deidentifyUserResidue batching", () => {
-  it("pages and batches a session larger than the Firestore write cap", async () => {
+  it("deletes a solo session larger than the Firestore write cap in pages and batches", async () => {
     const db = new FakeFirestore();
     db.seed("trip_sessions/big", { name: "Long haul", createdBy: DELETED });
     db.seed(`trip_sessions/big/members/${DELETED}`, { role: "owner" });
+
+    const eventCount = 1000;
+    for (let i = 0; i < eventCount; i += 1) {
+      const id = `e${String(i).padStart(5, "0")}`;
+      db.seed(`trip_sessions/big/activity_events/${id}`, {
+        sessionId: "big",
+        kind: "region_found",
+        actorId: DELETED,
+        payload: { gameInstanceId: "g1", regionId: "CA", participantId: DELETED, ...LOCATION_PAYLOAD },
+      });
+      db.seed(`trip_sessions/big/activity_events/${id}/private/client_metadata`, {
+        userId: DELETED,
+        clientMetadata: { phoneModel: "iPhone 15" },
+      });
+    }
+    const commitSizes = recordCommitSizes(db);
+
+    // The fake throws if any single batch exceeds Firestore's 500-op cap.
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(1);
+    expect(summary.rewrittenEventCount).toBe(0);
+    expectOnlyTheMarker(db, "trip_sessions/big");
+    // The side documents went with their events, not later with the flat sweep.
+    expect(summary.removedClientMetadataCount).toBe(0);
+    expect(Math.max(...commitSizes)).toBeLessThanOrEqual(450);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+
+  it("keeps a large trip when the only other person is named past the first page of events", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/big", { name: "Long haul", createdBy: DELETED });
+    db.seed(`trip_sessions/big/members/${DELETED}`, { role: "owner" });
+    for (let i = 0; i < 1000; i += 1) {
+      db.seed(`trip_sessions/big/activity_events/e${String(i).padStart(5, "0")}`, {
+        sessionId: "big",
+        kind: "region_found",
+        actorId: i === 999 ? OTHER : DELETED,
+        payload: { gameInstanceId: "g1", regionId: "CA" },
+      });
+    }
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/big/activity_events/e00999")?.actorId).toBe(OTHER);
+    expect(db.store.get("trip_sessions/big")?.name).toBe("Long haul");
+  });
+
+  it("pages and batches the rewrite of a shared session larger than the Firestore write cap", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/big", { name: "Long haul", createdBy: DELETED });
+    db.seed(`trip_sessions/big/members/${DELETED}`, { role: "owner" });
+    db.seed(`trip_sessions/big/members/${OTHER}`, { role: "member" });
 
     const eventCount = 1000;
     for (let i = 0; i < eventCount; i += 1) {
@@ -440,10 +495,404 @@ describe("deidentifyUserResidue batching", () => {
       });
     }
 
-    // The fake throws if any single batch exceeds Firestore's 500-op cap.
     const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
 
     expect(summary.rewrittenEventCount).toBe(eventCount);
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+});
+
+/** Every stored path at or below `root`. */
+function pathsUnder(db: FakeFirestore, root: string): string[] {
+  return db.docPathsMatching((path) => path === root || path.startsWith(`${root}/`));
+}
+
+/** A deleted solo trip: nothing under it, and its own document is the bare marker. */
+function expectOnlyTheMarker(db: FakeFirestore, root: string): void {
+  expect(pathsUnder(db, root)).toEqual([root]);
+  expect(db.store.get(root)).toEqual({ createdBy: DELETED_USER_TOMBSTONE, tombstone: true });
+}
+
+/** Records the op count of every batch commit (from the fake's write counter). */
+function recordCommitSizes(db: FakeFirestore): number[] {
+  const sizes: number[] = [];
+  const originalBatch = db.batch.bind(db);
+  (db as unknown as { batch: () => unknown }).batch = () => {
+    const batch = originalBatch();
+    const originalCommit = batch.commit.bind(batch);
+    batch.commit = async () => {
+      const before = db.writeCount;
+      await originalCommit();
+      sizes.push(db.writeCount - before);
+    };
+    return batch;
+  };
+  return sizes;
+}
+
+/** Records the path of every document a batch `set` writes. */
+function recordBatchSetPaths(db: FakeFirestore): string[] {
+  const paths: string[] = [];
+  const originalBatch = db.batch.bind(db);
+  (db as unknown as { batch: () => unknown }).batch = () => {
+    const batch = originalBatch();
+    const originalSet = batch.set.bind(batch);
+    batch.set = (ref, data, options) => {
+      paths.push(ref.path);
+      originalSet(ref, data, options);
+    };
+    return batch;
+  };
+  return paths;
+}
+
+/** Records the path of every document a batch deletes, in order. */
+function recordBatchDeletePaths(db: FakeFirestore): string[] {
+  const paths: string[] = [];
+  const originalBatch = db.batch.bind(db);
+  (db as unknown as { batch: () => unknown }).batch = () => {
+    const batch = originalBatch();
+    const originalDelete = batch.delete.bind(batch);
+    batch.delete = (ref) => {
+      paths.push(ref.path);
+      originalDelete(ref);
+    };
+    return batch;
+  };
+  return paths;
+}
+
+/** A solo trip with a game (side doc + watermark), located finds with side docs, prefs and member row. */
+function seedSoloTrip(db: FakeFirestore, id: string, status: string): void {
+  db.seed(`trip_sessions/${id}`, {
+    name: "Solo drive",
+    createdBy: DELETED,
+    canonicalStatus: status,
+    ...(status === "ended" ? { canonicalEndedBy: DELETED } : {}),
+    canonicalParticipants: [{ userId: DELETED, role: "owner" }],
+  });
+  db.seed(`trip_sessions/${id}/members/${DELETED}`, { role: "owner", memberUserId: DELETED });
+  db.seed(`trip_sessions/${id}/participant_prefs/${DELETED}`, {
+    userId: DELETED,
+    saveLocationWhenMarkingPlates: true,
+    source: "user_edit",
+  });
+  db.seed(`trip_sessions/${id}/games/g1`, { definitionId: "license_plate", sessionId: id });
+  db.seed(`trip_sessions/${id}/games/g1/private/client_metadata`, {
+    userId: DELETED,
+    clientMetadata: { phoneModel: "iPhone 15" },
+  });
+  db.seed(`trip_sessions/${id}/games/g1/fairness_ack_watermarks/${DELETED}`, { lastAckAt: 1 });
+  for (const eventId of ["e1", "e2"]) {
+    db.seed(`trip_sessions/${id}/activity_events/${eventId}`, {
+      sessionId: id,
+      kind: "region_found",
+      actorId: DELETED,
+      payload: {
+        gameInstanceId: "g1",
+        regionId: eventId === "e1" ? "CA" : "NY",
+        participantId: DELETED,
+        inputMethod: "list",
+        ...LOCATION_PAYLOAD,
+      },
+    });
+    db.seed(`trip_sessions/${id}/activity_events/${eventId}/private/client_metadata`, {
+      userId: DELETED,
+      clientMetadata: { phoneModel: "iPhone 15" },
+    });
+  }
+}
+
+describe("deidentifyUserResidue: a trip nobody else played is deleted", () => {
+  it("deletes an ended solo trip: games, side docs, watermark, events, prefs, member row; a bare marker stays", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "solo", "ended");
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expectOnlyTheMarker(db, "trip_sessions/solo");
+    expect(summary.deletedSoloSessionCount).toBe(1);
+    expect(summary.rewrittenEventCount).toBe(0);
+    // The side documents went with their game and events, not later with the flat sweep.
+    expect(summary.removedClientMetadataCount).toBe(0);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+    expect(residuePaths(db, DELETED_USER_TOMBSTONE)).toEqual(["trip_sessions/solo"]);
+  });
+
+  it("deletes a live solo trip without ending it first", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "live", "active");
+    const setPaths = recordBatchSetPaths(db);
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expectOnlyTheMarker(db, "trip_sessions/live");
+    expect(summary.deletedSoloSessionCount).toBe(1);
+    expect(summary.endedOwnedSessionCount).toBe(0);
+    // The marker is the only document written: no end event, no placeholder member row.
+    expect(setPaths).toEqual(["trip_sessions/live"]);
+  });
+
+  it("deletes the member row before the watermark row, so no call of the uid can write one back", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "solo", "ended");
+    const deleted = recordBatchDeletePaths(db);
+
+    await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    const memberAt = deleted.indexOf(`trip_sessions/solo/members/${DELETED}`);
+    const watermarkAt = deleted.indexOf(`trip_sessions/solo/games/g1/fairness_ack_watermarks/${DELETED}`);
+    expect(memberAt).toBeGreaterThanOrEqual(0);
+    expect(watermarkAt).toBeGreaterThan(memberAt);
+  });
+
+  it("deletes a cancelled solo trip that has only the member row", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/c", {
+      name: "Cancelled",
+      createdBy: DELETED,
+      canonicalStatus: "cancelled",
+    });
+    db.seed(`trip_sessions/c/members/${DELETED}`, { role: "owner" });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expectOnlyTheMarker(db, "trip_sessions/c");
+    expect(summary.deletedSoloSessionCount).toBe(1);
+  });
+
+  it("still deletes a solo trip that holds the user's own placeholder member row", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "solo", "ended");
+    db.seed(`trip_sessions/solo/members/${DELETED_USER_TOMBSTONE}`, { role: "member", tombstone: true });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expectOnlyTheMarker(db, "trip_sessions/solo");
+    expect(summary.deletedSoloSessionCount).toBe(1);
+  });
+
+  it("does not count empty or null uid payload values, or a null actor, as another person", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "solo", "ended");
+    db.seed("trip_sessions/solo/activity_events/e3", {
+      sessionId: "solo",
+      kind: "trip_ended",
+      actorId: null,
+      payload: { participantId: "", firstFinderParticipantId: null, toUserId: 7 },
+    });
+    db.seed("trip_sessions/solo/activity_events/e4", {
+      sessionId: "solo",
+      kind: "trip_started",
+      actorId: "",
+    });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expectOnlyTheMarker(db, "trip_sessions/solo");
+    expect(summary.deletedSoloSessionCount).toBe(1);
+  });
+
+  it("writes nothing on a second run after a solo deletion", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "solo", "ended");
+    await deidentifyUserResidue(asFirestore(db), DELETED);
+    const before = snapshot(db);
+    db.writeCount = 0;
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(snapshot(db)).toBe(before);
+    expect(db.writeCount).toBe(0);
+    expect(summary.sessionCount).toBe(0);
+    expect(summary.deletedSoloSessionCount).toBe(0);
+  });
+
+  it.each([0, 1, 2, 3, 4])(
+    "a stop at commit %i of the delete is finished by the next run",
+    async (skip) => {
+      const db = new FakeFirestore();
+      seedSoloTrip(db, "solo", "ended");
+      db.failNextCommit({ skip });
+
+      await expect(deidentifyUserResidue(asFirestore(db), DELETED)).rejects.toThrow(
+        "simulated commit failure"
+      );
+      // The parent is replaced last, so the trip is still there to be found again.
+      expect(db.store.get("trip_sessions/solo")?.createdBy).toBe(DELETED);
+
+      const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+      expect(summary.deletedSoloSessionCount).toBe(1);
+      expectOnlyTheMarker(db, "trip_sessions/solo");
+      expect(residuePaths(db, DELETED)).toEqual([]);
+    }
+  );
+});
+
+describe("deidentifyUserResidue: a trip anyone else is part of is kept and de-identified", () => {
+  it("keeps a trip another player joined and left (their events remain, no member row)", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "t", "ended");
+    db.seed("trip_sessions/t/activity_events/j1", {
+      sessionId: "t",
+      kind: "participant_joined",
+      actorId: OTHER,
+      payload: { participantId: OTHER },
+    });
+    db.seed("trip_sessions/t/activity_events/l1", {
+      sessionId: "t",
+      kind: "participant_left",
+      actorId: OTHER,
+      payload: { participantId: OTHER },
+    });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/t")?.createdBy).toBe(DELETED_USER_TOMBSTONE);
+    expect(db.store.has("trip_sessions/t/activity_events/j1")).toBe(true);
+    expect(db.store.get("trip_sessions/t/activity_events/e1")?.actorId).toBe(DELETED_USER_TOMBSTONE);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+
+  it("keeps a trip where someone was only invited (an invite event names them, no join)", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "t", "ended");
+    db.seed("trip_sessions/t/activity_events/inv_x", {
+      sessionId: "t",
+      kind: "participant_invited",
+      actorId: DELETED,
+      payload: { fromUserId: DELETED, toUserId: OTHER, inviteId: "x", inviteMethod: "search" },
+    });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/t/activity_events/inv_x")?.payload).toMatchObject({
+      fromUserId: DELETED_USER_TOMBSTONE,
+      toUserId: OTHER,
+    });
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+
+  it("keeps a trip whose only other trace is the placeholder row of an earlier deleted account", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "t", "ended");
+    const earlier = deletedUserTombstoneIdFor("uid_earlier_000000000000000");
+    db.seed(`trip_sessions/t/members/${earlier}`, { role: "member", tombstone: true });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.has(`trip_sessions/t/members/${earlier}`)).toBe(true);
+    expect(db.store.has(`trip_sessions/t/members/${DELETED_USER_TOMBSTONE}`)).toBe(true);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+
+  it("keeps a cancelled trip that has another member row", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/c", {
+      name: "Cancelled",
+      createdBy: DELETED,
+      canonicalStatus: "cancelled",
+    });
+    db.seed(`trip_sessions/c/members/${DELETED}`, { role: "owner" });
+    db.seed(`trip_sessions/c/members/${OTHER}`, { role: "member" });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/c")?.createdBy).toBe(DELETED_USER_TOMBSTONE);
+    expect(db.store.has(`trip_sessions/c/members/${OTHER}`)).toBe(true);
+    expect(residuePaths(db, DELETED)).toEqual([]);
+  });
+
+  it("keeps a trip where another person is named only as the actor of an event", async () => {
+    const db = new FakeFirestore();
+    seedSoloTrip(db, "t", "ended");
+    db.seed("trip_sessions/t/activity_events/e9", { sessionId: "t", kind: "trip_ended", actorId: OTHER });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/t/activity_events/e9")?.actorId).toBe(OTHER);
+    expect(db.store.get("trip_sessions/t")?.createdBy).toBe(DELETED_USER_TOMBSTONE);
+  });
+
+  it("keeps a trip where another person is named only in the roster on the session document", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/t", {
+      name: "Roster only",
+      createdBy: DELETED,
+      canonicalStatus: "ended",
+      canonicalParticipants: [
+        { userId: DELETED, role: "owner" },
+        { userId: OTHER, role: "member" },
+      ],
+    });
+    db.seed(`trip_sessions/t/members/${DELETED}`, { role: "owner" });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/t")?.name).toBe("Roster only");
+  });
+
+  it("keeps a cancelled trip where a player who left still has a settings row", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/c", { name: "Cancelled", createdBy: DELETED, canonicalStatus: "cancelled" });
+    db.seed(`trip_sessions/c/members/${DELETED}`, { role: "owner" });
+    db.seed(`trip_sessions/c/participant_prefs/${OTHER}`, { userId: OTHER, source: "user_edit" });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.has(`trip_sessions/c/participant_prefs/${OTHER}`)).toBe(true);
+    expect(db.store.get("trip_sessions/c")?.createdBy).toBe(DELETED_USER_TOMBSTONE);
+  });
+
+  it("keeps a cancelled trip that still has an invite to another person (the cancel removed the invite event)", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/c", { name: "Cancelled", createdBy: DELETED, canonicalStatus: "cancelled" });
+    db.seed(`trip_sessions/c/members/${DELETED}`, { role: "owner" });
+    db.seed("trip_invites/inv9", { tripSessionId: "c", fromUserId: DELETED, toUserId: OTHER, status: "pending" });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/c")?.name).toBe("Cancelled");
+    expect(db.store.get("trip_sessions/c")?.createdBy).toBe(DELETED_USER_TOMBSTONE);
+    // The invite itself goes with the flat sweep, as before.
+    expect(db.store.has("trip_invites/inv9")).toBe(false);
+  });
+
+  it("keeps a trip the user did not create even when they are its last member", async () => {
+    const db = new FakeFirestore();
+    db.seed("trip_sessions/t", {
+      name: "Their trip",
+      createdBy: OTHER,
+      canonicalStatus: "ended",
+      canonicalParticipants: [{ userId: DELETED, role: "member" }],
+    });
+    db.seed(`trip_sessions/t/members/${DELETED}`, { role: "member" });
+    db.seed("trip_sessions/t/activity_events/e1", {
+      sessionId: "t",
+      kind: "region_found",
+      actorId: DELETED,
+      payload: { gameInstanceId: "g1", regionId: "CA", participantId: DELETED },
+    });
+
+    const summary = await deidentifyUserResidue(asFirestore(db), DELETED);
+
+    expect(summary.deletedSoloSessionCount).toBe(0);
+    expect(db.store.get("trip_sessions/t")).toMatchObject({
+      createdBy: OTHER,
+      canonicalParticipants: [{ userId: DELETED_USER_TOMBSTONE, role: "member" }],
+    });
+    expect(db.store.has(`trip_sessions/t/members/${DELETED_USER_TOMBSTONE}`)).toBe(true);
+    expect(db.store.get("trip_sessions/t/activity_events/e1")?.actorId).toBe(DELETED_USER_TOMBSTONE);
     expect(residuePaths(db, DELETED)).toEqual([]);
   });
 });

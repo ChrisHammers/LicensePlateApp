@@ -1,5 +1,6 @@
 import * as functions from "firebase-functions/v1";
 import type * as admin from "firebase-admin";
+import { hasPendingDeletionMarker } from "./accountDeletionCore";
 import { isChildAccountUserData, isUnconsentedChildUserData } from "./childAccountCore";
 
 type CallableContext = functions.https.CallableContext;
@@ -137,11 +138,39 @@ export async function assertNotUnconsentedChild(
   userId: string
 ): Promise<void> {
   const snapshot = await db.collection("users").doc(userId).get();
-  if (isUnconsentedChildUserData(snapshot.data())) {
+  refuseUnconsentedChild(snapshot.data());
+}
+
+function refuseUnconsentedChild(userData: Record<string, unknown> | undefined): void {
+  if (isUnconsentedChildUserData(userData)) {
     throw new functions.https.HttpsError(
       "failed-precondition",
       "A parent-managed family is required before this account can sync",
       { reason: "unconsented_child" }
+    );
+  }
+}
+
+/**
+ * The guard of the two trip upload callables (`publishTripCanonicalState`,
+ * `appendTripActivityEvent`): `assertNotUnconsentedChild`'s refusal, unchanged, and then a
+ * refusal while `users/{uid}` carries the deletion mark (`hasPendingDeletionMarker`). Account
+ * deletion deletes a trip nobody else played; without this refusal an upload the phone had
+ * queued could write that trip, or a member row under the real uid, back while the deletion
+ * runs. One `users/{uid}` get per call, as before.
+ */
+export async function assertMayUploadTripState(
+  db: admin.firestore.Firestore,
+  userId: string
+): Promise<void> {
+  const snapshot = await db.collection("users").doc(userId).get();
+  const userData = snapshot.data();
+  refuseUnconsentedChild(userData);
+  if (hasPendingDeletionMarker(userData)) {
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "This account is being deleted",
+      { reason: "account_deletion_pending" }
     );
   }
 }

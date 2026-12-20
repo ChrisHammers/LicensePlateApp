@@ -299,7 +299,7 @@ describe("deleteGuestAccount — refusals", () => {
 });
 
 describe("deleteGuestAccount — full cascade for an anonymous guest", () => {
-  it("removes every personal location, de-identifies the solo trip, writes one audit row, deletes the Auth user last", async () => {
+  it("removes every personal location, deletes the solo trip, writes one audit row, deletes the Auth user last", async () => {
     seedGuest();
     const order: string[] = [];
     holder.deleteUser = vi.fn(async () => {
@@ -322,6 +322,7 @@ describe("deleteGuestAccount — full cascade for an anonymous guest", () => {
       `public_lifetime_stats/${GUEST}`,
       `public_lifetime_stats/${GUEST}/late_replay_applied/t1`,
       `trip_sessions/solo1/members/${GUEST}`,
+      "trip_sessions/solo1/activity_events/e1",
     ]) {
       expect(db().store.has(path), path).toBe(false);
     }
@@ -329,8 +330,15 @@ describe("deleteGuestAccount — full cascade for an anonymous guest", () => {
     expect(db().store.get(`users/${OTHER}`)).toEqual({ userName: "Other" });
     expect(db().store.get(`user_progression/${OTHER}`)).toEqual({ totalXp: 5 });
 
-    // The trip stays, de-identified: no document outside the audit log names the guest.
-    expect(db().store.has("trip_sessions/solo1")).toBe(true);
+    // Nobody else played the trip, so it is deleted: only the bare marker stays, and no
+    // document outside the audit log names the guest.
+    expect(db().docPathsMatching((path) => path.startsWith("trip_sessions/solo1"))).toEqual([
+      "trip_sessions/solo1",
+    ]);
+    expect(Object.keys(db().store.get("trip_sessions/solo1") ?? {}).sort()).toEqual([
+      "createdBy",
+      "tombstone",
+    ]);
     const residue = db().docPathsMatching(
       (path, data) =>
         !path.startsWith("audit_logs/") && (path.includes(GUEST) || JSON.stringify(data).includes(GUEST))
@@ -343,6 +351,7 @@ describe("deleteGuestAccount — full cascade for an anonymous guest", () => {
     expect(rows[0].subjectId).toBe(GUEST);
     expect(rows[0].subjectType).toBe("user");
     expect(rows[0].clientMetadata).toEqual(CLIENT_METADATA);
+    expect(rows[0].metadata).toMatchObject({ deletedSoloSessionCount: 1 });
 
     expect(holder.deleteUser).toHaveBeenCalledTimes(1);
     expect(holder.deleteUser).toHaveBeenCalledWith(GUEST);

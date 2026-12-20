@@ -1,11 +1,20 @@
 /**
- * De-identify a deleted user's residue in *shared* data (COPPA G2 / FR-50).
+ * Remove a deleted user's residue in trip data (COPPA G2 / FR-50).
  *
- * `deleteAccount` erases everything that is the user's alone. What it cannot erase is data
- * co-owned by other participants: a multiplayer trip's append-only `activity_events` belong to
- * the trip, not to one player. This module makes the Privacy Policy §9 promise ("retained
- * de-identified") literally true by rewriting those shared docs so nothing left behind names
- * the uid, and by deleting the uid-keyed docs that carry no shared value at all.
+ * `deleteAccount` erases everything that is the user's alone. Trips need their own rule,
+ * because a multiplayer trip's append-only `activity_events` belong to the trip, not to one
+ * player:
+ *
+ * - A SOLO trip (the user created it and no member row, settings row, roster entry or event
+ *   names anyone else) is the user's alone. Its games, events, side documents, settings and
+ *   member rows are deleted, live or ended, and the session document is replaced by a bare
+ *   marker that holds only the placeholder id (`isSoloSessionOf`, `deleteSoloSession`). The
+ *   marker is what refuses a late upload from a phone that is still signed in: with no
+ *   document there, `publishTripCanonicalState` would take it for a first publish and build
+ *   the trip again under the real uid.
+ * - A SHARED trip is de-identified: the shared docs are rewritten so nothing left behind
+ *   names the uid, and the uid-keyed docs that carry no shared value are deleted. This keeps
+ *   the Privacy Policy §9 promise ("retained de-identified") for the other players.
  *
  * Takes `uid` + `db` and nothing else, so `requestChildDataDeletion` can reuse it verbatim.
  *
@@ -29,7 +38,8 @@
  *    member doc names them, deletion and FR-61 review must be able to reach it by the same
  *    fact. (Collection-group scope needs explicit `fieldOverrides` — see firestore.indexes.json.)
  * 2. **Sweep** each discovered session directly by doc id (`members/{uid}` etc.), which needs no
- *    index at all, and page its `activity_events` to rewrite the ones naming the uid.
+ *    index at all: a solo trip is deleted, a shared one has its `activity_events` paged and the
+ *    ones naming the uid rewritten.
  * 3. **Sweep** the flat collections by field equality (`invites`, `trip_invites`, `share_codes`,
  *    `plate_found_notify_buffers`, and `private.userId` for the per-doc client_metadata sidecars).
  *
@@ -37,13 +47,18 @@
  *
  * Every write is an unconditional delete or a full-field overwrite, and every predicate is
  * self-clearing: once an event's `actorId` is the tombstone the discovery query no longer
- * returns it. A second run therefore writes nothing.
+ * returns it, and the marker of a deleted solo trip carries no signal discovery reads. A
+ * second run therefore writes nothing.
  *
  * For resumability the per-session order is deliberate: the discovery signals are cleared
- * *last*. Cheap uid-keyed docs (`members`, `participant_prefs`, watermarks) go first and the
- * `activity_events` rewrite goes last, so a crash at any point leaves at least one event still
- * carrying the uid — which re-discovers the session on the next run. Flat-collection sweeps run
- * after the per-session work for the same reason (`trip_invites` is itself a discovery source).
+ * *last*. In a solo trip the parent doc is replaced last, because its `createdBy` is the
+ * signal that finds the trip again after a stop and is what still marks the trip as the
+ * user's own; the delete never falls back to de-identifying, which would erase that
+ * `createdBy`. In a shared trip the cheap uid-keyed docs (`members`, `participant_prefs`,
+ * watermarks) go first and the `activity_events` rewrite goes last, so a crash at any point
+ * leaves at least one event still carrying the uid — which re-discovers the session on the
+ * next run. Flat-collection sweeps run after the per-session work for the same reason
+ * (`trip_invites` is itself a discovery source).
  */
 
 import * as admin from "firebase-admin";
@@ -51,6 +66,7 @@ import {
   deletedUserTombstoneIdFor,
   deidentifyEventFields,
   deidentifySessionFields,
+  UID_PAYLOAD_KEYS,
 } from "./accountDeletionDeidentifyCore";
 import {
   endLiveTripSession,
@@ -70,7 +86,8 @@ type DocumentReference = admin.firestore.DocumentReference;
 type PendingWrite =
   | { kind: "delete"; ref: DocumentReference }
   | { kind: "update"; ref: DocumentReference; data: Record<string, unknown> }
-  | { kind: "setMerge"; ref: DocumentReference; data: Record<string, unknown> };
+  | { kind: "setMerge"; ref: DocumentReference; data: Record<string, unknown> }
+  | { kind: "set"; ref: DocumentReference; data: Record<string, unknown> };
 
 export interface DeidentifySummary {
   sessionCount: number;
@@ -83,6 +100,7 @@ export interface DeidentifySummary {
   tombstonedShareCodeCount: number;
   removedNotifyBufferCount: number;
   endedOwnedSessionCount: number;
+  deletedSoloSessionCount: number;
 }
 
 async function commitWrites(db: Firestore, writes: PendingWrite[]): Promise<void> {
@@ -93,6 +111,8 @@ async function commitWrites(db: Firestore, writes: PendingWrite[]): Promise<void
         batch.delete(write.ref);
       } else if (write.kind === "setMerge") {
         batch.set(write.ref, write.data, { merge: true });
+      } else if (write.kind === "set") {
+        batch.set(write.ref, write.data);
       } else {
         batch.update(write.ref, write.data);
       }
@@ -226,9 +246,144 @@ async function deleteSessionWatermarks(
   return writes.length;
 }
 
+/** A non-empty string that is neither the deleted uid nor its placeholder id. */
+function namesAnotherPerson(value: unknown, self: readonly string[]): boolean {
+  return typeof value === "string" && value.length > 0 && !self.includes(value);
+}
+
 /**
- * De-identify all shared residue for `userId`. Safe to call repeatedly and safe to
- * re-run after a partial failure.
+ * True when the trip is the deleted user's alone: they created it (`createdBy` is exactly the
+ * uid), and no member row id, settings row id, `canonicalParticipants[].userId`, trip invite,
+ * event `actorId` or uid payload value names anyone but the uid or its placeholder id. Only
+ * a non-empty string counts as another person; a missing, null, empty or non-string value
+ * never does. An invitee (named by the invite row, which outlives a cancelled trip's events,
+ * or by the invite event), a placeholder id of an earlier deleted account, and a player who
+ * joined and left all count, so those trips are shared. Reads only; stops at the first
+ * other person.
+ */
+async function isSoloSessionOf(
+  db: Firestore,
+  sessionRef: DocumentReference,
+  sessionData: Record<string, unknown>,
+  userId: string,
+  tombstoneId: string
+): Promise<boolean> {
+  if (sessionData.createdBy !== userId) return false;
+  const self = [userId, tombstoneId];
+
+  const [memberRefs, prefsRefs] = await Promise.all([
+    sessionRef.collection("members").listDocuments(),
+    sessionRef.collection("participant_prefs").listDocuments(),
+  ]);
+  if ([...memberRefs, ...prefsRefs].some((ref) => namesAnotherPerson(ref.id, self))) return false;
+
+  const invites = await db.collection("trip_invites").where("tripSessionId", "==", sessionRef.id).get();
+  for (const invite of invites.docs) {
+    const data = invite.data() ?? {};
+    if (namesAnotherPerson(data.fromUserId, self) || namesAnotherPerson(data.toUserId, self)) {
+      return false;
+    }
+  }
+
+  const participants = sessionData.canonicalParticipants;
+  if (Array.isArray(participants)) {
+    for (const participant of participants) {
+      const participantId = participant && typeof participant === "object"
+        ? (participant as { userId?: unknown }).userId
+        : undefined;
+      if (namesAnotherPerson(participantId, self)) return false;
+    }
+  }
+
+  const events = sessionRef.collection("activity_events");
+  let cursor: string | null = null;
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    let query = events
+      .orderBy(admin.firestore.FieldPath.documentId())
+      .limit(EVENT_PAGE_SIZE);
+    if (cursor) {
+      query = query.startAfter(cursor);
+    }
+    const snap = await query.get();
+    for (const doc of snap.docs) {
+      const data = doc.data() ?? {};
+      if (namesAnotherPerson(data.actorId, self)) return false;
+      const payload = data.payload;
+      if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+        const values = payload as Record<string, unknown>;
+        if (UID_PAYLOAD_KEYS.some((key) => namesAnotherPerson(values[key], self))) {
+          return false;
+        }
+      }
+    }
+    if (snap.docs.length < EVENT_PAGE_SIZE) break;
+    cursor = snap.docs[snap.docs.length - 1].id;
+  }
+
+  return true;
+}
+
+/**
+ * Delete everything under a solo trip and replace its session document with a bare marker
+ * (`createdBy` = the placeholder id). Safe to run again after a stop at any point: each
+ * `private/client_metadata` side document is deleted in the same batch as its game or event,
+ * and the session document is replaced last, so its `createdBy` finds the trip again until
+ * nothing else is left. The member rows go before the watermark rows: the watermark callable
+ * needs the member row, and while the deletion mark refuses the two upload callables
+ * (`assertMayUploadTripState`) nothing writes that row again. The scheduled deletions set no
+ * mark; their accounts are inactive or have no consent.
+ */
+async function deleteSoloSession(
+  db: Firestore,
+  sessionRef: DocumentReference,
+  userId: string,
+  tombstoneId: string
+): Promise<void> {
+  const gameRefs = await sessionRef.collection("games").listDocuments();
+  await commitWrites(
+    db,
+    gameRefs.flatMap((gameRef) => [
+      { kind: "delete" as const, ref: gameRef.collection("private").doc("client_metadata") },
+      { kind: "delete" as const, ref: gameRef },
+    ])
+  );
+
+  const events = sessionRef.collection("activity_events");
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const snap = await events
+      .orderBy(admin.firestore.FieldPath.documentId())
+      .limit(EVENT_PAGE_SIZE)
+      .get();
+    if (snap.empty) break;
+    await commitWrites(
+      db,
+      snap.docs.flatMap((doc) => [
+        { kind: "delete" as const, ref: doc.ref.collection("private").doc("client_metadata") },
+        { kind: "delete" as const, ref: doc.ref },
+      ])
+    );
+  }
+
+  const [prefsRefs, memberRefs] = await Promise.all([
+    sessionRef.collection("participant_prefs").listDocuments(),
+    sessionRef.collection("members").listDocuments(),
+  ]);
+  await commitWrites(
+    db,
+    [...prefsRefs, ...memberRefs].map((ref) => ({ kind: "delete" as const, ref }))
+  );
+  // A game whose own document is gone is still listed while a row sits under it.
+  await deleteSessionWatermarks(db, sessionRef, userId);
+  await commitWrites(db, [
+    { kind: "set", ref: sessionRef, data: { createdBy: tombstoneId, tombstone: true } },
+  ]);
+}
+
+/**
+ * Delete `userId`'s solo trips (a bare marker stays) and de-identify all shared residue.
+ * Safe to call repeatedly and safe to re-run after a partial failure.
  */
 export async function deidentifyUserResidue(
   db: Firestore,
@@ -245,6 +400,7 @@ export async function deidentifyUserResidue(
     tombstonedShareCodeCount: 0,
     removedNotifyBufferCount: 0,
     endedOwnedSessionCount: 0,
+    deletedSoloSessionCount: 0,
   };
 
   const tombstoneId = deletedUserTombstoneIdFor(userId);
@@ -253,6 +409,18 @@ export async function deidentifyUserResidue(
 
   for (const sessionId of sessionIds) {
     const sessionRef = db.collection("trip_sessions").doc(sessionId);
+
+    // 0. A trip nobody else played is deleted, before anything below can end it or rewrite
+    // its `createdBy`. A failed delete throws like every other step.
+    const soloSnap = await sessionRef.get();
+    if (
+      soloSnap.exists &&
+      (await isSoloSessionOf(db, sessionRef, soloSnap.data() ?? {}, userId, tombstoneId))
+    ) {
+      await deleteSoloSession(db, sessionRef, userId, tombstoneId);
+      summary.deletedSoloSessionCount += 1;
+      continue;
+    }
 
     // 1. uid-keyed docs that carry no shared value — drop them outright.
     const memberRef = sessionRef.collection("members").doc(userId);
