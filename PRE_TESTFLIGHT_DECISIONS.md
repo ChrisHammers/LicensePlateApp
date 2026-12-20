@@ -600,3 +600,21 @@ Your go: "Yes build", with your four answers. Commit `0770e90c`. App code only; 
 - The parent e-mail, the consent card and Privacy section 12 must name it; "We do not collect a child's location" must be reworded.
 - The list of player records: on the local emulator any registered account could list records by home state, a child's included. This is finding R-1 of today's security report. The fix is a rules change.
 
+## Apple's age check (SRS L47), built and HELD (2026-12-19 (about 19:25 EST))
+
+Your go: "Yes build", "at age screen only", "indicate the error if contradictions happen". The change is ready as a patch (`.claude/patches/l47-apple-age-check.patch`) and is NOT in your tree. It goes in when you tell me the "Declared Age Range" capability is ticked on the App ID (duty F29). I run the whole unit target again that day.
+
+| Question | Options | I chose | Why |
+|---|---|---|---|
+| How long to wait for Apple | one limit on everything (the design said "a few seconds") / a limit only on Apple's silent first question | 5 seconds on the silent question, none on Apple's own sheet | a limit on the sheet would move the app on underneath a sheet the person is still reading, and the next screen could then fail to open |
+| The player leaves the screen while Apple is asked | record the answer when Apple replies / record nothing | record nothing | before this change Back or Cancel recorded nothing; it stays that way |
+| What a contradiction clears | month, year and place / month and year | month and year | the place was not contradicted |
+| How the line looks | red error text / the brown of the note with a symbol | brown with a symbol | the app has no error colour; a state must not be shown by colour alone; VoiceOver reads it out |
+| The existing `submit()` | make it wait for Apple / leave it and add a step before it | left it | the debug switch and every existing test keep working unchanged |
+| An iPad app on Apple Vision Pro | ask Apple there / skip | skip | Apple's framework is marked unavailable there; not verified, one line |
+| Landing | commit now / hold | hold | without the capability your phone build probably fails to sign (my inference) |
+
+**The whole unit target on the patch:** 2,679 tests, 1 failed. The failure is in the sync suite known to depend on timing; alone it passed three times in a row, and this change does not touch sync.
+
+**Changed from the design you saw:** the time limit (first row).
+
