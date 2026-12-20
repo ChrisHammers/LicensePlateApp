@@ -382,6 +382,16 @@ struct HomeRegionWiringPinTests {
         #expect(quickStart.contains("homeRegionId: ageAnswer.homeRegionId"))
     }
 
+    /// All four rows of the age card (month, year, country, state or province) use the row
+    /// that wraps and grows. A row with the system menu picker does not grow with its text:
+    /// at the largest text size the text ran over the rows around it. No row uses it.
+    @Test func everyRowOfTheAgeCardWrapsAndGrows() throws {
+        let view = try Self.source("Views/Onboarding/AgeGateView.swift")
+        #expect(Self.count("menuRow(\n", in: view) == 4)
+        #expect(!view.contains(".pickerStyle(.menu)"))
+        #expect(Self.count(".pickerStyle(.inline)", in: view) == 1)
+    }
+
     /// The analytics event of the age screen carries the source only.
     @Test func theAgeScreenEventsCarryNoPlace() throws {
         let viewModel = try Self.source("ViewModels/AgeGateViewModel.swift")

@@ -11,7 +11,7 @@
 //  or province. Same neutral shape as month and year: no default selection.
 //
 //  SRS L47 (owner 2026-12-19): Continue may ask Apple first (the view model decides). While
-//  it does, the screen takes no input; a contradiction shows one line above the pickers.
+//  it does, the screen takes no input; a contradiction shows one line above the rows.
 //
 
 import SwiftUI
@@ -114,14 +114,12 @@ struct AgeGateView: View {
             // FR-55 (v3.7): month + year, both neutral — no default selection, nothing
             // signals a cutoff. The day is deliberately never asked for (minimization);
             // the residual birthday-month ambiguity classifies protectively in the store.
-            HStack {
-                Text("age_gate.month_label".localized)
-                    .font(.system(.body, design: .rounded))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.Theme.primaryBlue)
-
-                Spacer(minLength: 12)
-
+            menuRow(
+                label: "age_gate.month_label".localized,
+                value: viewModel.selectedBirthMonth.map { viewModel.monthName($0) }
+                    ?? "age_gate.month_placeholder".localized,
+                hint: "age_gate.picker_hint_month".localized
+            ) {
                 Picker("age_gate.month_label".localized, selection: $viewModel.selectedBirthMonth) {
                     Text("age_gate.month_placeholder".localized)
                         .tag(Int?.none)
@@ -130,24 +128,14 @@ struct AgeGateView: View {
                             .tag(Int?.some(month))
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(Color.Theme.primaryBlue)
-                .frame(minWidth: 44, minHeight: 44)
-                .accessibilityHint("age_gate.picker_hint_month".localized)
-                .accessibilityValue(
-                    viewModel.selectedBirthMonth.map { viewModel.monthName($0) }
-                        ?? "age_gate.month_placeholder".localized
-                )
             }
 
-            HStack {
-                Text("age_gate.year_label".localized)
-                    .font(.system(.body, design: .rounded))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.Theme.primaryBlue)
-
-                Spacer(minLength: 12)
-
+            menuRow(
+                label: "age_gate.year_label".localized,
+                value: viewModel.selectedBirthYear.map { String($0) }
+                    ?? "age_gate.year_placeholder".localized,
+                hint: "age_gate.picker_hint".localized
+            ) {
                 Picker("age_gate.year_label".localized, selection: $viewModel.selectedBirthYear) {
                     Text("age_gate.year_placeholder".localized)
                         .tag(Int?.none)
@@ -156,14 +144,6 @@ struct AgeGateView: View {
                             .tag(Int?.some(year))
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(Color.Theme.primaryBlue)
-                .frame(minWidth: 44, minHeight: 44)
-                .accessibilityHint("age_gate.picker_hint".localized)
-                .accessibilityValue(
-                    viewModel.selectedBirthYear.map { String($0) }
-                        ?? "age_gate.year_placeholder".localized
-                )
             }
 
             menuRow(
@@ -212,9 +192,12 @@ struct AgeGateView: View {
         .disabled(viewModel.isCheckingAge)
     }
 
-    /// A label with its menu of choices. Side by side when both fit on one line; the menu
-    /// under the label when they do not (a long name, large text). The shown choice is
-    /// plain text, so it wraps and the row grows: nothing is cut at any text size.
+    /// A label with its menu of choices; all four rows of the card use it. Side by side
+    /// when the row has room for both (the choice may then take a second line); the menu
+    /// under the label when it has not (a long name, large text). The shown choice is plain
+    /// text, so it wraps and the row grows: nothing is cut and no row runs into its
+    /// neighbour at any text size. A row with the system menu picker does not grow with its
+    /// text (at the largest size the text ran over the rows around it), so no row uses it.
     private func menuRow<Options: View>(
         label: String,
         value: String,
@@ -249,7 +232,7 @@ struct AgeGateView: View {
             HStack {
                 title
                 Spacer(minLength: 12)
-                // The same inset the month and year pickers above keep at their right edge.
+                // Keeps the value off the card's right edge.
                 menu.padding(.trailing, 12)
             }
             VStack(alignment: .leading, spacing: 4) {
