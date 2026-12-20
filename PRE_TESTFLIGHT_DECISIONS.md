@@ -743,3 +743,5 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Tests:** server: types clean, 1,770 unit tests, 240 rules tests. App: whole unit target 2,701 tests, 0 failed, 1 skipped by design. Seventeen deliberate faults (seven server, ten app) were all caught. Four reviewers, nothing blocking. Not run: the consent step on dev (waits for your click), a real phone.
 
+**Added 2026-12-20 (about 14:04 EST): 2 B is finished.** You pressed the consent e-mail at about 14:01. Within about 25 seconds the test child's record on dev went from six keys to the full profile, sent by the child's phone, and the child's screen left the waiting state. After the next start the login date moved and the settings went up again. The app half is now in your tree: `83f6dafa`. On the adult's side the screen "Child privacy" shows the child's home state (Colorado) from real saved data. Not run: a real phone; a decline by the child on dev; a consent that arrives while the child's app is closed (unit tests only).
+
