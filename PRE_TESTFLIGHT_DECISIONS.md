@@ -666,3 +666,29 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Tests:** whole unit target on each of the three exact trees (2,680, 2,681, 2,685 tests, 0 failed); server 1,761 passed, rules 240 passed; eight mutations caught; three reviewers, nothing blocking. Looked at on my simulator in three languages. Not run: the row with a real child's home state from a second device; a real phone.
 
+## 1 B built (SRS L121); the sentence on the parent's review changed (2026-12-20 (about 10:48 EST))
+
+**Your words:** "1. Yes to 1B scope." "2. It is not directly under home state. It's below the card that includes it.  Yes, approve the change." (You are right: the sentence stands below the card, not under the row. Corrected in the records.)
+
+**In your tree:** `9bcdec40` the sentence, three languages. `6db05a50` 1 B, server only. Deployed to dev: `setFamilyMemberChildStatus`, `confirmParentalConsent`.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Where the new step runs inside the mark | before the trip check / last | last | a failure of the new step can then never stop another child protection; at a mark a failure shows as an error and the repeated mark runs it again |
+| Which finds are read | the player's own (by who uploaded them) / also events that only name the player | the player's own | only a find can carry a place, and the server makes the uploader its owner; the second query would read more and find nothing |
+| Spanish and French of your sentence | "sin ubicación GPS", "aucune localisation GPS" / "ubicación precisa", "localisation précise" | GPS, as in your English | your approved wording, word for word |
+| A guard against two changes at the same instant | add one / none | none | it needs a deletion or a trip removal of the same player in the same second; the repeated mark repairs it |
+| Players already marked on dev | clean them by hand / leave | leave | test data; a hand change of dev data needs your word |
+
+**Changed from the scope you approved:** nothing in what it does. One detail of where it runs (first row).
+
+**Tests:** server 1,767 passed, rules 240 passed; the step also run on the local Firestore emulator through the real server library; seven mutations caught; three reviewers, nothing blocking; whole iOS unit target 2,685 tests, 0 failed, on a quiet machine. Not run: a real mark on dev of a member who has finds with a place (needs two accounts in one family).
+
+**For production (your checklist 3B, unchanged order):** indexes first, then functions. I read that the index this step needs is not on production yet; it comes with the indexes deploy that is already on your list.
+
+**Found on the way:**
+- YOUR DECISION (app code): in a child session on a phone where location was already allowed (a member who is marked later), opening the large map still asks iOS for the position. A reviewer read that it is not shown, saved or sent. About three lines in the app would stop the request. My recommendation: do it, since the sentence now says "no GPS location".
+- FOR YOUR SECURITY CHAT: one point in the gameplay upload path, sent to you as a separate task; no details in this file because the repository is public.
+
+**The sandbox account:** Apple's pages that I could read do not cover the verification e-mail or "cannot connect". My reading: the e-mail is about the tester account, so sign in with the tester's own address and the password you set for it (check the link is on apple.com first); "cannot connect" most likely means it is not verified yet.
+
