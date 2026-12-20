@@ -1484,6 +1484,65 @@ struct LocationManagerChildPromptGateTests {
         // prompt marker (set only on the real request path) never flips.
         #expect(manager.didRequestAuthorization == false)
     }
+
+    // Owner 2026-12-20: on a phone that allowed location BEFORE the player was marked as a
+    // child no prompt is needed, so the prompt gate alone let the maps ask for the position.
+
+    @Test func positionGateIsPure() {
+        #expect(LocationManager.mayAskForPosition(isChildLocationRestricted: true) == false)
+        #expect(LocationManager.mayAskForPosition(isChildLocationRestricted: false) == true)
+    }
+
+    /// A manager on a phone that already allows location, holding a fix from before.
+    private func authorizedManager(child: Bool) -> LocationManager {
+        let manager = LocationManager()
+        manager.childLocationRestrictionProvider = { child }
+        manager.authorizationStatus = .authorizedWhenInUse
+        // An hour old, so a one-time fix would be asked for whatever the freshness limit.
+        manager.location = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 41.5, longitude: -93.6),
+            altitude: 0, horizontalAccuracy: 10, verticalAccuracy: 10,
+            timestamp: Date(timeIntervalSinceNow: -3600)
+        )
+        return manager
+    }
+
+    @Test func aChildSessionNeverStartsPositionUpdatesAndKeepsNoFix() {
+        let manager = authorizedManager(child: true)
+
+        manager.startUpdatingLocation()
+
+        #expect(manager.updateHolds.isEmpty)
+        #expect(manager.location == nil)
+    }
+
+    @Test func aChildSessionNeverAsksForAOneTimeFix() {
+        let manager = authorizedManager(child: true)
+
+        manager.requestOneShotLocationIfStale(maxAge: 60)
+
+        #expect(manager.oneShotInFlight == false)
+        #expect(manager.location == nil)
+    }
+
+    /// The same calls for a player of 13 or older are unchanged.
+    @Test func aNonChildSessionStillAsks() {
+        let manager = authorizedManager(child: false)
+
+        manager.startUpdatingLocation()
+        #expect(manager.updateHolds.count == 1)
+        #expect(manager.location != nil)
+        manager.stopUpdatingLocation()
+        #expect(manager.updateHolds.isEmpty)
+
+        manager.requestOneShotLocationIfStale(maxAge: 60)
+        #expect(manager.oneShotInFlight == true)
+
+        manager.beginRouteTracking()
+        #expect(manager.updateHolds.count == 1)
+        manager.endRouteTracking()
+        #expect(manager.updateHolds.isEmpty)
+    }
 }
 
 // MARK: - FR-32 analytics value + FR-34 entitlement interplay

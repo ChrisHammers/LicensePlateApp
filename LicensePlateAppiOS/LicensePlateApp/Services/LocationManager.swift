@@ -36,8 +36,9 @@ class LocationManager: NSObject, ObservableObject {
     }
     /// Update requests are ref-counted by named holds so route tracking (GPS Step 6)
     /// survives a map's onDisappear stop. Views keep calling the default-"map" methods.
-    private var updateHolds: Set<String> = []
-    private var oneShotInFlight = false
+    /// Internal-read for tests (the child position gate below).
+    private(set) var updateHolds: Set<String> = []
+    private(set) var oneShotInFlight = false
     private static let mapHold = "map"
     private static let routeTrackingHold = "routeTracking"
 
@@ -69,7 +70,26 @@ class LocationManager: NSObject, ObservableObject {
         locationManager.requestWhenInUseAuthorization()
     }
 
+    /// Pure gate (COPPA FR-33; owner 2026-12-20): a child session never asks iOS for the
+    /// position. The prompt gate above is not enough: on a phone that allowed location
+    /// before the player was marked as a child, no prompt is needed for the ask to succeed.
+    static func mayAskForPosition(isChildLocationRestricted: Bool) -> Bool {
+        !isChildLocationRestricted
+    }
+
+    /// False for a child session; a fix cached before the restriction is dropped on each
+    /// refused ask. Not covered here: updates that were already running when the restriction
+    /// switched on keep running until their owner stops them (the large map closing).
+    private func mayAskForPositionNow() -> Bool {
+        guard Self.mayAskForPosition(isChildLocationRestricted: childLocationRestrictionProvider()) else {
+            if location != nil { location = nil }
+            return false
+        }
+        return true
+    }
+
     func startUpdatingLocation(hold: String = LocationManager.mapHold) {
+        guard mayAskForPositionNow() else { return }
         guard isAuthorizedForLocation else { return }
         updateHolds.insert(hold)
         locationManager.startUpdatingLocation()
@@ -87,6 +107,7 @@ class LocationManager: NSObject, ObservableObject {
     /// No-op when continuous updates are running, a fresh-enough fix is cached, or a
     /// one-shot is already in flight.
     func requestOneShotLocationIfStale(maxAge: TimeInterval) {
+        guard mayAskForPositionNow() else { return }
         guard isAuthorizedForLocation else { return }
         guard updateHolds.isEmpty else { return }
         guard !oneShotInFlight else { return }
