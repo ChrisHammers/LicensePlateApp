@@ -715,3 +715,31 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **2 B:** explained in chat on your request; no yes yet; nothing built.
 
+## 2 B: before consent a child's phone sends nickname and avatar only (SRS L121) (2026-12-20 (about 13:55 EST))
+
+**Your words:** "2B: Lets do the full server and app work. I want to be done." "tested Apple Age gate. I got no sheet asking me to share. But otherwise both tests passes." "Does apple pop-ip list need to come? It seems to be working fine to me."
+
+**In your tree:** the server half, `a0eb9c4a`, deployed to dev. **Not yet in your tree:** the app half (nine files). It is built and tested and waits for one check that needs you: the consent e-mail sent to your +claude2 address at about 13:39 EST. After you press it I read on dev that the child's full profile went up, and then it lands.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Which values go up before consent | none / nickname and avatar / everything as before | nickname and avatar | the family's adult must see who is asking; the server needs nothing else of such a child |
+| How the phone remembers that the rest is still owed | a new stored flag / the mark the profile row already has (`needsSync`) | the existing mark | no change to stored data, no new schema version |
+| When a server copy would overwrite the phone's values | let it / keep the phone's license style and the mark while the rest is owed | keep | otherwise the one value a child can really lose (the license style) is replaced by the server's empty one |
+| How to know "this is a child" at app start | the session service / the three stores keyed by the account id | the stores | at app start the session's user is not set yet; my first design used the session service and three checkers showed it fails there |
+| When the full profile goes up | first / last in the consent recovery; waited for / started and not waited for | last, not waited for | the gameplay recovery, streak and XP steps must never wait on a slow profile write |
+| The older, narrower check in the settings writers | leave both / one check | one | the older one could no longer be reached and its comment was no longer true |
+| Device details on a child's log rows | keep / leave out for a child without consent | leave out | these rows are kept without limit |
+| The second simulator | wait for your click on a new one / the idle iPad simulator from the store pictures | the iPad simulator | you did not answer the access request; that simulator was already allowed and unused since 12 December. Its old store-picture build is replaced by the test build |
+| The captain for the walk | your own dev account (captain of the first test family) / a test account with a new family | a new test family ("Walk2B1220") | I do not sign in to your account without your word |
+
+**What the walk on dev showed (child on the iPad simulator, adult on mine):** after the age screen, the family code and "Accept", the child's record holds the nickname, the avatar and the server's own marks, nothing else; the three log rows carry no device details; restarting the app twice, changing the avatar and flipping two switches while waiting changed only the avatar on the server.
+
+**Side effect found in the walk:** while a child waits, the "Streak Reminders" switch falls back to On at the next start. Its value lives in memory and on the server only, and the server write now waits for consent. A child who plays without a family already had this before today. Reminders are not delivered to a child without consent anyway. After-MVP list; the smallest fix would keep the value on the phone.
+
+**Not covered, your call:** when a child who already has consent moves to a new phone, the row for that step still keeps the new phone's device details.
+
+**Found on the way, older than this work:** while the Family screen is open the app keeps one processor core busy (seen for a captain with one open request; the build from before 2 B does the same). A task chip is waiting for you.
+
+**Tests:** server: types clean, 1,770 unit tests, 240 rules tests. App: whole unit target 2,701 tests, 0 failed, 1 skipped by design. Seventeen deliberate faults (seven server, ten app) were all caught. Four reviewers, nothing blocking. Not run: the consent step on dev (waits for your click), a real phone.
+
