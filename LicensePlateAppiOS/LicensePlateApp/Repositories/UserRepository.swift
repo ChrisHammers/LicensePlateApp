@@ -667,7 +667,13 @@ class UserRepository: ObservableObject {
                 existing.friendCount = user.friendCount
                 existing.avatarId = user.avatarId
                 existing.equippedBadgeId = user.equippedBadgeId
-                existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId
+                // SRS L121, point 2 B: a child's own row that still owes its full profile to
+                // the server keeps the license style the server record does not hold yet.
+                if !UnconsentedChildCloudWritePolicy.keepsHeldLocalValuesNow(
+                    of: existing, userId: existing.firebaseUID ?? existing.id
+                ) {
+                    existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId
+                }
                 existing.wasEverInFamily = user.wasEverInFamily
                 if existing.firebaseUID == nil, let f = user.firebaseUID {
                     existing.firebaseUID = f
@@ -989,17 +995,11 @@ class UserRepository: ObservableObject {
     /// exactly this population). The two uid-set holds above cannot express it: this child's
     /// declaration LANDED and their account is very much alive.
     private func assertMayWriteUserDocument(userId: String) throws {
-        if UnconsentedChildCloudWritePolicy.isWriteHeld(
-            isUnconsentedChild: ChildRestrictedModeService.shared.isRestrictedUnconsentedChild,
-            isFamilyApprovalPending: ChildRestrictedModeService.shared.isFamilyApprovalPending,
-            // Was hardcoded `false`, on the reasoning that nothing in this repository
-            // participates in FR-60(b)'s PROVISIONING sequence. True, and beside the point:
-            // the window is not about provisioning, it is about a child pursuing admission
-            // (FR-26), and while that attempt is in flight this repository's writers are as
-            // sanctioned as the profile write. `AgeGateStore` owns the window so every hold
-            // reads one answer.
-            isSeekingConsentNow: AgeGateStore.shared.isSeekingConsent(userId: userId)
-        ) {
+        // SRS L121, point 2 B (owner 2026-12-20): before a parent has confirmed, none of
+        // these settings is sent: not while nobody is deciding (the older hold), and not
+        // while a family decides or a consent attempt runs either. Only the nickname and the
+        // avatar go up in that time, through the profile save.
+        if ChildRestrictedModeService.shared.isRestrictedUnconsentedChild {
             throw UserDocumentWriteHeldError(userId: userId)
         }
         guard UserDocumentWritePolicy.isWriteHeld(

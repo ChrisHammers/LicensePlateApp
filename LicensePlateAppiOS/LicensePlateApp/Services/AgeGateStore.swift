@@ -1374,7 +1374,49 @@ enum IdentityDetachReason: String {
 ///
 /// The window, stated once: **a child's cloud profile is writable exactly while consent is
 /// being sought or has been granted.**
+///
+/// SRS L121, point 2 B (owner 2026-12-20) narrows what "writable" means while consent is
+/// being sought: only the nickname and the avatar go up (`profileKeysSentBeforeConsent`).
+/// The login date, the settings and the rest of the profile wait until consent is given.
 enum UnconsentedChildCloudWritePolicy {
+    /// SRS L121, point 2 B (owner 2026-12-20): before a parent has confirmed, the only
+    /// profile values a child's phone sends are the two the family's adult must see to
+    /// decide who is asking. Everything else the profile save would send waits for consent.
+    /// The same two keys the server copies onto the join request
+    /// (`PENDING_REQUEST_IDENTITY_FIELDS`).
+    static let profileKeysSentBeforeConsent: Set<String> = ["userName", "avatarId"]
+
+    /// What the profile save writes for a child without consent: the two keys, out of the
+    /// map it would otherwise send in full.
+    static func profileSentBeforeConsent(from data: [String: Any]) -> [String: Any] {
+        data.filter { profileKeysSentBeforeConsent.contains($0.key) }
+    }
+
+    /// SRS L121, point 2 B: a child's row that still owes its full profile to the server
+    /// keeps the values the server record does not hold yet, whatever a merge from the
+    /// server brings. The reduced save marks the row (`needsSync`), and no merge clears the
+    /// mark while this rule holds; the full save clears it. So the rule also covers the
+    /// moments between consent and that save. (The other places that clear the mark end or
+    /// replace the identity: sign-out, a detached identity, a row adopted from another
+    /// device, which therefore merges as always.)
+    static func keepsHeldLocalValues(rowNeedsSync: Bool, isChildAccount: Bool) -> Bool {
+        rowNeedsSync && isChildAccount
+    }
+
+    /// The same rule for a row on this phone. The child signal is read from the three
+    /// stores keyed by uid (this device's declaration, this session's server answer, the
+    /// answer kept from an earlier session), not from the session service: at a start-up
+    /// load the session's current user may not be set yet.
+    @MainActor
+    static func keepsHeldLocalValuesNow(of row: AppUser, userId: String) -> Bool {
+        keepsHeldLocalValues(
+            rowNeedsSync: row.needsSync,
+            isChildAccount: AgeGateStore.shared.isDeclaredChildUserId(userId)
+                || UserRepository.shared.isChildAccount(for: userId) == true
+                || ChildSignalCache.shared.cachedIsChildAccount(for: userId) == true
+        )
+    }
+
     /// - Parameters:
     ///   - isUnconsentedChild: `ChildRestrictedModeService.isRestrictedUnconsentedChild`. A
     ///     consented child is a full member (FR-85) and writes freely; an adult is untouched.

@@ -136,8 +136,9 @@ final class FamilyMembershipTransitionService {
         /// Child-only: restore the in-memory retry budgets the restricted period must not
         /// have spent.
         var resetRetryBudgets: () -> Void
-        /// Child-only: budget reset, cancelled-row recovery, canonical publish, drain, and
-        /// then the achievement resend (which must follow the drain).
+        /// Child-only: budget reset, cancelled-row recovery, canonical publish, drain, then
+        /// the achievement resend (which must follow the drain), and last the start of the
+        /// profile send a child's phone held back until consent (SRS L121, point 2 B).
         var runDurableRecovery: () async -> Void
         /// Child-only: retries the held return-streak daily claim immediately.
         var retryReturnStreakDailyClaim: () async -> Void

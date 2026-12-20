@@ -1212,6 +1212,36 @@ struct ChildRestrictedDataRecoveryServiceTests {
         #expect(consentWorld.order == ["gameplay", "achievements"])
     }
 
+    /// SRS L121, point 2 B: the profile a child's phone held back until a parent confirmed
+    /// goes up last, after the gameplay drain and the achievement re-send, in both paths;
+    /// and never while the session is still restricted.
+    @Test func theHeldProfileIsSentLastInBothPaths() async {
+        func service(restricted: Bool, order: @escaping (String) -> Void) -> ChildRestrictedDataRecoveryService {
+            ChildRestrictedDataRecoveryService(
+                dependencies: .init(
+                    isRestrictedUnconsentedChild: { restricted },
+                    isChildAccountSession: { true },
+                    isSessionResolved: { true },
+                    recoverAndDrainGameplay: { order("gameplay") },
+                    resendAllLocallyUnlockedAchievements: { order("achievements") },
+                    resendHeldProfile: { order("profile") }
+                )
+            )
+        }
+
+        var launch: [String] = []
+        await service(restricted: false) { launch.append($0) }.runLaunchRecoveryIfEligible()
+        #expect(launch == ["gameplay", "achievements", "profile"])
+
+        var consent: [String] = []
+        await service(restricted: false) { consent.append($0) }.runConsentRecovery()
+        #expect(consent == ["gameplay", "achievements", "profile"])
+
+        var whileRestricted: [String] = []
+        await service(restricted: true) { whileRestricted.append($0) }.runLaunchRecoveryIfEligible()
+        #expect(whileRestricted.isEmpty)
+    }
+
     /// The async-shaped version of the test above, and the one that would have caught
     /// DEFECT 1: the gameplay step genuinely SUSPENDS, so a `recoverAndDrainGameplay` that
     /// returns before its work is done lets the achievement resend observe pre-drain state.

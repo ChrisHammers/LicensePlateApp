@@ -74,7 +74,8 @@ enum AuthProfileSyncPolicy {
         to local: AppUser,
         isAnonymous: Bool,
         syncedAt: Date = .now,
-        serverCreatedAt: Date? = nil
+        serverCreatedAt: Date? = nil,
+        keepsHeldLocalValues: Bool = false
     ) {
         adoptServerCreationDate(serverCreatedAt, to: local)
         local.userName = cloud.userName
@@ -87,16 +88,24 @@ enum AuthProfileSyncPolicy {
         local.linkedPlatforms = cloud.linkedPlatforms
         local.avatarId = cloud.avatarId
         local.equippedBadgeId = cloud.equippedBadgeId
-        local.equippedLicenseCosmeticId = cloud.equippedLicenseCosmeticId
+        // SRS L121, point 2 B: a child's row that still owes its full profile to the server
+        // keeps the two values the server record does not hold yet, and stays marked.
+        if !keepsHeldLocalValues {
+            local.equippedLicenseCosmeticId = cloud.equippedLicenseCosmeticId
+        }
         local.wasEverInFamily = cloud.wasEverInFamily
         local.activeFamilyId = cloud.activeFamilyId
         local.friendCount = cloud.friendCount
         local.isRetiredGeneral = cloud.isRetiredGeneral
-        local.isUsernameManuallyChanged = cloud.isUsernameManuallyChanged
+        if !keepsHeldLocalValues {
+            local.isUsernameManuallyChanged = cloud.isUsernameManuallyChanged
+        }
         local.isEmailPublic = cloud.isEmailPublic
         local.isPhonePublic = cloud.isPhonePublic
         local.lastSyncedToFirebase = syncedAt
-        local.needsSync = false
+        if !keepsHeldLocalValues {
+            local.needsSync = false
+        }
     }
 
     // MARK: - SRS L104 creation date (set once, never changed)

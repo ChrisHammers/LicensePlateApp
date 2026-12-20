@@ -48,6 +48,9 @@ final class ChildRestrictedDataRecoveryService {
         var recoverAndDrainGameplay: () async -> Void
         /// Re-sends every locally-unlocked achievement as a sync candidate.
         var resendAllLocallyUnlockedAchievements: () async -> Void
+        /// SRS L121, point 2 B: sends the full profile a child's phone held back until a
+        /// parent confirmed. A no-op unless the row is still marked as owing it.
+        var resendHeldProfile: () async -> Void = {}
 
         @MainActor
         static func live() -> Dependencies {
@@ -64,6 +67,9 @@ final class ChildRestrictedDataRecoveryService {
                 },
                 resendAllLocallyUnlockedAchievements: {
                     await ConsentRecoverySupport.resendAllLocallyUnlockedAchievements()
+                },
+                resendHeldProfile: {
+                    await ConsentRecoverySupport.resendHeldProfile()
                 }
             )
         }
@@ -109,9 +115,14 @@ final class ChildRestrictedDataRecoveryService {
     /// Gameplay first and achievements second, in both entry points: the achievement
     /// candidates are re-derived from progression that the gameplay drain is still
     /// settling, so re-sending before the drain would send a stale snapshot.
+    ///
+    /// SRS L121, point 2 B: the held profile goes last. Nothing above needs it, and the app
+    /// shell starts the write without waiting for it, so a slow profile write holds up
+    /// neither this recovery nor the steps the caller runs after it.
     private func run() async {
         await deps.recoverAndDrainGameplay()
         await deps.resendAllLocallyUnlockedAchievements()
+        await deps.resendHeldProfile()
     }
 }
 
@@ -140,6 +151,10 @@ enum ConsentRecoverySupport {
     }
 
     static var contextProvider: () -> Context? = { nil }
+
+    /// SRS L121, point 2 B: the profile save lives in the auth service, which the app shell
+    /// owns; it supplies this the same way it supplies the identity above.
+    static var resendHeldProfile: () async -> Void = {}
 
     /// The server hard-rejects more than this many candidates per call
     /// (`syncUserAchievementUnlocks`: `invalid-argument`, "At most 20 achievement

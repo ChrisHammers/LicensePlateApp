@@ -303,6 +303,13 @@ struct RootView: View {
                     isOnline: authService.isOnline
                 )
             }
+            // SRS L121, point 2 B: the full profile a child's phone held back until a parent
+            // confirmed. Only a row still marked as owing it is sent. Started, not awaited:
+            // the save waits for the server, and the recovery that calls this must not.
+            ConsentRecoverySupport.resendHeldProfile = {
+                guard let user = authService.currentUser, user.needsSync else { return }
+                Task { try? await authService.saveUserDataToFirestore(user) }
+            }
             authService.setSyncCoordinator(syncCoordinator)
             let userId = authService.currentUser?.firebaseUID ?? authService.currentUser?.id
             let activeFamilyId = authService.currentUser?.activeFamilyId

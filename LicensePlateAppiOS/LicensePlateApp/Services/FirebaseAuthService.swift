@@ -1448,7 +1448,8 @@ class FirebaseAuthService: ObservableObject {
             // consent-seeking sequence (FR-83/FR-86 need the name and avatar to tell two
             // pending children apart), and it necessarily runs before any pending row exists —
             // so it is exempt from `UnconsentedChildCloudWritePolicy`, which holds every
-            // LATER write until a family is actually deciding.
+            // LATER write until a family is actually deciding. Since SRS L121, point 2 B, this
+            // write sends the nickname and the avatar only.
             //
             // Wave 8: the window is NOT closed here any more. It used to be `defer`-scoped to
             // this method, which meant it was shut before the redeem call it exists to serve
@@ -3061,9 +3062,9 @@ class FirebaseAuthService: ObservableObject {
         ) && !UnconsentedChildCloudWritePolicy.isWriteHeld(
             isUnconsentedChild: ChildRestrictedModeService.shared.isRestrictedUnconsentedChild,
             isFamilyApprovalPending: ChildRestrictedModeService.shared.isFamilyApprovalPending,
-            // Was hardcoded `false`, which made this method unreachable for the ONE write
-            // FR-60(b) sanctions — including the mint path's own, since that path routes here.
-            // The store is the authority (same read every other hold now uses).
+            // The store is the authority (same read every other hold uses). Since SRS L121,
+            // point 2 B, this term no longer opens anything here: the last term below holds
+            // the login date for every child without consent, the consent attempt included.
             isSeekingConsentNow: AgeGateStore.shared.isSeekingConsent(userId: user.firebaseUID)
         ) && !UnconsentedChildCloudWritePolicy.isUnresolvedAnonymousLaunchWriteHeld(
             // SRS §3.1.1 item 5: a reinstall restores the Keychain uid with every device
@@ -3075,6 +3076,9 @@ class FirebaseAuthService: ObservableObject {
                 UserRepository.shared.isChildAccount(for: $0)
             }
         )
+        // SRS L121, point 2 B: no login date before a parent has confirmed, also while a
+        // family decides. The full save at consent carries the date.
+        && !ChildRestrictedModeService.shared.isRestrictedUnconsentedChild
         if isOnline, ageGateAllowsWrite, let firebaseUID = user.firebaseUID {
             Task {
                 do {
@@ -3092,9 +3096,10 @@ class FirebaseAuthService: ObservableObject {
     ///
     /// SRS L110: and the home state or province, when `HomeRegionUploadPolicy` allows it. It
     /// is the answer the player gave on the age screen, not a place captured at login. This
-    /// write runs at every session start behind the same holds as the profile save, so a
-    /// place that could not go with an earlier save (consent not yet given, the 24-hour
-    /// hold, a sign-in to an existing account) goes up at the next start.
+    /// write runs at every session start behind the holds of the profile save (and, since
+    /// SRS L121 point 2 B, not at all for a child without consent), so a place that could
+    /// not go with an earlier save (the 24-hour hold, a sign-in to an existing account)
+    /// goes up at the next start. A child's place goes up with the full save at consent.
     private func updateLoginTimestampsInFirestore(userId: String, loginDate: Date) async throws {
         var data: [String: Any] = [
             "lastDateLoggedIn": Timestamp(date: loginDate),
@@ -3316,7 +3321,10 @@ class FirebaseAuthService: ObservableObject {
                 cloud,
                 to: existingUser,
                 isAnonymous: Self.isUncredentialedSession(firebaseUser),
-                serverCreatedAt: loadedServerCreatedAt
+                serverCreatedAt: loadedServerCreatedAt,
+                keepsHeldLocalValues: UnconsentedChildCloudWritePolicy.keepsHeldLocalValuesNow(
+                    of: existingUser, userId: firebaseUID
+                )
             )
             try? modelContext.save()
             // SRS L104: no date step at a load. A sign-in runs the load twice, so this row
@@ -3648,6 +3656,19 @@ class FirebaseAuthService: ObservableObject {
         // rules refuse any change to it.
         assert(data["createdAt"] == nil, "the creation date is set once by the date step (SRS L104); never written by the profile save")
         data["createdAt"] = nil
+        // SRS L121, point 2 B (owner 2026-12-20): a child without a parent's consent sends
+        // the nickname and the avatar and nothing else, in every state this save can run in
+        // (the code-entry attempt, a family deciding, the wait for the e-mail). The row stays
+        // marked, and the full profile goes up once consent is given
+        // (`ChildRestrictedDataRecoveryService`). No date step, no contact record, no
+        // progression call and no home state before that.
+        if ChildRestrictedModeService.shared.isRestrictedUnconsentedChild {
+            let sentBeforeConsent = UnconsentedChildCloudWritePolicy.profileSentBeforeConsent(from: data)
+            try await docRef.setData(sentBeforeConsent, merge: true)
+            user.needsSync = true
+            try? modelContext?.save()
+            return
+        }
         // SRS L110 (owner 2026-12-19): the home state or province chosen with the age answer
         // rides this save when `HomeRegionUploadPolicy` allows it (a child's only once consent
         // is given). Otherwise the field is left out, never deleted.
@@ -3877,16 +3898,24 @@ class FirebaseAuthService: ObservableObject {
             existingUser.email = firestoreUser.email
             existingUser.phoneNumber = nil // N3: never kept (scrubs a pre-removal local value)
             existingUser.linkedPlatforms = firestoreUser.linkedPlatforms
+            // SRS L121, point 2 B: read before anything below changes the row.
+            let keepsHeld = UnconsentedChildCloudWritePolicy.keepsHeldLocalValuesNow(
+                of: existingUser, userId: firebaseUID
+            )
             existingUser.avatarId = firestoreUser.avatarId
             existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
-            existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId
+            if !keepsHeld {
+                existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId
+            }
             existingUser.wasEverInFamily = firestoreUser.wasEverInFamily
             // Friends & Family fields
             existingUser.activeFamilyId = firestoreUser.activeFamilyId
             existingUser.friendCount = firestoreUser.friendCount
             existingUser.isRetiredGeneral = firestoreUser.isRetiredGeneral
             existingUser.lastSyncedToFirebase = .now
-            existingUser.needsSync = false
+            if !keepsHeld {
+                existingUser.needsSync = false
+            }
             
             try? modelContext.save()
             
