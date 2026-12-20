@@ -93,6 +93,7 @@ enum EgressRegistry {
         "CoreImage": "on-device QR rendering",
         "UserNotifications": "local scheduling; APNs registration is firebase_messaging",
         "Network": "NWPathMonitor reachability only (source-pinned: no connection, listener or browser)",
+        "DeclaredAgeRange": "reads Apple's age range for the person on the device, where an age law applies; the app hands Apple one number (the age line) and keeps nothing of the answer (source-pinned by AppleAgeWiringPinTests)",
     ]
 
     /// SPM product → the vendor that receives what it sends. Every product a channel lists

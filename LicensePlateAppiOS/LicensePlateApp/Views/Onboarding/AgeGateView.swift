@@ -10,15 +10,27 @@
 //  SRS L110 (owner 2026-12-19): the same card asks the home country, then the home state
 //  or province. Same neutral shape as month and year: no default selection.
 //
+//  SRS L47 (owner 2026-12-19): Continue may ask Apple first (the view model decides). While
+//  it does, the screen takes no input; a contradiction shows one line above the pickers.
+//
 
 import SwiftUI
 
 struct AgeGateView: View {
     @StateObject private var viewModel: AgeGateViewModel
     private let onComplete: () -> Void
+    /// SRS L47: the running Continue. Cancelled when the screen goes away, so an answer is
+    /// never recorded for a screen the player has left.
+    @State private var continueTask: Task<Void, Never>?
 
     init(source: AgeGateSource, onComplete: @escaping () -> Void) {
         _viewModel = StateObject(wrappedValue: AgeGateViewModel(source: source))
+        self.onComplete = onComplete
+    }
+
+    /// For previews: a view model already in the state to show.
+    init(viewModel: AgeGateViewModel, onComplete: @escaping () -> Void) {
+        _viewModel = StateObject(wrappedValue: viewModel)
         self.onComplete = onComplete
     }
 
@@ -66,8 +78,8 @@ struct AgeGateView: View {
                     label: "Continue".localized,
                     hint: "age_gate.continue_hint".localized
                 )
-                .disabled(!viewModel.canContinue)
-                .opacity(viewModel.canContinue ? 1 : 0.6)
+                .disabled(!viewModel.canContinue || viewModel.isCheckingAge)
+                .opacity(viewModel.canContinue && !viewModel.isCheckingAge ? 1 : 0.6)
             }
             .padding(.horizontal, 24)
             .padding(.top, 8)
@@ -76,10 +88,29 @@ struct AgeGateView: View {
         .onAppear {
             viewModel.recordShown()
         }
+        .onDisappear {
+            continueTask?.cancel()
+        }
     }
 
     private var birthYearCard: some View {
         VStack(alignment: .leading, spacing: 16) {
+            // SRS L47: Apple's answer did not match the picked month and year. Text and a
+            // symbol, never colour alone; read out by VoiceOver when it appears.
+            if viewModel.showsBirthDateCheckNotice {
+                Label {
+                    Text("age_gate.check_birth_date".localized)
+                        .font(.system(.subheadline, design: .rounded))
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.leading)
+                } icon: {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .accessibleDecorative()
+                }
+                .foregroundStyle(Color.Theme.softBrown)
+                .announceToAccessibility("age_gate.check_birth_date".localized)
+            }
+
             // FR-55 (v3.7): month + year, both neutral — no default selection, nothing
             // signals a cutoff. The day is deliberately never asked for (minimization);
             // the residual birthday-month ambiguity classifies protectively in the store.
@@ -178,6 +209,7 @@ struct AgeGateView: View {
         .padding()
         .background(Color.Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal)
+        .disabled(viewModel.isCheckingAge)
     }
 
     /// A label with its menu of choices. Side by side when both fit on one line; the menu
@@ -228,9 +260,11 @@ struct AgeGateView: View {
     }
 
     private func submit() {
-        guard viewModel.submit() else { return }
-        FeedbackService.shared.buttonTap()
-        onComplete()
+        continueTask = Task {
+            guard await viewModel.continueTapped() else { return }
+            FeedbackService.shared.buttonTap()
+            onComplete()
+        }
     }
 }
 
@@ -249,4 +283,19 @@ struct AgeGateView: View {
     AgeGateView(source: .registration, onComplete: {})
         .background(Color.Theme.background)
         .environment(\.dynamicTypeSize, .accessibility3)
+}
+
+/// Preview only: Apple "says" the person is younger than the line.
+private struct PreviewAppleSaysYounger: AppleAgeChecking {
+    func isYoungerThan(_ ageLine: Int) async -> Bool? { true }
+}
+
+#Preview("Age gate — birth date check") {
+    let viewModel = AgeGateViewModel(source: .launch, appleAge: PreviewAppleSaysYounger())
+    viewModel.selectedBirthYear = 1990
+    viewModel.selectedBirthMonth = 6
+    viewModel.selectedHomeCountry = .elsewhere
+    return AgeGateView(viewModel: viewModel, onComplete: {})
+        .background(Color.Theme.background)
+        .task { _ = await viewModel.continueTapped() }
 }

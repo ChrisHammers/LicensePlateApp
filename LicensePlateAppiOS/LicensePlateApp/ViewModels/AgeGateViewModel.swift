@@ -9,6 +9,9 @@
 //  SRS L110 (owner 2026-12-19): the same screen asks where the player lives. The country
 //  only shortens the second list; what is recorded is the state or province.
 //
+//  SRS L47 (owner 2026-12-19): at Continue, a pick of the age line or older is checked with
+//  Apple where an age law applies. Apple's answer is used once and not kept.
+//
 
 import Foundation
 import Combine
@@ -44,6 +47,10 @@ final class AgeGateViewModel: ObservableObject {
         }
     }
     @Published var selectedHomeRegionId: String?
+    /// SRS L47: true while Apple is being asked. The screen takes no input meanwhile.
+    @Published private(set) var isCheckingAge = false
+    /// SRS L47: shown after Apple's answer contradicted the picked month and year.
+    @Published private(set) var showsBirthDateCheckNotice = false
 
     let source: AgeGateSource
     let yearOptions: [Int]
@@ -52,6 +59,7 @@ final class AgeGateViewModel: ObservableObject {
 
     private let store: AgeGateStore
     private let analytics: AnalyticsLogging
+    private let appleAge: AppleAgeChecking
     private let currentYear: Int
     private let currentMonth: Int
     private var didLogShown = false
@@ -61,11 +69,13 @@ final class AgeGateViewModel: ObservableObject {
         store: AgeGateStore = .shared,
         analytics: AnalyticsLogging = AnalyticsService.shared,
         currentYear: Int = Calendar.current.component(.year, from: .now),
-        currentMonth: Int = Calendar.current.component(.month, from: .now)
+        currentMonth: Int = Calendar.current.component(.month, from: .now),
+        appleAge: AppleAgeChecking = AppleAgeRangeChecker()
     ) {
         self.source = source
         self.store = store
         self.analytics = analytics
+        self.appleAge = appleAge
         self.currentYear = currentYear
         self.currentMonth = currentMonth
         // Newest first; 102 years covers all plausible answers without implying a target.
@@ -121,6 +131,50 @@ final class AgeGateViewModel: ObservableObject {
         guard !didLogShown else { return }
         didLogShown = true
         analytics.log(.ageGateShown(source: source.rawValue))
+    }
+
+    /// The Continue button (SRS L47). A pick of the age line or older is checked with
+    /// Apple first; a pick under the line never asks Apple, that player is already a child.
+    ///
+    /// When Apple says the person is younger than the line, the pick is NOT recorded: month
+    /// and year are emptied and a notice asks to check them. A child answer needs the month
+    /// the child reaches the line, which only a picked date gives; recorded without it, no
+    /// parent could ever approve that child (the server refuses `missing_age_out_marker`).
+    /// Any other answer from Apple, or none, leaves the player's own answer to decide.
+    ///
+    /// - Returns: true when the answer was recorded and the caller may continue.
+    func continueTapped() async -> Bool {
+        guard !isCheckingAge,
+              let birthYear = selectedBirthYear, let birthMonth = selectedBirthMonth,
+              let homeRegionId = resolvedHomeRegionId else {
+            return false
+        }
+        let lineForPlace = AgeLinePolicy.ageLine(forHomeRegionId: homeRegionId)
+        let picked = AgeGateStore.category(
+            forBirthMonth: birthMonth,
+            birthYear: birthYear,
+            currentMonth: currentMonth,
+            currentYear: currentYear,
+            ageLine: lineForPlace
+        )
+        if picked == .teenAdult {
+            // Hidden before each question, so a second contradiction shows (and is read
+            // out) again.
+            showsBirthDateCheckNotice = false
+            isCheckingAge = true
+            let appleSaysYounger = await appleAge.isYoungerThan(lineForPlace)
+            isCheckingAge = false
+            // The screen was left while Apple was asked (Back, Cancel): record nothing.
+            if Task.isCancelled { return false }
+            if appleSaysYounger == true {
+                selectedBirthMonth = nil
+                selectedBirthYear = nil
+                showsBirthDateCheckNotice = true
+                return false
+            }
+        }
+        showsBirthDateCheckNotice = false
+        return submit()
     }
 
     /// Derives the category, persists it (birth month and year are discarded — only the

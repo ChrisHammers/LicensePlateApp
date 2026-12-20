@@ -1449,6 +1449,7 @@
 "age_gate.region_label" = "Home state or province";
 "age_gate.region_placeholder" = "Select state or province";
 "age_gate.picker_hint_region" = "Opens a list of states and provinces to choose from";
+"age_gate.check_birth_date" = "Please check the month and year you were born.";
 "child_gate.family_prompt.title" = "Ask a parent to add you to their family";
 "child_gate.family_prompt.subtitle" = "Keep playing! Your trips stay on this device until you join a family.";
 /* F-8 device testing (2026-08-15): shown instead of the two lines above once a share-code redemption is awaiting captain approval. */
