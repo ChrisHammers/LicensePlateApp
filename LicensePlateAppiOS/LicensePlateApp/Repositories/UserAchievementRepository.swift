@@ -107,7 +107,12 @@ final class UserAchievementRepository: ObservableObject {
             predicate: #Predicate<UserAchievementEntity> { $0.recordKey == key }
         )
         guard let entity = try ctx.fetch(descriptor).first else { return }
-        entity.lastProgress = max(entity.lastProgress, lastProgress)
+        // Only a rise is written. An unchanged number must save and announce nothing:
+        // AchievementUnlockCelebrationService refreshes on every announcement of this repository
+        // and ends each refresh by calling this for every unlocked achievement, so an announcement
+        // for an unchanged number restarted that refresh without end (about 11 times a second).
+        guard lastProgress > entity.lastProgress else { return }
+        entity.lastProgress = lastProgress
         do {
             try ctx.save()
             objectWillChange.send()

@@ -3,6 +3,7 @@
 //  LicensePlateAppTests
 //
 
+import Combine
 import Foundation
 import SwiftData
 import Testing
@@ -44,6 +45,72 @@ struct UserAchievementRepositoryTests {
         _ = try repo.backfillIfMissing(userId: "u1", achievementId: "family", lastProgress: 1)
         let ids = try repo.fetchRecordIds(forUserId: "u1")
         #expect(ids == ["family"])
+    }
+
+    // MARK: - updateProgressIfUnlocked writes only a rise
+
+    /// How often the repository announced a change while `body` ran. `objectWillChange.send()`
+    /// delivers synchronously, so the count is complete when `body` returns.
+    private func announcements(
+        of repo: UserAchievementRepository,
+        during body: () throws -> Void
+    ) rethrows -> Int {
+        var count = 0
+        let cancellable = repo.objectWillChange.sink { count += 1 }
+        defer { cancellable.cancel() }
+        try body()
+        return count
+    }
+
+    @Test func updateProgressWithTheSavedNumberAnnouncesNothing() throws {
+        let repo = try makeRepository()
+        _ = try repo.backfillIfMissing(userId: "u1", achievementId: "explorer_10", lastProgress: 10)
+        let count = try announcements(of: repo) {
+            try repo.updateProgressIfUnlocked(userId: "u1", achievementId: "explorer_10", lastProgress: 10)
+        }
+        #expect(count == 0)
+        #expect(try repo.fetchRecords(forUserId: "u1")["explorer_10"]?.lastProgress == 10)
+    }
+
+    @Test func updateProgressWithALowerNumberKeepsTheSavedOne() throws {
+        let repo = try makeRepository()
+        _ = try repo.backfillIfMissing(userId: "u1", achievementId: "explorer_10", lastProgress: 10)
+        let count = try announcements(of: repo) {
+            try repo.updateProgressIfUnlocked(userId: "u1", achievementId: "explorer_10", lastProgress: 7)
+        }
+        #expect(count == 0)
+        #expect(try repo.fetchRecords(forUserId: "u1")["explorer_10"]?.lastProgress == 10)
+    }
+
+    @Test func updateProgressWithAHigherNumberSavesItAndAnnouncesOnce() throws {
+        let repo = try makeRepository()
+        _ = try repo.backfillIfMissing(userId: "u1", achievementId: "explorer_10", lastProgress: 10)
+        let count = try announcements(of: repo) {
+            try repo.updateProgressIfUnlocked(userId: "u1", achievementId: "explorer_10", lastProgress: 12)
+        }
+        #expect(count == 1)
+        #expect(try repo.fetchRecords(forUserId: "u1")["explorer_10"]?.lastProgress == 12)
+    }
+
+    /// `AchievementUnlockCelebrationService` answers every announcement of this repository with a
+    /// refresh, and every refresh ends by writing the progress of each unlocked achievement again.
+    /// A write of an unchanged number that still announced kept that going without end (about 11
+    /// rounds a second on every screen, found 2026-12-20). This listener does what the service
+    /// does; it must hear the one real rise and then nothing.
+    @Test func aListenerThatWritesTheSameProgressBackSettles() throws {
+        let repo = try makeRepository()
+        _ = try repo.backfillIfMissing(userId: "u1", achievementId: "explorer_10", lastProgress: 10)
+        var rounds = 0
+        let cancellable = repo.objectWillChange.sink {
+            rounds += 1
+            // Bounded, so a regression fails this test instead of recursing without end.
+            guard rounds < 25 else { return }
+            try? repo.updateProgressIfUnlocked(userId: "u1", achievementId: "explorer_10", lastProgress: 12)
+        }
+        defer { cancellable.cancel() }
+        try repo.updateProgressIfUnlocked(userId: "u1", achievementId: "explorer_10", lastProgress: 12)
+        #expect(rounds == 1)
+        #expect(try repo.fetchRecords(forUserId: "u1")["explorer_10"]?.lastProgress == 12)
     }
 }
 
