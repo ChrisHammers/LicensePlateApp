@@ -642,3 +642,27 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Tests:** Apple's change alone: whole unit target 2,679 tests, 0 failed. With the rows: targeted 109 tests passed; whole unit target 2,680 tests, 0 failed (run on the exact tree that landed). Three reviewers on the rows: nothing blocking. Simulator: English, Spanish and French at the default and the largest size, English also one size smaller; the year list scrolls and a year far down can be chosen; Apple's real call still runs and the flow goes on. Not run: a real phone.
 
+## The privacy line, one layout for the age card, the home state in the parent's review (2026-12-20 (about 09:41 EST))
+
+**Your words:** "1. Yes to the privacy line." "2. I like that, either all are stacked or a row.  Do it." "3. I can't find that setting but I have pushed up a new build." "4. Build."
+
+**In your tree:** `d9c9ae80` the privacy line. `cd0ae451` one layout for all four rows of the age card. `219b3d2b` the parent's review shows the home state (server and app). The function `getChildDataInventory` is deployed to dev.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| Where "large" starts for the age card | at the accessibility text sizes / earlier | at the accessibility sizes | at the largest ordinary size the longest French row still reads side by side (picture); this is the system's own line between ordinary and large |
+| What decides the layout | what fits, for the whole card / the text size | the text size | "what fits" would flip the whole card each time a value is picked or the state row appears |
+| The parent's label in Spanish and French | reuse the age screen's label ("…donde vives", "…où vous habitez": addressed to the player) / a new one | new: "Estado o provincia de residencia", "État ou province de résidence" | a parent reads about the child, not about themselves |
+| "Somewhere else" on the parent's screen | show the stored word `other` / the age screen's "Somewhere else" | "Somewhere else" | the stored word means nothing to a parent |
+| A limit on the value's length on the server | add one / none | none | it is treated like the name and the avatar beside it; a check of what may be stored belongs to the rules work |
+| The export file | leave it / add the line | added | the export says what the screen says (the file's own rule) |
+| The inset at the right of each choice | keep / remove | keep | unchanged from this morning |
+
+**The new texts (your eye, please):** "Home state or province" / "Estado o provincia de residencia" / "État ou province de résidence".
+
+**Your decision, found on the way:** the parent's review screen ends its "What we keep" section with "No ads, no location collection, no search visibility, and no friends. Child accounts play only inside your family." The home state row now stands directly above that sentence (picture `parent-review-en-default-sample-data.png`). Options: (A) change that one sentence now, in three languages, to "No ads, no GPS location, no search visibility, and no friends." (my wording, yours to change); (B) leave it for the wording pass after the first TestFlight push, as your rule says. My recommendation: A, because the two lines contradict each other on one screen a parent reads for exactly this purpose; it is one sentence in three languages, no code.
+
+**Point 3, the setting:** the path I gave you was two levels short. Settings, Developer, Sandbox Apple Account (sign in with a sandbox tester if none is shown; one is created in App Store Connect, Users and Access, Sandbox), tap the account, Manage, scroll down, Age Assurance. Your phone build of this morning is signed with the capability, so signing works.
+
+**Tests:** whole unit target on each of the three exact trees (2,680, 2,681, 2,685 tests, 0 failed); server 1,761 passed, rules 240 passed; eight mutations caught; three reviewers, nothing blocking. Looked at on my simulator in three languages. Not run: the row with a real child's home state from a second device; a real phone.
+
