@@ -745,3 +745,35 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Added 2026-12-20 (about 14:04 EST): 2 B is finished.** You pressed the consent e-mail at about 14:01. Within about 25 seconds the test child's record on dev went from six keys to the full profile, sent by the child's phone, and the child's screen left the waiting state. After the next start the login date moved and the settings went up again. The app half is now in your tree: `83f6dafa`. On the adult's side the screen "Child privacy" shows the child's home state (Colorado) from real saved data. Not run: a real phone; a decline by the child on dev; a consent that arrives while the child's app is closed (unit tests only).
 
+## 4 B: trips nobody else played are deleted with the account (SRS L121) (2026-12-20 (about 15:13 EST))
+
+**Your words:** "1. Keep it as you recommend 2. Keep it as you recommend. 3. All deletion aths should do this. 4. Change the copy as you suggst." Then: "Mark the consequence as postmvp item." and "The new sentence is good for guest delete."
+
+**In your tree:** server `de232e5a`, app copy `45680bda`. Dev runs it (eleven functions, deployed by name from your tree).
+
+**One thing differs from the scope you read, and you should know it.** The scope said the trip is removed whole. What is built: everything in the trip is removed (games, finds, side records, settings, member rows), and the trip's own record is replaced by an **empty marker**. The marker holds two values: the placeholder id that deleted accounts already leave in shared trips, and a flag. No name, no dates, no finds. Why: two reviewers showed that with the record gone, a phone that is still signed in could upload the trip again under the real account, and nothing would ever delete it. That can be your own phone in the last seconds of the deletion, a second phone, or a child's phone after a parent deleted the child. With the marker the server's existing ownership check refuses that upload. The policy sentence should therefore say "the content of a trip only you played is deleted"; the wording pass gets a note.
+
+| Question | Options | My choice | Why |
+|---|---|---|---|
+| The trip's own record | remove it / replace it by an empty marker | marker | see above; removing it opens a way for the trip to come back for good |
+| Where the upload guard sits | in the "first upload" branch only (the first design) / in the two upload calls, next to the check that already reads the account | the two calls | a reviewer showed the first place missed an upload that still finds the trip |
+| What counts as "someone else" | member rows and events only / also settings rows, the roster on the trip, and invite rows | all of them | a cancelled trip loses its events, so a player who left or an open invite was visible only in the other places; this also follows your answer 1 |
+| An empty value in an event | counts as another person / does not | does not | otherwise a solo trip with one odd event would survive |
+| Side records of games and finds | leave them to the later sweep / delete them with their game or find | with it | the later sweep finds them only if they carry the account id |
+| Order inside the delete | watermark rows first / member rows first | member rows first | once the member row is gone the call that writes watermark rows is refused |
+| The count in the deletion log row | trips and finds / trips only | trips only | one number is enough; no ids |
+| The guest sentence | keep "A trip you started that is still going will end." / drop it | drop | a guest cannot invite, so a trip a guest started is always solo and is deleted, not ended |
+
+**Known narrow gaps, not closed** (each needs a second action in the same fraction of a second, or an account that has been inactive for years):
+- The three nightly deletions (36 months inactive, the removed child after 12 months, a child who never got consent) do not set the deletion mark, so the upload guard does not cover them.
+- An invite sent, or a fairness acknowledgement written, by the departing account at the very moment its own deletion removes that trip can leave one row under the marker.
+- An upload call that began before the deletion started and ends after it finished could write the trip's record again.
+
+**After MVP on your word:** an account whose deletion stopped half way cannot upload trips until the deletion is finished. I told you "cannot upload"; exactly: the phone files the refused finds as refused for good, so finds made in that state never reach the server. Nothing lifts the mark except finishing the deletion.
+
+**One more sentence, your word needed (not changed):** the delete screen for signed-up accounts still says "Trips you played stay on our servers for the other players, with your account replaced by an anonymous placeholder they see as “Former player”. A trip you started that is still going will end." It is true as written (a solo trip has no other players) but does not say that solo trips are deleted. I suggest the same opening, "Trips only you played are deleted.", in three languages.
+
+**Tests:** server: types clean, 1,805 unit tests, 240 rules tests. App: whole unit target 2,701 tests, 0 failed, 1 skipped by design. 26 deliberate faults: 25 caught, one changes nothing observable. Two review rounds. The local database emulator with the real SDK. A real deletion on dev: a new guest with a running solo trip and two finds; after "Delete My Account" only the empty marker is left.
+
+**Not run:** a signed-up account's deletion on dev, a parent deleting a child who has a solo trip, a shared trip on dev, a second device trying to upload after the deletion, the nightly jobs.
+
