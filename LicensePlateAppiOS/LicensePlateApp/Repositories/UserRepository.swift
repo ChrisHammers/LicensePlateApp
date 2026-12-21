@@ -231,6 +231,27 @@ class UserRepository: ObservableObject {
         }
     }
 
+    /// SRS L110 (way A): the home place saved on ANOTHER member's `users/{uid}` record, so a
+    /// text about that member can show their age line. `nil` when the record cannot be read
+    /// (rules deny a guest's record before marking), has no place, or the read fails; the
+    /// text then names both numbers. Read only: nothing is stored or sent. A cached snapshot
+    /// is accepted, unlike the child flag: a place changes rarely and nothing is decided on it.
+    func fetchHomeRegionId(userId: String) async -> String? {
+        guard !userId.isEmpty else { return nil }
+        guard cloudAccess.allows(.any, place: "users_home_region") else { return nil }
+        do {
+            let document = try await db.collection("users").document(userId).getDocument()
+            guard let homeRegionId = document.data()?[HomeRegion.profileFieldKey] as? String,
+                  !homeRegionId.isEmpty else { return nil }
+            return homeRegionId
+        } catch {
+            #if DEBUG
+            print("UserRepository.fetchHomeRegionId unreadable for \(userId): \(error.localizedDescription)")
+            #endif
+            return nil
+        }
+    }
+
     /// Hard sign-out: delete all local AppUser rows (self + peer cache).
     func deleteAllLocalUsers() throws {
         guard let modelContext else { return }

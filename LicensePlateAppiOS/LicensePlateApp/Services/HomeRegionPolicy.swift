@@ -35,7 +35,7 @@ enum HomeRegion {
 /// (`maxYearsAhead` in FamilyChildStatusPolicy.swift, and the server's
 /// `MAX_AGE_OUT_YEARS_AHEAD`) must reach the highest line in the table (a test holds them
 /// together), and every text that says 13 and the parent notice must follow (SRS L110 lists
-/// them; for Quebec the texts still say 13).
+/// them; a text about one member takes its number through `memberText`).
 enum AgeLinePolicy {
     static let defaultAgeLine = 13
 
@@ -45,6 +45,33 @@ enum AgeLinePolicy {
     static func ageLine(forHomeRegionId homeRegionId: String?) -> Int {
         guard let homeRegionId else { return defaultAgeLine }
         return ageLineByHomeRegionId[homeRegionId] ?? defaultAgeLine
+    }
+
+    /// The line to show in a text about one particular member, from the home place saved on
+    /// that member's record. `nil` when no place is known (a record the reader may not open,
+    /// a child's place not uploaded yet, a member who never saved one): the text then names
+    /// both numbers. Only the app does this: the server names both numbers in every text,
+    /// because its texts go out before consent (SRS L110).
+    static func ageLine(forSavedHomeRegionId homeRegionId: String?) -> Int? {
+        guard let homeRegionId, !homeRegionId.isEmpty else { return nil }
+        return ageLine(forHomeRegionId: homeRegionId)
+    }
+
+    /// The one place a text about one particular member picks its form (SRS L110, way A).
+    /// With that member's line, `key` is filled with `arguments` and then the line, so the
+    /// line is always the last placeholder ("%2$d" after a name). With no line known,
+    /// `notKnownKey`, the form that names both numbers, is filled with `arguments` alone.
+    /// Keeping the choice here means no screen can show a guessed 13.
+    static func memberText(
+        _ key: String,
+        notKnownKey: String,
+        ageLine: Int?,
+        _ arguments: CVarArg...
+    ) -> String {
+        guard let ageLine else {
+            return String(format: notKnownKey.localized, locale: LocalizationHelper.runningLocale, arguments: arguments)
+        }
+        return String(format: key.localized, locale: LocalizationHelper.runningLocale, arguments: arguments + [ageLine])
     }
 }
 

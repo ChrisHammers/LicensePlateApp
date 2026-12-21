@@ -26,10 +26,20 @@ enum ChildStatusCorrectionReason: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var localizedTitle: String {
+    /// The form that names both numbers: the approval sheet, before consent (SRS L110).
+    var localizedTitle: String { localizedTitle(ageLine: nil) }
+
+    /// After consent, with the member's age line ("They turned 14"); `nil` names both numbers.
+    /// The raw value `child_turned_13` is what the server stores and never changes.
+    func localizedTitle(ageLine: Int?) -> String {
         switch self {
         case .flagSetInError: return "family.child.correction_reason.flag_set_in_error".localized
-        case .childTurned13: return "family.child.correction_reason.child_turned_13".localized
+        case .childTurned13:
+            return AgeLinePolicy.memberText(
+                "family.child.correction_reason.child_turned_13",
+                notKnownKey: "family.child.correction_reason.child_turned_13.not_known",
+                ageLine: ageLine
+            )
         }
     }
 }
@@ -597,15 +607,11 @@ struct ParentalConsentRecord: Identifiable, Equatable, Sendable {
 
     /// Only the enumerated correction reasons are surfaced; unknown server slugs are
     /// dropped rather than shown untranslated.
-    var localizedCorrectionReason: String? {
-        switch correctionReason {
-        case ChildStatusCorrectionReason.flagSetInError.rawValue:
-            return ChildStatusCorrectionReason.flagSetInError.localizedTitle
-        case ChildStatusCorrectionReason.childTurned13.rawValue:
-            return ChildStatusCorrectionReason.childTurned13.localizedTitle
-        default:
-            return nil
-        }
+    var localizedCorrectionReason: String? { localizedCorrectionReason(ageLine: nil) }
+
+    /// SRS L110: on the parent's review, with the child's age line when it is known.
+    func localizedCorrectionReason(ageLine: Int?) -> String? {
+        ChildStatusCorrectionReason(rawValue: correctionReason ?? "")?.localizedTitle(ageLine: ageLine)
     }
 }
 

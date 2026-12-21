@@ -81,6 +81,10 @@ class FamilySettingsViewModel: ObservableObject {
     /// show the "Deleting..." spinner — every other row's destructive controls still
     /// disable (not spin) via `isChildDataDeletionInFlight` while it runs.
     @Published private(set) var deletingChildDataMemberId: String?
+    /// SRS L110 (way A): the home place saved on each manageable member's record, read with
+    /// the roster refresh, so the child texts can show that member's age line. A member with
+    /// no entry (not read yet, unreadable, no place) gets the texts that name both numbers.
+    @Published private(set) var homeRegionIdByMemberId: [String: String] = [:]
 
     private let familyRepository: FamilyRepository
     private let childStatusService: FamilyChildStatusManaging
@@ -168,6 +172,12 @@ class FamilySettingsViewModel: ObservableObject {
                     self.familyRepository.getMembers(familyId: refreshingFamilyId)
                 )
             }
+            // SRS L110: only the members whose child controls this viewer sees.
+            for userId in userIds where self.canManageChildStatus(memberId: userId) {
+                let homeRegionId = await self.userRepository.fetchHomeRegionId(userId: userId)
+                guard self.familyId == refreshingFamilyId else { break }
+                self.homeRegionIdByMemberId[userId] = homeRegionId
+            }
             self.isRefreshingMemberIdentities = false
         }
     }
@@ -247,6 +257,11 @@ class FamilySettingsViewModel: ObservableObject {
 
     func isChildMember(memberId: String) -> Bool {
         childMemberIds.contains(memberId)
+    }
+
+    /// SRS L110: the age line to show in a text about this member; `nil` names both numbers.
+    func memberAgeLine(memberId: String) -> Int? {
+        AgeLinePolicy.ageLine(forSavedHomeRegionId: homeRegionIdByMemberId[memberId])
     }
 
     func isConsentPendingMember(memberId: String) -> Bool {

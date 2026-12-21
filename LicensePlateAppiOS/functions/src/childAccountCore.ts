@@ -114,7 +114,7 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
 export const TERMS_OF_SERVICE_TEXT_HASH =
   "1b1e080e5029efbe61fbf42958094dbd931b87731edaa99699203cf1f82f37f3";
 export const PRIVACY_POLICY_TEXT_HASH =
-  "398d57aa085df606e2abdaa9c2303f8b387f8a742e73c3f995404f6e73541718";
+  "7c98ee2da9b769d12386970f4d784e856049fb49ed6fa4804ecd79d257b75ba0";
 
 /**
  * SHA-256 hex digest of the app-shown consent text that CONSENT_TEXT_VERSION covers
@@ -134,7 +134,7 @@ export const PRIVACY_POLICY_TEXT_HASH =
  * date (the owner's rule at the top of this block of constants), so label and text agree.
  */
 export const CONSENT_TEXT_HASH =
-  "02c52c828de7a83e9134b4d8a81b4f41517bf7d7b0a8045ec3452ebe2224ca70";
+  "a83a831da4263b21630e337e5ea6a750e5926d0af113cdc2516db1a2a63325b5";
 
 /**
  * Version of the server-only consent notice text (F-21 versionBump, counter 2): every
@@ -168,9 +168,14 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-12-20";
  * and the result pages (en / es / fr), and this hash moved WITHOUT a version bump.
  * 2026-12-20, later that day: the exception ended. CONSENT_NOTICE_TEXT_VERSION was set to
  * that date (the owner's rule above CONSENT_TEXT_VERSION), so label and text agree.
+ * 2026-12-20, the Quebec texts (SRS L110, way A): the join and member-flag ledes name
+ * both age lines, for everyone (the server never uses a member's home place: the e-mail
+ * leaves the app before consent), and every list of what is saved says
+ * "13 (14 in Quebec)", en / es / fr. The label stays "2026-12-20": the text changed that
+ * same day (the owner's rule).
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "829ba4c459fe179348a24f9974b74418a5794f3e4cca89ea0c846c9ec42dab89";
+  "47deece06f0551b8269a800fb04f13775b964d164bad1197fce1d50723face38";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)
@@ -675,9 +680,11 @@ export function validateSetChildStatusInput(input: {
     // the AGEOUT machinery could never release them. Required here; the join-approve
     // path keeps it optional (there the gate-derived marker exists).
     if (yearMonth.yearMonth === undefined) {
+      // SRS L110: both age lines. The server does not use the member's home place: a
+      // place is not sent anywhere for a child before a parent consents.
       return reject(
         "invalid-argument",
-        "Marking an existing member as a child requires the month and year they turn 13"
+        "Marking an existing member as a child requires the month and year they turn 13 (14 in Quebec)"
       );
     }
     return {

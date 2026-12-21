@@ -252,6 +252,17 @@ struct AgeLinePolicyTests {
         }
     }
 
+    /// A text about one member shows the line of that member's saved home place; with no
+    /// saved place there is no line to show (the text names both numbers).
+    @Test func aSavedPlaceGivesTheLineToShowAndNoPlaceGivesNone() {
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: "ca-qc") == 14)
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: "ca-on") == 13)
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: HomeRegion.elsewhereId) == 13)
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: "no-such-place") == 13)
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: nil) == nil)
+        #expect(AgeLinePolicy.ageLine(forSavedHomeRegionId: "") == nil)
+    }
+
     /// Quebec at the edges (asked in 2026-08). Born 2012-08: 14 this month, and the birthday
     /// month stays on the protected side. Born 2012-07: 14 last month, no longer a child.
     /// Born 2013-06: 13 years old, a child in Quebec and not in Ontario.
@@ -428,6 +439,34 @@ struct HomeRegionWiringPinTests {
         #expect(submit.contains("homeRegionId: homeRegionId"))
     }
 
+    /// SRS L110: a text about one member gets that member's line. The member rows, the
+    /// correction dialog and the marking sheet take it from the member's saved home place;
+    /// the parent's review takes it from the server's inventory. Before consent no text
+    /// takes one: the approval sheet passes no line and reads no place.
+    @Test func theMembersLineReachesEveryTextAboutThatMember() throws {
+        let settings = try Self.source("Views/Family/FamilySettings.swift")
+        #expect(Self.count("ageLine: viewModel.memberAgeLine(memberId: member.userId)", in: settings) == 1)
+        #expect(Self.count("viewModel.memberAgeLine(memberId: $0.memberUserId)", in: settings) == 1)
+        #expect(Self.count("viewModel.memberAgeLine(memberId: target.memberUserId)", in: settings) == 2)
+
+        let model = try Self.source("ViewModels/FamilySettingsViewModel.swift")
+        #expect(model.contains("for userId in userIds where self.canManageChildStatus(memberId: userId) {"))
+        #expect(model.contains("let homeRegionId = await self.userRepository.fetchHomeRegionId(userId: userId)"))
+        #expect(model.contains("self.homeRegionIdByMemberId[userId] = homeRegionId"))
+        #expect(model.contains("AgeLinePolicy.ageLine(forSavedHomeRegionId: homeRegionIdByMemberId[memberId])"))
+
+        let review = try Self.source("Views/Family/FamilyChildPrivacyView.swift")
+        #expect(Self.count("ageLine: viewModel.childAgeLine", in: review) == 3)
+        #expect(Self.count("ageLine: AgeLinePolicy.ageLine(forSavedHomeRegionId: profile.homeRegionId)", in: review) == 1)
+
+        let approvals = try Self.source("Views/Family/FamilyPendingApprovals.swift")
+        #expect(!approvals.contains("memberAgeLine"))
+        #expect(!approvals.contains("fetchHomeRegionId"))
+        // The one reader of another player's place is the member refresh of the settings sheet.
+        let repository = try Self.source("Repositories/UserRepository.swift")
+        #expect(Self.count("func fetchHomeRegionId(userId: String) async -> String?", in: repository) == 1)
+    }
+
     /// Every spot that carries the age answer across a sign-out carries its place.
     @Test func everyCarryOfTheAnswerCarriesThePlace() throws {
         let auth = try Self.source("Services/FirebaseAuthService.swift")
@@ -485,6 +524,95 @@ struct HomeRegionWiringPinTests {
         let viewModel = try Self.source("ViewModels/AgeGateViewModel.swift")
         #expect(viewModel.contains("analytics.log(.ageGateCompleted(source: source.rawValue))"))
         #expect(Self.count("analytics.log(", in: viewModel) == 2)
+    }
+}
+
+/// SRS L110 (way A): a text about one member shows that member's age line, or names both
+/// numbers when the line is not known. The choice lives in `AgeLinePolicy.memberText` only.
+@MainActor
+struct MemberAgeLineTextTests {
+    /// The keys with a form for the member's line, each with its `.not_known` twin.
+    static let keysWithALine = [
+        "family.child.age_out_label_required", "family.child.manage_mark",
+        "family.child.set_sheet_subject", "family.child.manage_clear_hint",
+        "family.child.correction_dialog_message", "family.child.correction_reason.child_turned_13",
+        "family.child.privacy_status_child", "family.child.inventory.age_out",
+        "family.child.consent_age_out",
+    ]
+
+    @Test func aLineOf14Shows14AndNever13() {
+        let text = AgeLinePolicy.memberText(
+            "family.child.manage_mark", notKnownKey: "family.child.manage_mark.not_known", ageLine: 14
+        )
+        #expect(text == String(format: "family.child.manage_mark".localized, 14))
+        #expect(text.contains("14"))
+        #expect(!text.contains("13"))
+    }
+
+    @Test func aLineOf13Shows13AndNever14() {
+        let text = AgeLinePolicy.memberText(
+            "family.child.inventory.age_out", notKnownKey: "family.child.inventory.age_out.not_known", ageLine: 13
+        )
+        #expect(text.contains("13"))
+        #expect(!text.contains("14"))
+    }
+
+    @Test func noLineNamesBothNumbers() {
+        let text = AgeLinePolicy.memberText(
+            "family.child.manage_mark", notKnownKey: "family.child.manage_mark.not_known", ageLine: nil
+        )
+        #expect(text == "family.child.manage_mark.not_known".localized)
+        #expect(text.contains("13") && text.contains("14"))
+        #expect(!text.contains("%"))
+    }
+
+    /// The line is the last argument: the name and the month keep their places.
+    @Test func otherArgumentsComeFirstInBothForms() {
+        let marked = AgeLinePolicy.memberText(
+            "family.child.set_sheet_subject", notKnownKey: "family.child.set_sheet_subject.not_known",
+            ageLine: 14, "Sam"
+        )
+        #expect(marked.contains("Sam") && marked.contains("14") && !marked.contains("13"))
+        let notKnown = AgeLinePolicy.memberText(
+            "family.child.set_sheet_subject", notKnownKey: "family.child.set_sheet_subject.not_known",
+            ageLine: nil, "Sam"
+        )
+        #expect(notKnown.contains("Sam") && notKnown.contains("13") && notKnown.contains("14"))
+        let month = AgeLinePolicy.memberText(
+            "family.child.consent_age_out", notKnownKey: "family.child.consent_age_out.not_known",
+            ageLine: 14, "July 2031"
+        )
+        #expect(month.contains("July 2031") && month.contains("14") && !month.contains("13"))
+    }
+
+    /// The reason "They turned 13": the member's line after consent, both numbers at approval.
+    /// The value sent to the server stays `child_turned_13`.
+    @Test func theTurnedReasonFollowsTheLine() {
+        let reason = ChildStatusCorrectionReason.childTurned13
+        #expect(reason.rawValue == "child_turned_13")
+        #expect(reason.localizedTitle(ageLine: 14).contains("14"))
+        #expect(!reason.localizedTitle(ageLine: 14).contains("13"))
+        #expect(reason.localizedTitle.contains("13") && reason.localizedTitle.contains("14"))
+        let record = ParentalConsentRecord(
+            id: "r1", eventType: .corrected, rawEventType: "AUDIT_PARENTAL_CONSENT_CORRECTED",
+            createdAt: nil, correctionReason: "child_turned_13", guardianAffirmed: nil,
+            expectedAgeOutYearMonth: nil
+        )
+        #expect(record.localizedCorrectionReason(ageLine: 14) == reason.localizedTitle(ageLine: 14))
+        #expect(record.localizedCorrectionReason == reason.localizedTitle)
+    }
+
+    /// In every language the form with a line never says 13 and has a number placeholder, and
+    /// the "not known" form has no placeholder for the line.
+    @Test(arguments: ["en", "es", "fr"])
+    func everyLineFormHasAPlaceholderAndEveryNotKnownFormHasNone(language: String) throws {
+        for key in Self.keysWithALine {
+            let withLine = try ConsentTextBundles.value(for: key, language: language)
+            let notKnown = try ConsentTextBundles.value(for: key + ".not_known", language: language)
+            #expect(withLine.range(of: #"%(\d\$)?d"#, options: .regularExpression) != nil, "\(language) \(key)")
+            #expect(!withLine.contains("13"), "\(language) \(key)")
+            #expect(notKnown.range(of: #"%(\d\$)?d"#, options: .regularExpression) == nil, "\(language) \(key).not_known")
+        }
     }
 }
 

@@ -28,6 +28,9 @@ struct FamilyChildConsentBlock: View {
     /// member as a child. It picks the core card's required-reason line and whether the
     /// turns-13 attestation is required.
     let kind: ConsentScopeCardPolicy.ApprovalKind
+    /// SRS L110: when marking an existing member, that member's age line from their saved
+    /// home place; `nil` (not known, and always on the join path) names both numbers.
+    var memberAgeLine: Int? = nil
     let draft: ChildConsentDraft
     let yearOptions: [Int]
     let onConsentAcknowledgedChange: (Bool) -> Void
@@ -41,8 +44,14 @@ struct FamilyChildConsentBlock: View {
     /// marker exists, so it stays optional.
     private var attestationRequired: Bool { kind == .memberFlag }
 
-    private var ageOutLabelKey: String {
-        attestationRequired ? "family.child.age_out_label_required" : "family.child.age_out_label"
+    private var ageOutLabel: String {
+        attestationRequired
+            ? AgeLinePolicy.memberText(
+                "family.child.age_out_label_required",
+                notKnownKey: "family.child.age_out_label_required.not_known",
+                ageLine: memberAgeLine
+            )
+            : "family.child.age_out_label".localized
     }
 
     /// The document a parent tapped through to, presented over this block so consent is
@@ -151,7 +160,7 @@ struct FamilyChildConsentBlock: View {
         valueText: String,
         @ViewBuilder options: () -> Options
     ) -> some View {
-        let picker = Picker(ageOutLabelKey.localized, selection: selection) {
+        let picker = Picker(ageOutLabel, selection: selection) {
             Text("family.child.age_out_none".localized).tag(Int?.none)
             options()
         }
@@ -171,7 +180,7 @@ struct FamilyChildConsentBlock: View {
             }
         }
         .font(.system(.footnote, design: .rounded))
-        .accessibilityLabel(ageOutLabelKey.localized)
+        .accessibilityLabel(ageOutLabel)
         .accessibilityValue(valueText)
         .accessibilityHint("family.child.age_out_hint".localized)
     }
@@ -223,7 +232,7 @@ struct FamilyChildConsentBlock: View {
                 // Owner ruling 2026-08-27: full MONTH + YEAR ("since we track that").
                 // Two pickers compose one YYYYMM value; the draft holds `nil` until both
                 // are chosen, and choosing "Not specified" on either clears the pair.
-                Text(ageOutLabelKey.localized)
+                Text(ageOutLabel)
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.primaryBlue)
 

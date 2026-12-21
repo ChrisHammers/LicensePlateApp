@@ -98,7 +98,8 @@ struct FamilySettings: View {
                                         onRemove: { viewModel.confirmRemoveMember(memberId: $0.memberUserId) },
                                         onTransferDevice: { viewModel.openChildDeviceTransfer($0) },
                                         onAdoptHere: { viewModel.beginAdoptChildHere($0) },
-                                        isAdoptingHere: viewModel.isAdoptingChildHere(memberId: member.userId)
+                                        isAdoptingHere: viewModel.isAdoptingChildHere(memberId: member.userId),
+                                        ageLine: viewModel.memberAgeLine(memberId: member.userId)
                                     )
                                 }
                             }
@@ -296,6 +297,11 @@ private struct FamilyChildManagementPresentations: ViewModifier {
     @ObservedObject var viewModel: FamilySettingsViewModel
     @Environment(\.dismiss) private var dismiss
 
+    /// SRS L110: the age line of the member the correction dialog is about.
+    private var correctionTargetAgeLine: Int? {
+        viewModel.childCorrectionTarget.flatMap { viewModel.memberAgeLine(memberId: $0.memberUserId) }
+    }
+
     func body(content: Content) -> some View {
         content
             // FR-2 set-true: consent capture before the callable is ever sent.
@@ -380,7 +386,7 @@ private struct FamilyChildManagementPresentations: ViewModifier {
                 titleVisibility: .visible
             ) {
                 ForEach(ChildStatusCorrectionReason.allCases) { reason in
-                    Button(reason.localizedTitle) {
+                    Button(reason.localizedTitle(ageLine: correctionTargetAgeLine)) {
                         viewModel.applyCorrection(reason: reason)
                     }
                 }
@@ -388,7 +394,11 @@ private struct FamilyChildManagementPresentations: ViewModifier {
                     viewModel.cancelCorrectChildStatus()
                 }
             } message: {
-                Text("family.child.correction_dialog_message".localized)
+                Text(AgeLinePolicy.memberText(
+                    "family.child.correction_dialog_message",
+                    notKnownKey: "family.child.correction_dialog_message.not_known",
+                    ageLine: correctionTargetAgeLine
+                ))
             }
             // FR-30 final confirm — the irreversible one, reached only through the
             // FR-63(a) removal choice (both entry surfaces). Buttons name their
@@ -435,6 +445,8 @@ struct FamilyChildManageControls: View {
     var onAdoptHere: (FamilyChildMemberTarget) -> Void = { _ in }
     /// Spins this row's "Move to this device" control while its transfer runs.
     var isAdoptingHere: Bool = false
+    /// SRS L110: this member's age line for the texts below; `nil` names both numbers.
+    var ageLine: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -449,7 +461,11 @@ struct FamilyChildManageControls: View {
                 controlButton(
                     title: "family.child.manage_clear".localized,
                     systemImage: "pencil.and.outline",
-                    hint: "family.child.manage_clear_hint".localized
+                    hint: AgeLinePolicy.memberText(
+                        "family.child.manage_clear_hint",
+                        notKnownKey: "family.child.manage_clear_hint.not_known",
+                        ageLine: ageLine
+                    )
                 ) {
                     onCorrect(target)
                 }
@@ -492,7 +508,11 @@ struct FamilyChildManageControls: View {
                 }
             } else {
                 controlButton(
-                    title: "family.child.manage_mark".localized,
+                    title: AgeLinePolicy.memberText(
+                        "family.child.manage_mark",
+                        notKnownKey: "family.child.manage_mark.not_known",
+                        ageLine: ageLine
+                    ),
                     systemImage: "figure.child",
                     hint: "family.child.manage_mark_hint".localized
                 ) {
@@ -644,7 +664,12 @@ private struct FamilyChildConsentSheet: View {
             AppBackgroundView {
                 List {
                     Section {
-                        Text("family.child.set_sheet_subject".localized(target.displayName))
+                        Text(AgeLinePolicy.memberText(
+                            "family.child.set_sheet_subject",
+                            notKnownKey: "family.child.set_sheet_subject.not_known",
+                            ageLine: viewModel.memberAgeLine(memberId: target.memberUserId),
+                            target.displayName
+                        ))
                             .font(.system(.subheadline, design: .rounded))
                             .foregroundStyle(Color.Theme.primaryBlue)
                             .fixedSize(horizontal: false, vertical: true)
@@ -657,6 +682,7 @@ private struct FamilyChildConsentSheet: View {
                             // 2026-08-28) the turns-13 attestation is required here, since it
                             // is an existing member's only age-out source.
                             kind: .memberFlag,
+                            memberAgeLine: viewModel.memberAgeLine(memberId: target.memberUserId),
                             draft: viewModel.childConsentDraft,
                             yearOptions: viewModel.expectedAgeOutYearOptions,
                             onConsentAcknowledgedChange: { viewModel.setChildConsentAcknowledged($0) },

@@ -431,6 +431,16 @@ describe("validateSetChildStatusInput (FR-2)", () => {
     expect(decision.kind === "reject" && decision.code).toBe("invalid-argument");
   });
 
+  // SRS L110: the refusal names both age lines; the server never uses a member's home place.
+  it("the missing-attestation refusal names 13 (14 in Quebec)", () => {
+    expect(validateSetChildStatusInput(base)).toEqual({
+      kind: "reject",
+      code: "invalid-argument",
+      message:
+        "Marking an existing member as a child requires the month and year they turn 13 (14 in Quebec)",
+    });
+  });
+
   it("rejects self-targets and creator targets", () => {
     const self = validateSetChildStatusInput({ ...base, targetUserId: "parent" });
     expect(self.kind === "reject" && self.code).toBe("failed-precondition");

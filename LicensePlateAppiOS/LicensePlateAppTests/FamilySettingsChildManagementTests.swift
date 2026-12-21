@@ -693,8 +693,35 @@ struct FamilyChildPrivacyViewModelTests {
         #expect(shownName != homeRegionId)
         #expect(text.contains("\("family.child.inventory.home_region".localized): \(shownName)"))
         let lines = text.components(separatedBy: "\n")
-        let ageLine = try #require(lines.firstIndex { $0.hasPrefix("family.child.inventory.age_out".localized) })
+        let ageLine = try #require(lines.firstIndex {
+            $0.hasPrefix(String(format: "family.child.inventory.age_out".localized, 13))
+        })
         #expect(lines[ageLine + 1].hasPrefix("family.child.inventory.home_region".localized))
+    }
+
+    /// SRS L110: the review takes the child's age line from the place the inventory carries;
+    /// before it loads, or with no place, the texts name both numbers.
+    @Test func theReviewShowsTheChildsAgeLineFromTheInventory() async throws {
+        var inventory = sampleInventory()
+        inventory.profile?.homeRegionId = "ca-qc"
+        let viewModel = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in ParentalConsentStatus(records: []) },
+            loadInventory: { _ in inventory }
+        )
+        #expect(viewModel.childAgeLine == nil)
+        await viewModel.load(childUserId: "child-1", displayName: "Sam")
+        #expect(viewModel.childAgeLine == 14)
+        let text = try #require(viewModel.exportText(childDisplayName: "Sam"))
+        #expect(text.contains("\(String(format: "family.child.inventory.age_out".localized, 14)): 203107"))
+
+        let noPlace = FamilyChildPrivacyViewModel(
+            loadConsentHistory: { _ in ParentalConsentStatus(records: []) },
+            loadInventory: { [inventory = sampleInventory()] _ in inventory }
+        )
+        await noPlace.load(childUserId: "child-1", displayName: "Sam")
+        #expect(noPlace.childAgeLine == nil)
+        let notKnown = try #require(noPlace.exportText(childDisplayName: "Sam"))
+        #expect(notKnown.contains("\("family.child.inventory.age_out.not_known".localized): 203107"))
     }
 
     // A parseable-but-nil server answer (unexpected shape) degrades the same way a

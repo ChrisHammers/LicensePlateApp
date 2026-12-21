@@ -109,9 +109,13 @@ struct FamilyChildPrivacyView: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.Theme.primaryBlue)
                     Text(
-                        (isChild
-                            ? "family.child.privacy_status_child"
-                            : "family.child.privacy_status_not_child").localized
+                        isChild
+                            ? AgeLinePolicy.memberText(
+                                "family.child.privacy_status_child",
+                                notKnownKey: "family.child.privacy_status_child.not_known",
+                                ageLine: viewModel.childAgeLine
+                            )
+                            : "family.child.privacy_status_not_child".localized
                     )
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
@@ -194,8 +198,13 @@ struct FamilyChildPrivacyView: View {
     }
 
     private func inventoryRow(_ labelKey: String, _ value: String) -> some View {
+        inventoryRow(label: labelKey.localized, value)
+    }
+
+    /// For a label already worded, such as "Turns 14" with the child's age line (SRS L110).
+    private func inventoryRow(label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(labelKey.localized)
+            Text(label)
                 .font(.system(.footnote, design: .rounded))
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .fixedSize(horizontal: false, vertical: true)
@@ -220,7 +229,11 @@ struct FamilyChildPrivacyView: View {
                 if let ageOut = profile.ageOutYearMonth,
                    let month = ExpectedAgeOutYearOptions.month(of: ageOut) {
                     inventoryRow(
-                        "family.child.inventory.age_out",
+                        label: AgeLinePolicy.memberText(
+                            "family.child.inventory.age_out",
+                            notKnownKey: "family.child.inventory.age_out.not_known",
+                            ageLine: AgeLinePolicy.ageLine(forSavedHomeRegionId: profile.homeRegionId)
+                        ),
                         "\(LocalizationHelper.monthName(month)) \(String(ageOut / 100))"
                     )
                 }
@@ -425,7 +438,7 @@ struct FamilyChildPrivacyView: View {
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
             }
-            if let reason = record.localizedCorrectionReason {
+            if let reason = record.localizedCorrectionReason(ageLine: viewModel.childAgeLine) {
                 Text(reason)
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown)
@@ -439,7 +452,10 @@ struct FamilyChildPrivacyView: View {
             if let yearMonth = record.expectedAgeOutYearMonth,
                let month = ExpectedAgeOutYearOptions.month(of: yearMonth) {
                 Text(
-                    "family.child.consent_age_out".localized(
+                    AgeLinePolicy.memberText(
+                        "family.child.consent_age_out",
+                        notKnownKey: "family.child.consent_age_out.not_known",
+                        ageLine: viewModel.childAgeLine,
                         "\(LocalizationHelper.monthName(month)) \(String(yearMonth / 100))"
                     )
                 )

@@ -123,6 +123,12 @@ final class FamilyChildPrivacyViewModel: ObservableObject {
         return inventory
     }
 
+    /// SRS L110: the child's age line from the home place the inventory carries; `nil` while
+    /// it loads, when it failed, or when no place is saved, and the texts name both numbers.
+    var childAgeLine: Int? {
+        AgeLinePolicy.ageLine(forSavedHomeRegionId: loadedInventory?.profile?.homeRegionId)
+    }
+
     /// FR-61 export: available once the inventory loaded and the status call settled
     /// (parent-initiated share, so FR-79's child share-gating does not apply).
     func exportText(childDisplayName: String) -> String? {
@@ -228,7 +234,12 @@ enum ChildDataInventoryExportBuilder {
             lines.append(line("family.child.inventory.username", profile.userName ?? "—"))
             lines.append(line("family.child.inventory.avatar", profile.avatarId ?? "—"))
             if let ageOut = profile.ageOutYearMonth {
-                lines.append(line("family.child.inventory.age_out", String(ageOut)))
+                let label = AgeLinePolicy.memberText(
+                    "family.child.inventory.age_out",
+                    notKnownKey: "family.child.inventory.age_out.not_known",
+                    ageLine: AgeLinePolicy.ageLine(forSavedHomeRegionId: profile.homeRegionId)
+                )
+                lines.append("\(label): \(ageOut)")
             }
             if let homeRegionId = profile.homeRegionId {
                 lines.append(

@@ -579,6 +579,8 @@ struct NoSignInRequestGuardPinTests {
              #"guard cloudAccess.allows(.any, place: "users_refresh") else { return }"#),
             ("fetchIsChildAccount",
              #"guard cloudAccess.allows(.any, place: "users_child_flag") else { return nil }"#),
+            ("fetchHomeRegionId",
+             #"guard cloudAccess.allows(.any, place: "users_home_region") else { return nil }"#),
             ("getUser",
              #"guard cloudAccess.allows(.any, place: "users_get") else { throw NoSignInRequestSkipped() }"#),
         ]
@@ -768,6 +770,11 @@ struct UserRepositoryNoSignInTests {
 
     @Test func theChildFlagReadAnswersNil() async {
         #expect(await repository(uid: nil).fetchIsChildAccount(userId: "u1") == nil)
+    }
+
+    /// SRS L110: a member's home place, read for a text about that member, answers "not known".
+    @Test func theHomePlaceReadAnswersNil() async {
+        #expect(await repository(uid: nil).fetchHomeRegionId(userId: "u1") == nil)
     }
 
     @Test func getUserWithNoCacheThrowsTheLocalRefusal() async {
