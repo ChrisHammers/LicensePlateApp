@@ -62,6 +62,12 @@ export const CHILD_CONSENT_EVENT_TYPES: readonly string[] = [
  * of them should be changed to"). The app sends CONSENT_TEXT_VERSION and is refused when
  * it differs (`checkConsentCapture`), so a new label needs the app build and the
  * functions deploy together.
+ * A second change of a text on the same day keeps that day's label; the owner accepted
+ * that two wordings of one day share a label ("Yes that's fine. We won't have a new app
+ * version to change the number they saw. Unless we do remote config later").
+ * `consentLabelDateGuard.test.ts` reads this file's history and fails while a label is
+ * older than the last change of its text (a hash below that moved); setting the label to
+ * the current day puts it right.
  */
 export const CONSENT_TEXT_VERSION = "2026-12-20";
 export const AFFIRMATION_VERSION = "2026-12-20";
@@ -95,6 +101,20 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
   // sections that day and the label is that date (the owner's rule above).
   privacyPolicy: "2026-12-20",
 };
+
+/**
+ * SHA-256 hex digests of the live Terms of Service and Privacy Policy text in English,
+ * Spanish and French (`policyTextLock.test.ts` says exactly which strings). The test
+ * recomputes them on every run, so no sentence of either policy can change unnoticed.
+ * When one moves, the matching label in CONSENT_POLICY_VERSIONS above and the policy's
+ * "Last updated" line become that day's date in the same commit;
+ * `consentLabelDateGuard.test.ts` stays red while the label is older than the change.
+ * Not read by the functions.
+ */
+export const TERMS_OF_SERVICE_TEXT_HASH =
+  "1b1e080e5029efbe61fbf42958094dbd931b87731edaa99699203cf1f82f37f3";
+export const PRIVACY_POLICY_TEXT_HASH =
+  "398d57aa085df606e2abdaa9c2303f8b387f8a742e73c3f995404f6e73541718";
 
 /**
  * SHA-256 hex digest of the app-shown consent text that CONSENT_TEXT_VERSION covers
