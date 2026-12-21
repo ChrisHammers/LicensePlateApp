@@ -600,9 +600,9 @@ export async function resolveGameplayAppendTransaction(
           lateReplay: existingPayload[PK.lateReplay] === "true",
         };
       }
-      if (sameKind && sameSession) {
-        throw new functions.https.HttpsError("already-exists", "event id collision");
-      }
+      // Any other arrival under a stored id is refused, whatever its kind or session: an
+      // event is written once, and the identical re-send above is the only second arrival.
+      throw new functions.https.HttpsError("already-exists", "event id collision");
     }
 
     if (CLIENT_FORBIDDEN_KINDS.has(kind)) {
