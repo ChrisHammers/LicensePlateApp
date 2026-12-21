@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { enforcedCallable } from "./callableOptions";
-import { assertRegisteredAccount } from "./callableAuth";
+import { assertAuthenticated } from "./callableAuth";
 
 const db = admin.firestore();
 
@@ -16,10 +16,12 @@ export const USER_NAME_CHECK_MAX_LENGTH = 64;
  *
  * `excludingUserId` is honoured only when it is the caller's own uid (a player keeping
  * their own name); any other value excludes nobody, so the answer cannot link a uid to a
- * name. Registered callers only, the same callers whose old query was answered.
+ * name. Every signed-in caller is answered, guests and children included (owner
+ * 2026-12-20): the sign-up form runs while the player is still a guest, and a guest's or a
+ * child's own pick must be checked as well. App Check still applies (`enforcedCallable`).
  */
 export const isUserNameTaken = enforcedCallable(async (data, context) => {
-  const callerId = assertRegisteredAccount(context);
+  const callerId = assertAuthenticated(context);
   const userName = typeof data?.userName === "string" ? data.userName.trim() : "";
   if (userName.length === 0 || userName.length > USER_NAME_CHECK_MAX_LENGTH) {
     throw new functions.https.HttpsError("invalid-argument", "A user name is required.");

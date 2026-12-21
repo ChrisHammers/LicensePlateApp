@@ -2,8 +2,8 @@
  * `isUserNameTaken` run as the real exported handler (`CloudFunction.run` is the raw
  * handler in firebase-functions v1) with `firebase-admin` replaced by a `FakeFirestore`.
  * Pins: the answer is `{ taken }` only; a child's name answers exactly like an adult's;
- * `excludingUserId` works only for the caller's own uid; only registered callers are
- * answered.
+ * `excludingUserId` works only for the caller's own uid; every signed-in caller is
+ * answered (a guest at sign-up, a child), a caller with no sign-in is not.
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -81,9 +81,23 @@ describe("isUserNameTaken", () => {
     await expect(check("asker", { userName: "Asker", excludingUserId: "asker" })).resolves.toStrictEqual({ taken: true });
   });
 
-  it("answers only registered callers", async () => {
-    await expect(check("guest", { userName: "RoadKing" }, "anonymous")).rejects.toMatchObject({ code: "failed-precondition" });
-    await expect(check("kid", { userName: "RoadKing" }, "custom")).rejects.toMatchObject({ code: "failed-precondition" });
+  it("answers a guest and a child the same way, so their own picks are checked too", async () => {
+    db().seed("users/guest", { userName: "GuestName", isRegistered: false });
+    await expect(check("guest", { userName: "RoadKing" }, "anonymous")).resolves.toStrictEqual({ taken: true });
+    await expect(check("guest", { userName: "LittleRider" }, "anonymous")).resolves.toStrictEqual({ taken: true });
+    await expect(check("guest", { userName: "GuestName", excludingUserId: "guest" }, "anonymous")).resolves.toStrictEqual({ taken: false });
+    await expect(check("kid", { userName: "RoadKing" }, "custom")).resolves.toStrictEqual({ taken: true });
+    await expect(check("kid", { userName: "LittleRider", excludingUserId: "kid" }, "anonymous")).resolves.toStrictEqual({ taken: false });
+  });
+
+  it("answers a guest's or an unconsented child's name as taken", async () => {
+    db().seed("users/guest", { userName: "GuestName", isRegistered: false });
+    db().seed("users/newkid", { userName: "NewKid", isChildAccount: true, isRegistered: false });
+    await expect(check("asker", { userName: "GuestName" })).resolves.toStrictEqual({ taken: true });
+    await expect(check("asker", { userName: "NewKid" })).resolves.toStrictEqual({ taken: true });
+  });
+
+  it("refuses a caller with no sign-in", async () => {
     await expect(
       (isUserNameTaken as unknown as { run: (d: unknown, c: unknown) => Promise<unknown> }).run({ userName: "RoadKing" }, {})
     ).rejects.toMatchObject({ code: "unauthenticated" });
