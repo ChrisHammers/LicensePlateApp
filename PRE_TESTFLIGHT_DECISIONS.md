@@ -896,3 +896,25 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Not run:** the whole iOS unit target (no app file changed).
 
+## The Quebec texts, way A (SRS L110) (2026-12-20 (about 19:35 EST))
+
+**Your words:** "Sounds like COPPA requires us to do A." "Go with your text changes proposed for the Quebec policy (just the law, etc)". On the before-consent sentences: "Yes those changes are fine."
+
+**In your tree:** `26f607aa` (25 files). Dev: four functions deployed by name. **Website:** `4902a68` on `main`, not pushed.
+
+**What you can read:** `.claude/studies/2026-12-20/quebec-texts-what-changed.md`: every English sentence that changed, before and after.
+
+| Question | My choice | Why |
+|---|---|---|
+| The e-mail for a member an adult marks | One sentence for everyone, both numbers; your Quebec sentence is not used | That e-mail goes out before that consent is given, through the mail provider; the Quebec form would have sent a fact about the child's place out first. You can have it back |
+| Where the member's number comes from | The adult's phone works it out from the member's saved home place; the server reads no place | Nothing new sent or stored; no server table, no new trigger |
+| No place known | The text names both numbers | Never a wrong number |
+| Eleven policy sentences not in the file you read | Changed by the patterns you approved | Otherwise the policy stays untrue for Quebec; all of them are in the file above |
+| The website's waitlist line | Names both numbers | The Retention page says what that line asks |
+| The follow-up notice's first line ("U.S. law (COPPA) requires this second notice") | Not changed | New wording you have not seen; yours to decide |
+| A second read of each managed member's record when the family settings sheet opens | Left | One read per member; taking it from the first read is a larger change |
+| The look on a simulator | Not done | Both simulators I may use were in use by other sessions |
+
+**Not run:** any screen in any language or text size; a consent e-mail really sent; the consent page in a browser; a phone.
+
+**Yours:** "Push origin" for the website (and the Vercel step); a look at the approval sheet and the member screens on your phone; the follow-up notice's first line; whether the Quebec sentence comes back in the marking e-mail; rebuild the dev phones (the consent card text changed).
