@@ -74,8 +74,8 @@ KEEP GOING
 
 BUILT WITH FAMILIES IN MIND
 • Create a family group and bring everyone in with a code or a QR code
-• A parent or guardian approves family members under 13 before they play online with the family
-• Banner ads stay off the game screen, and players under 13 never see ads
+• A parent or guardian approves children (under 13, or under 14 in Quebec) before they play online with the family
+• Banner ads stay off the game screen, and children never see ads
 
 PASSENGERS PLAY. DRIVERS DRIVE.
 RoadTrip Royale is for passengers. If you are driving, keep your eyes on the road and your hands on the wheel, and let a passenger handle the app.
@@ -166,8 +166,8 @@ SIGUE AVANZANDO
 
 PENSADO PARA LAS FAMILIAS
 • Crea un grupo familiar y suma a todos con un código o un código QR
-• Un padre, una madre o un tutor aprueba a los familiares menores de 13 años antes de que jueguen en línea con la familia
-• Los anuncios no aparecen en la pantalla de juego, y los menores de 13 años nunca ven anuncios
+• Un padre, una madre o un tutor aprueba a los menores (menos de 13 años, o menos de 14 en Quebec) antes de que jueguen en línea con la familia
+• Los anuncios no aparecen en la pantalla de juego, y los menores nunca ven anuncios
 
 JUEGAN LOS PASAJEROS, NO QUIEN CONDUCE
 RoadTrip Royale es para pasajeros. Si vas conduciendo, mantén la vista en la carretera y las manos en el volante, y deja que un pasajero maneje la app.
@@ -258,8 +258,8 @@ CONTINUEZ D’AVANCER
 
 PENSÉ POUR LES FAMILLES
 • Créez un groupe familial et réunissez tout le monde avec un code ou un code QR
-• Un parent ou tuteur approuve les membres de la famille de moins de 13 ans avant qu’ils jouent en ligne avec la famille
-• Les bannières publicitaires n’apparaissent pas sur l’écran de jeu, et les moins de 13 ans ne voient jamais de publicité
+• Un parent ou tuteur approuve les enfants (moins de 13 ans, ou moins de 14 ans au Québec) avant qu’ils jouent en ligne avec la famille
+• Les bannières publicitaires n’apparaissent pas sur l’écran de jeu, et les enfants ne voient jamais de publicité
 
 LES PASSAGERS JOUENT, PAS LE CONDUCTEUR
 RoadTrip Royale s’adresse aux passagers. Si vous conduisez, gardez les yeux sur la route et les mains sur le volant, et laissez un passager utiliser l’app.
@@ -327,10 +327,10 @@ PERMISSIONS
 - Notifications: optional.
 
 CHILDREN
-The app is a general family app and is not in the Kids Category. The app asks for age first. A child under 13 can play alone on the device; online play with the family starts only after a parent approves the child in the app and confirms by email. Children never see ads and never share location.
+The app is a general family app and is not in the Kids Category. The app asks for age and home state or province first. A child (under 13, or under 14 when the home province is Quebec) can play alone on the device; online play with the family starts only after a parent approves the child in the app and confirms by email. Children never see ads and never share location.
 
 ADS AND PURCHASES
-Google AdMob banners appear on trip setup, the Travel Log and the trip recap for players aged 13 or over, never on the game screen. There is nothing to buy in this version.
+Google AdMob banners appear on trip setup, the Travel Log and the trip recap for players who are not children, never on the game screen. There is nothing to buy in this version.
 
 ACCOUNT DELETION
 Settings, then Profile, then Delete Account. This works for guests too.
