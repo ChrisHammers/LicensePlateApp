@@ -325,6 +325,28 @@ describe("FR-11: index syncers exclude children (contact trigger)", () => {
 
     expect(indexRows()).toEqual(["user_lookup_email/grown@example.com"]);
   });
+
+  it("FR-35(a) / F-9: an e-mail already held by another account is skipped and logged without the address", async () => {
+    db().seed("users/adult2", { isRegistered: true });
+    db().seed("user_lookup_email/shared@example.com", { userId: "adult1" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await fireContactWrite("adult2", null, {
+        email: "Shared@Example.com",
+        emailLower: "shared@example.com",
+      });
+      const lines = warn.mock.calls.map((call) => call.map(String).join(" "));
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.some((line) => line.includes("adult1") && line.includes("adult2"))).toBe(true);
+      for (const line of lines) {
+        expect(line.toLowerCase()).not.toContain("shared@example.com");
+        expect(line).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      }
+      expect(db().store.get("user_lookup_email/shared@example.com")).toEqual({ userId: "adult1" });
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 /**

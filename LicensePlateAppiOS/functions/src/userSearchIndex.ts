@@ -172,8 +172,10 @@ export async function syncContactLookupIndexes(params: {
     const ref = firestore.collection(COLLECTION_LOOKUP_EMAIL).doc(contact.emailLower);
     const existing = await ref.get();
     if (existing.exists && existing.data()?.userId !== userId) {
+      // COPPA FR-35(a) (security finding F-9): Cloud Logging must not receive the plaintext
+      // address, and the lookup row's id IS the address, so only the two account ids are logged.
       console.warn(
-        `user_lookup_email/${contact.emailLower} owned by ${existing.data()?.userId}; skip ${userId}`
+        `user_lookup_email row for this e-mail owned by ${existing.data()?.userId}; skip ${userId}`
       );
     } else {
       batch.set(ref, {
