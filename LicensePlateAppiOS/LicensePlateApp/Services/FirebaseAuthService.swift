@@ -1569,9 +1569,23 @@ class FirebaseAuthService: ObservableObject {
                 .call(payload.addingClientMetadata())
             return (result.data as? [String: Any])?["taken"] as? Bool ?? false
         } catch {
+            // Past the server's hourly limit the name is refused, never read as free (owner
+            // 2026-12-20): a "free" answer here would let a taken name through.
+            if Self.isUsernameCheckRateLimited(error) {
+                throw AuthError.usernameCheckRateLimited
+            }
             print("⚠️ Firebase username check failed: \(error)")
             return false
         }
+    }
+
+    /// The server's refusal past the name-check limit: `resource-exhausted` with the reason
+    /// `invite_rate_limited` (`user_name_check` in `functions/src/inviteRateLimitCore.ts`).
+    nonisolated static func isUsernameCheckRateLimited(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == FunctionsErrorDomain
+            && ns.code == FunctionsErrorCode.resourceExhausted.rawValue
+            && CallableServerErrorText.reason(of: error) == CallableServerErrorText.rateLimitedReason
     }
     
     // MARK: - Authentication Status
@@ -4218,6 +4232,8 @@ enum AuthError: LocalizedError {
     case invalidCredentials
     case networkError
     case usernameTaken
+    /// The server refused the name check: too many checks this hour. The name is not taken.
+    case usernameCheckRateLimited
     case invalidUsername
     case usernameValidationFailure(UsernameValidation.Failure)
     case noModelContext
@@ -4244,6 +4260,8 @@ enum AuthError: LocalizedError {
             return "Unknown Network Error. Please try again later.".localized
         case .usernameTaken:
             return "This username is already taken. Please choose another.".localized
+        case .usernameCheckRateLimited:
+            return "callable.error.rate_limited".localized
         case .invalidUsername:
             return "Username cannot be empty.".localized
         case .usernameValidationFailure(.profanity):

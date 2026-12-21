@@ -79,12 +79,23 @@ export const FAMILY_INVITE_MAX_PER_WINDOW = 20;
  */
 export const USER_SEARCH_MAX_PER_WINDOW = 30;
 
+/**
+ * `isUserNameTaken` calls per caller per hour (security finding R-1 follow-up; owner
+ * 2026-12-20: "Add a rate limit and allow anyone to ask that question").
+ *
+ * Sizing: the same as search. Saving a new name in the profile makes two calls and the
+ * sign-up form one, so a player can try about fifteen names an hour; the limit bounds a
+ * scripted walk through a name list, which the taken-or-free answer would otherwise allow.
+ */
+export const USER_NAME_CHECK_MAX_PER_WINDOW = 30;
+
 export type InviteRateLimitScope =
   | "trip_invite"
   | "friend_invite"
   | "share_redeem"
   | "family_invite"
-  | "user_search";
+  | "user_search"
+  | "user_name_check";
 
 export const INVITE_RATE_LIMIT_MAX_PER_WINDOW: Record<InviteRateLimitScope, number> = {
   trip_invite: TRIP_INVITE_MAX_PER_WINDOW,
@@ -92,6 +103,7 @@ export const INVITE_RATE_LIMIT_MAX_PER_WINDOW: Record<InviteRateLimitScope, numb
   share_redeem: SHARE_REDEEM_MAX_PER_WINDOW,
   family_invite: FAMILY_INVITE_MAX_PER_WINDOW,
   user_search: USER_SEARCH_MAX_PER_WINDOW,
+  user_name_check: USER_NAME_CHECK_MAX_PER_WINDOW,
 };
 
 /**
@@ -108,8 +120,15 @@ export const INVITE_RATE_LIMITED_MESSAGE =
 export const USER_SEARCH_RATE_LIMITED_MESSAGE =
   "Too many searches recently. Please try again later.";
 
+/** The app shows its own translated sentence for this scope (by the reason code); this
+ *  English text is only what a log or a raw caller sees. */
+export const USER_NAME_CHECK_RATE_LIMITED_MESSAGE =
+  "Too many user name checks recently. Please try again later.";
+
 export function inviteRateLimitedMessage(scope: InviteRateLimitScope): string {
-  return scope === "user_search" ? USER_SEARCH_RATE_LIMITED_MESSAGE : INVITE_RATE_LIMITED_MESSAGE;
+  if (scope === "user_search") return USER_SEARCH_RATE_LIMITED_MESSAGE;
+  if (scope === "user_name_check") return USER_NAME_CHECK_RATE_LIMITED_MESSAGE;
+  return INVITE_RATE_LIMITED_MESSAGE;
 }
 
 export const INVITE_RATE_LIMITED_REASON = "invite_rate_limited";
