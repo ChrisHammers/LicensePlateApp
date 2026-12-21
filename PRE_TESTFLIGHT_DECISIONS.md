@@ -918,3 +918,24 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 **Not run:** any screen in any language or text size; a consent e-mail really sent; the consent page in a browser; a phone.
 
 **Yours:** "Push origin" for the website (and the Vercel step); a look at the approval sheet and the member screens on your phone; the follow-up notice's first line; whether the Quebec sentence comes back in the marking e-mail; rebuild the dev phones (the consent card text changed).
+
+## The teen account, built and held for your approval (SRS L125) (2026-12-21 (about 09:00 EST))
+
+**Your words:** "Yes build teen accounts. Do not commit, I need to approve it as it's a large change." Your four answers of the same night (ads on except New York; the streak stays; the month on the server; Apple wins when it says younger).
+
+**Not in your tree.** Patch `.claude/patches/l125-teen-account.patch`, website `.claude/patches/l125-teen-website.patch`; summary `.claude/studies/2026-12-21/teen-account-for-approval.md`.
+
+| Question | My choice | Why |
+|---|---|---|
+| A new kind of session for a teen, or a small policy beside the child postures | A small policy | A new kind would touch 25 places and 133 tests and switch off purchases and search by accident |
+| Where the teen month lives on the server | `users/{uid}/private/age`, owner only | The main record of a player who is not a child can be read by every signed-in player, and the month gives the birth month and year away |
+| Which month wins between phone and server | The later one | The protective direction; a save from another phone can never shorten it |
+| When the month is read from the server | At every session start, retried until it succeeds | A first version read it only after an unrelated write; a teen could count as an adult for a whole session |
+| A teen's own tap on "allow location" while all switches are off | Goes through to iOS; nothing is read until a switch is on | A dead button was worse; the automatic requests stay blocked |
+| Location switches a teen never touched, at 18 | Stay off | Stored once as off; nothing switches on by itself |
+| Where the sign is shown | Its own window above the app, the XP toast pattern | An overlay on the home screen was hidden by sheets while route tracking read the position |
+| Apple's range younger than a teen's own answer | Apple's month, never earlier than the answer's | Your rule: "if apple says otherwise, we go with apple" |
+| After the 18th month | The month is deleted at the next use of the app | Kept no longer than needed; the text says when |
+| The risk document Connecticut and Colorado ask for | Drafted, not in git; reviewed with each release that changes minors' data (duty G8) | Both laws keep it confidential |
+
+**Not run:** any screen, Apple's real sheet, any dev deploy.
