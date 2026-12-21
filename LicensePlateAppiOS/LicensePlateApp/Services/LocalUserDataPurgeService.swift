@@ -28,6 +28,10 @@ final class LocalUserDataPurgeService {
 
     /// Ordered purge for hard sign-out. Leaves sync processing suspended; caller resumes after guest rebirth.
     func purgeAllLocalUserData(oldUserId: String) throws {
+        // Security finding I-6: the Firestore disk cache still holds this account's documents;
+        // it is cleared at the next start (see `FirestoreCacheClearSchedule`). First, so a
+        // throw below cannot skip it.
+        FirestoreCacheClearSchedule.markForNextLaunch()
         freezeIO()
         try wipeSwiftData()
         clearUserScopedUserDefaults(oldUserId: oldUserId)
@@ -45,6 +49,9 @@ final class LocalUserDataPurgeService {
     /// `AppUser.id`. Best-effort on the disk wipes: a failed cache delete must not stop
     /// the detach that is protecting the session.
     func purgeSocialStateForDetachedIdentity() {
+        // Security finding I-6: the account behind the session is gone; its documents in the
+        // Firestore disk cache are cleared at the next start (`FirestoreCacheClearSchedule`).
+        FirestoreCacheClearSchedule.markForNextLaunch()
         TripInviteRepository.shared.stopListening()
         FriendshipRepository.shared.stopListening()
         InviteRepository.shared.stopListening()

@@ -40,6 +40,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // between that could log.
         DeferredSDKStartupService.shared.installAtLaunch(isFirebaseConfigured: firebaseConfigured)
 
+        // Security finding I-6: a hard sign-out or account deletion marked the Firestore disk
+        // cache (it still held the previous account's documents). Cleared here, before
+        // anything uses Firestore; it logs nothing to analytics, so FR-58's order is kept.
+        if firebaseConfigured {
+            FirestoreCacheClearSchedule.clearIfPending()
+        }
+
         // COPPA F-31 (FR-75b): apply the session's postures SYNCHRONOUSLY, here, from the
         // signals that are already readable — `ChildSignalCache`, `AgeGateStore`, and the
         // auth identity Firebase restored during `configure`. The other three triggers are
