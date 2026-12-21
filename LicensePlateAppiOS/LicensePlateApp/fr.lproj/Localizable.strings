@@ -70,7 +70,8 @@
 "Heard:" = "Entendu :";
 "No speech detected yet..." = "Aucune voix détectée pour le moment...";
 "Requesting Permission..." = "Demande d'autorisation...";
-"Hey, we heard the following %@:" = "Hé, nous avons entendu le %@ suivant :";
+"voice.confirm.title_state" = "Hé, nous avons entendu l'état suivant :";
+"voice.confirm.title_province" = "Hé, nous avons entendu la province suivante :";
 "Add this to the list of license plates found?" = "Ajouter ceci à la liste des plaques trouvées ?";
 "Don't show this again" = "Ne plus afficher";
 "Add" = "Ajouter";
@@ -150,8 +151,6 @@
 "Your account is stored locally only. Create an account to sync it to the cloud" = "Votre compte est stocké localement uniquement. Créez un compte pour le synchroniser avec le cloud";
 
 // Common
-"state" = "état";
-"province" = "province";
 
 // Settings - Trip Settings View
 "Settings" = "Réglages";

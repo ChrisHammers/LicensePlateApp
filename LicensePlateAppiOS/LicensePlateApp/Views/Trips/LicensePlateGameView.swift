@@ -1792,7 +1792,8 @@ private struct VoiceConfirmationDialog: View {
     
     var body: some View {
         ConfirmationDialogView(
-            title: "Hey, we heard the following %@:".localized(region.country == .canada ? "province".localized : "state".localized),
+            // One whole sentence per word: in Spanish and French the words around it change with it.
+            title: (region.country == .canada ? "voice.confirm.title_province" : "voice.confirm.title_state").localized,
             content: {
                 Text(region.displayName)
                     .font(.system(.largeTitle, design: .rounded))
