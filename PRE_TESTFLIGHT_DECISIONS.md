@@ -688,7 +688,7 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Found on the way:**
 - YOUR DECISION (app code): in a child session on a phone where location was already allowed (a member who is marked later), opening the large map still asks iOS for the position. A reviewer read that it is not shown, saved or sent. About three lines in the app would stop the request. My recommendation: do it, since the sentence now says "no GPS location".
-- FOR YOUR SECURITY CHAT: one point in the gameplay upload path, sent to you as a separate task; no details in this file because the repository is public.
+- FOR YOUR SECURITY CHAT: one point in the gameplay upload path, sent to you as a separate task; no details in this file because the repository is public. **2026-12-21: fixed on your word ("Land it"): `d68434a1`, deployed to dev by name (`appendTripActivityEvent`); production gets it with its first functions deploy.**
 
 **The sandbox account:** Apple's pages that I could read do not cover the verification e-mail or "cannot connect". My reading: the e-mail is about the tester account, so sign in with the tester's own address and the password you set for it (check the link is on apple.com first); "cannot connect" most likely means it is not verified yet.
 
