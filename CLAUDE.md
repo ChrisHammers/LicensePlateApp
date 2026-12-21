@@ -56,6 +56,14 @@ Prefer extending this architecture over introducing anything parallel.
 - Tests: unit tests for business rules and persistence; focused UI tests for critical flows where practical.
 - Haptics/audio where they help — don't overdo it.
 
+## Texts and the law by place
+
+Owner 2026-12-21: "any change to the policy and other documents needs a NY, CT, Colorado, etc check".
+
+- The rules for children and teenagers differ by place. Today the record names Quebec (a parent consents under 14; privacy settings start at the most private level), New York, Connecticut and Colorado (players of 13 to 17), Texas and California (the store's age signal), and Mexico (open). The record is `COPPA_SRS_v3.md`, items L110, L47, L125, L128 and L129; the age line by home place is `AgeLinePolicy` in `Services/HomeRegionPolicy.swift`.
+- Before any change to a customer document (Privacy Policy, Terms, retention policy, consent cards and consent e-mails, the website's pages, the App Store listing), and before any change to what is collected, sent, stored or shown for a player under 18: check the change against each of those places, and say in the report which places were checked and what was found. What the check cannot settle goes to the owner as a lawyer's question, not into the text.
+- A text that speaks to everyone names both ages ("under 13, or under 14 in Quebec"). Nothing about a child's place is sent, stored or shown before a parent consents; a server text never depends on a child's place.
+
 ## Do not
 
 - Add friends / invite / leaderboard / competitive features beyond what already exists.
