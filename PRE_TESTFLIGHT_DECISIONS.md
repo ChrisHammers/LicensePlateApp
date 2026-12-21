@@ -876,3 +876,23 @@ Your go: "Yes build", "at age screen only", "indicate the error if contradiction
 
 **Not run:** a phone; the refusal of an old build on a device (unit-tested only).
 
+## The guard: a text cannot change without its date label (SRS L121) (2026-12-20 (about 19:01 EST))
+
+**Your words:** on two changes in one day: "Yes that's fine. We won't have a new app version to change the number they saw. Unless we do remote config later". On the test: "jf that test can be made then yes add it".
+
+**In your tree:** `e3ff7497`, tests only. Nothing to deploy.
+
+| Question | Options | What I chose | Why |
+|---|---|---|---|
+| How can a test know a text changed | a hand-kept list of labels and hashes; the repository's own history | the history (the test asks git) | A hand-kept list can be overwritten without anyone noticing. The history cannot |
+| What exactly is refused | "the label must move in the same commit as the text"; "the label must not be older than the last change of its text" | the second | With the first, one mistake in the history would keep the test red for ever (my first version did that; the reviewer caught it). With the second, setting the label to the current day puts it right |
+| Two changes on one day | refuse; allow | allowed | Your answer |
+| The two policies had no recorded hash at all | leave the policies to the date line only; add a lock on their sentences | added the lock (`policyTextLock.test.ts`) | Most text changes are policy sentences. Without it the guard would have covered three labels of five |
+| What the policy lock counts as a change | every literal in source order; the set of sentences | the set of sentences, each once, without the shared button word "Done" | So that moving code inside the screen, or a Spanish fix to "Done" somewhere else, does not ask for a new policy date |
+| Which day a commit has | the day it was written (author); the day it entered the history (committer) | the author day | A rebase re-stamps the committer day of every commit and would ask for new labels everywhere |
+| A guardian sentence change | its own label only; the consent card label too | both | The app sends only the consent card label; the note in the code already said "change both" |
+
+**What it does not do** (yours to know): it speaks only when the server tests are run; it does not check the website; it does not lock the order of the policy sentences or how a screen arranges them.
+
+**Not run:** the whole iOS unit target (no app file changed).
+
