@@ -39,6 +39,7 @@ import {
   TRIP_FAMILY_ONLY_REASON,
   TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
   TRIP_INVITE_FAMILY_ONLY_REASON,
+  USER_NAME_TAKEN_REASON,
 } from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
@@ -86,6 +87,7 @@ describe("the reason list", () => {
         ALREADY_FRIENDS_REASON,
         TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
         TRIP_INVITE_FAMILY_ONLY_REASON,
+        USER_NAME_TAKEN_REASON,
       ].sort()
     );
   });

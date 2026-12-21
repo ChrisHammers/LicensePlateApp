@@ -10,6 +10,19 @@ const db = admin.firestore();
 export const USER_NAME_CHECK_MAX_LENGTH = 64;
 
 /**
+ * True when an account other than `exceptUserId` holds exactly `userName`. The one definition
+ * of "taken", shared by `isUserNameTaken` and the family-code check in `redeemShareCode`.
+ */
+export async function userNameHeldByAnotherAccount(
+  firestore: admin.firestore.Firestore,
+  userName: string,
+  exceptUserId: string | null
+): Promise<boolean> {
+  const matches = await firestore.collection("users").where("userName", "==", userName).limit(2).get();
+  return matches.docs.some((doc) => doc.id !== exceptUserId);
+}
+
+/**
  * The app's "is this user name taken?" check (`FirebaseAuthService.isUsernameTaken`).
  * Clients may read one user document by id but may not list `users`, so the check runs
  * here. The answer is `{ taken }` and nothing else: no uid, no record, nothing that tells
@@ -35,8 +48,6 @@ export const isUserNameTaken = enforcedCallable(async (data, context) => {
   await consumeInviteRateLimit(db, { scope: "user_name_check", userId: callerId });
 
   const excludeSelf = data?.excludingUserId === callerId;
-
-  const matches = await db.collection("users").where("userName", "==", userName).limit(2).get();
-  const taken = matches.docs.some((doc) => !(excludeSelf && doc.id === callerId));
+  const taken = await userNameHeldByAnotherAccount(db, userName, excludeSelf ? callerId : null);
   return { taken };
 });

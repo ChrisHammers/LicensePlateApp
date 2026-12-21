@@ -57,6 +57,12 @@ export const TRIP_INVITE_ALREADY_PARTICIPANT_REASON = "trip_invite_already_parti
  */
 export const TRIP_INVITE_FAMILY_ONLY_REASON = "trip_invite_family_only";
 
+/**
+ * `redeemShareCode` (family code): another player already holds the redeemer's exact user
+ * name; the redeemer must change it before joining (SRS L127, owner 2026-12-21).
+ */
+export const USER_NAME_TAKEN_REASON = "user_name_taken";
+
 /** Every reason this module defines, for parity checks against the app's table. */
 export const CALLABLE_REFUSAL_REASONS = [
   INVITE_NOT_PENDING_REASON,
@@ -69,4 +75,5 @@ export const CALLABLE_REFUSAL_REASONS = [
   ALREADY_FRIENDS_REASON,
   TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
   TRIP_INVITE_FAMILY_ONLY_REASON,
+  USER_NAME_TAKEN_REASON,
 ] as const;

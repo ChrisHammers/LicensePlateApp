@@ -83,6 +83,9 @@ enum CallableServerErrorText {
         // sendTripInvite: a child is on the trip (or is the sender) and the person invited
         // would break the family-only rule. The accept path's sentence is the one above.
         "trip_invite_family_only": "callable.error.trip_family_only_invite",
+        // redeemShareCode (family code): another player already has the redeemer's user name;
+        // change it, then enter the code again (SRS L127, owner 2026-12-21).
+        "user_name_taken": "callable.error.user_name_taken",
     ]
 
     /// The two reasons that predate the table keep their original condition on the code (and,

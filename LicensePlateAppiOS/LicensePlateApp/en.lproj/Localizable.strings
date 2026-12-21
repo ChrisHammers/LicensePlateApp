@@ -2051,6 +2051,7 @@
 "callable.error.already_friends" = "You're already friends with this player.";
 "callable.error.already_on_trip" = "This player is already on this trip.";
 "callable.error.trip_family_only_invite" = "This player can't be added to this trip. When a child is on a trip, everyone on it has to be in that child's family.";
+"callable.error.user_name_taken" = "Another player already has your username. Change it in your profile, then enter the code again.";
 
 /* Voice tab caption (SRS L11, 3 of 3): voice takes the English place names. */
 "voice.hint.place_names" = "Say the place name, for example 'New York' or 'British Columbia'.";

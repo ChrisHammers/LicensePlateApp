@@ -52,7 +52,11 @@ import {
   SHARE_REDEEM_MAX_PER_WINDOW,
   inviteRateLimitDocId,
 } from "./inviteRateLimitCore";
-import { SHARE_CODE_EXPIRED_REASON, SHARE_CODE_OWN_REASON } from "./callableRefusalReasons";
+import {
+  SHARE_CODE_EXPIRED_REASON,
+  SHARE_CODE_OWN_REASON,
+  USER_NAME_TAKEN_REASON,
+} from "./callableRefusalReasons";
 
 function db(): FakeFirestore {
   return holder.db as FakeFirestore;
@@ -584,5 +588,67 @@ describe("redeemShareCode refusal reasons", () => {
       details: { reason: SHARE_CODE_OWN_REASON },
     });
     expect(invitePaths()).toEqual([]);
+  });
+});
+
+describe("SRS L127: a family code is refused under a user name another player holds", () => {
+  const taken = {
+    code: "failed-precondition",
+    details: { reason: USER_NAME_TAKEN_REASON },
+  };
+
+  it("refuses a child whose name another player holds, and makes no invite", async () => {
+    db().seed("users/kid", { userName: "Outsider", isChildAccount: true });
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject(taken);
+    expect(invitePaths()).toEqual([]);
+  });
+
+  it("refuses an adult the same way, so the refusal says nothing about age", async () => {
+    db().seed("users/grownup", { userName: "Outsider" });
+    db().seed("users/kid", { userName: "Outsider", isChildAccount: true });
+    const adult = await redeem("grownup", "FAM111", "family").catch((e) => e);
+    const child = await redeem("kid", "FAM111", "family").catch((e) => e);
+    expect(adult).toMatchObject(taken);
+    expect(child).toMatchObject(taken);
+    expect(adult.message).toBe(child.message);
+    expect(invitePaths()).toEqual([]);
+  });
+
+  it("lets the same account join once it has renamed, with one invite", async () => {
+    db().seed("users/kid", { userName: "Outsider", isChildAccount: true });
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject(taken);
+    db().seed("users/kid", { userName: "KidNewName", isChildAccount: true });
+    await expect(redeem("kid", "FAM111", "family")).resolves.toMatchObject({ type: "family" });
+    const invites = invitePaths();
+    expect(invites).toHaveLength(1);
+    expect(db().store.get(invites[0])).toMatchObject({ toUserId: "kid", userName: "KidNewName" });
+  });
+
+  it("does not count the redeemer's own record", async () => {
+    await expect(redeem("kid", "FAM111", "family")).resolves.toMatchObject({ type: "family" });
+  });
+
+  it("leaves friend codes alone", async () => {
+    db().seed("users/twin", { userName: "Outsider" });
+    await expect(redeem("outsider", "FRD222", "friend")).resolves.toMatchObject({ type: "friend" });
+  });
+
+  it("does not refuse when the record has no name yet", async () => {
+    db().seed("users/kid", { isChildAccount: true });
+    await expect(redeem("kid", "FAM111", "family")).resolves.toMatchObject({ type: "family" });
+  });
+
+  it("refuses on the reuse path too, before a live invite is handed back", async () => {
+    db().seed("users/kid", { userName: "Outsider", isChildAccount: true });
+    db().seed("invites/live", {
+      type: "family",
+      familyId: "fam1",
+      fromUserId: "parent",
+      toUserId: "kid",
+      status: "pending",
+      expiresAt: Date.now() + 60_000,
+    });
+    await expect(redeem("kid", "FAM111", "family")).rejects.toMatchObject(taken);
+    expect(db().store.get("invites/live")).toMatchObject({ status: "pending", fromUserId: "parent" });
   });
 });

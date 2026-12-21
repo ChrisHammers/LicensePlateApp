@@ -2042,6 +2042,7 @@
 "callable.error.already_friends" = "Este jugador ya es tu amigo.";
 "callable.error.already_on_trip" = "Este jugador ya está en este viaje.";
 "callable.error.trip_family_only_invite" = "No se puede agregar a este jugador a este viaje. Cuando un menor está en un viaje, todas las personas del viaje tienen que ser de la familia de ese menor.";
+"callable.error.user_name_taken" = "Otro jugador ya tiene tu nombre de usuario. Cámbialo en tu perfil y luego vuelve a ingresar el código.";
 
 /* Voice tab caption (SRS L11, 3 of 3): voice takes the English place names. */
 "voice.hint.place_names" = "Di el nombre del lugar en inglés, por ejemplo, 'New York' o 'British Columbia'.";

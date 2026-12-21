@@ -205,6 +205,8 @@ struct CallableServerErrorTextTests {
         // Owner 2026-12-03 ("Codes for them make sense."): four refusals when an invite is sent.
         "recipient_friend_cap_reached", "already_friends",
         "trip_invite_already_participant", "trip_invite_family_only",
+        // SRS L127 (owner 2026-12-21): a family code under a user name another player holds.
+        "user_name_taken",
     ]
 
     private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))
@@ -224,6 +226,26 @@ struct CallableServerErrorTextTests {
         #expect(none == "callable.error.code_unusable")
         #expect(Set([expired, own, none]).count == 3)
         #expect(expired.localized != own.localized)
+    }
+
+    @Test func aTakenUserNameAtFamilyCodeEntryGetsItsOwnSentence() {
+        let key = CallableServerErrorText.messageKey(
+            code: .failedPrecondition, reason: "user_name_taken", callable: .redeemShareCode
+        )
+        #expect(key == "callable.error.user_name_taken")
+        #expect(key.localized != key)
+        #expect(key.localized != "This username is already taken. Please choose another.".localized)
+        // Not mistaken for a child restriction: a child sees the same sentence as an adult.
+        let error = NSError(
+            domain: FunctionsErrorDomain,
+            code: FunctionsErrorCode.failedPrecondition.rawValue,
+            userInfo: [FunctionsErrorDetailsKey: ["reason": "user_name_taken"]]
+        )
+        #expect(!ChildRestrictedModeService.isChildRestrictionRejection(error))
+        for isChild in [false, true] {
+            let shown = CallableServerErrorText.localized(error, callable: .redeemShareCode, isChildSession: isChild)
+            #expect(shown.localizedDescription == key.localized)
+        }
     }
 
     @Test func eachNewReasonGetsItsOwnSentenceOnTheCallableThatSendsIt() {

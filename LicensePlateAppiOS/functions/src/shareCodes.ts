@@ -14,7 +14,12 @@ import {
   isUnconsentedChildUserData,
 } from "./childAccountCore";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
-import { SHARE_CODE_EXPIRED_REASON, SHARE_CODE_OWN_REASON } from "./callableRefusalReasons";
+import {
+  SHARE_CODE_EXPIRED_REASON,
+  SHARE_CODE_OWN_REASON,
+  USER_NAME_TAKEN_REASON,
+} from "./callableRefusalReasons";
+import { userNameHeldByAnotherAccount } from "./userNameCheck";
 import {
   buildPendingRequestIdentity,
   timestampToMillis,
@@ -308,6 +313,35 @@ export const redeemShareCode = enforcedCallable(
     let auditClientMetadata = clientMetadata;
     if (codeData.type === "family") {
       const redeemerDoc = await db.collection("users").doc(userId).get();
+
+      // SRS L127 (owner 2026-12-21): nobody joins a family under a user name another player
+      // already holds. A child on a fresh install has no account until this code entry, so
+      // the name it typed was never checked; the app publishes the profile just before this
+      // call, so the read above has the name. Refused BEFORE any invite is made or reused;
+      // the app asks the player to change the name and enter the code again, and that retry
+      // writes the new name over the SAME `users/{uid}` (no second account while the phone
+      // keeps its sign-in). Every redeemer gets this refusal alike, adult or child, so it
+      // says nothing about age (FR-24); what it tells the caller, that their own name is
+      // held by someone, `isUserNameTaken` already answers to any signed-in caller. No name
+      // on the record (a best-effort publish that failed): not checked here.
+      //
+      // Known side effect, accepted by the owner (2026-12-21: "not worth worrying about the
+      // side affect but just marking it in comments"): until the refused child renames, or
+      // the nightly sweep deletes the unredeemed account after 7 days
+      // (`purgeExpiredProvisionalChildAccounts`), that record also holds the name, so the
+      // player who had it first is told "taken" if they sign up from a guest under it or
+      // rename away and back. Unconsented children are deliberately NOT left out of the name
+      // check for this: a child waiting for approval must keep its name.
+      const storedName = redeemerDoc.data()?.userName;
+      const redeemerName = typeof storedName === "string" ? storedName.trim() : "";
+      if (redeemerName && (await userNameHeldByAnotherAccount(db, redeemerName, userId))) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "Another player already has this user name",
+          { reason: USER_NAME_TAKEN_REASON }
+        );
+      }
+
       inviteeIdentity = buildPendingRequestIdentity(redeemerDoc.data());
       if (isUnconsentedChildUserData(redeemerDoc.data())) {
         auditClientMetadata = null;
