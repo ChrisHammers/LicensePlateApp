@@ -290,7 +290,7 @@
 "Share Code" = "Código de Compartir";
 "Enter share code" = "Ingresa el código de compartir";
 "Create a Family" = "Crear una Familia";
-"Create a family to add Scouts and track your trips together." = "Crea una familia para agregar Exploradores y rastrear tus viajes juntos.";
+"Create a family to add your family members and track your trips together." = "Crea una familia para agregar a tus familiares y rastrear tus viajes juntos.";
 "Family Name" = "Nombre de Familia";
 "Enter family name" = "Ingresa el nombre de la familia";
 "Create Family" = "Crear Familia";
@@ -1555,7 +1555,8 @@
 "family.child.remove_and_delete" = "Quitar y eliminar sus datos";
 "family.child.remove_choice_message" = "Al quitar a este menor se deja de enviarnos su actividad de juego y su perfil; su actividad de juego se queda en su dispositivo. Google sigue recibiendo informes de fallos y el identificador de instalación de la app, como indica la Política de privacidad. Su cuenta queda protegida y en pausa. Más adelante, el adulto que dio el consentimiento y lo confirmó por correo electrónico quizá todavía pueda revisar o eliminar los datos del menor en la app, y un padre, una madre o un tutor puede pedírnoslo (la sección 12 de la Política de privacidad indica cómo). O puedes eliminarlos ahora, lo cual no se puede deshacer.";
 "family.child.delete_family_children_message" = "¿Seguro que quieres eliminar esta familia? Esto no se puede deshacer. Las cuentas de los menores se conservan, protegidas y en pausa. Para revisar o eliminar los datos de un menor en la app, hazlo desde su fila de miembro antes de eliminar la familia; después, un padre, una madre o un tutor puede pedírnoslo (Política de privacidad, sección 12).";
-"family.child.age_out_none" = "Sin especificar";
+"family.child.age_out_month_placeholder" = "Mes";
+"family.child.age_out_year_placeholder" = "Año";
 "family.child.age_out_hint" = "Opcional. Se guarda como recordatorio para ti: nada cambia automáticamente.";
 "family.child.toggle_title" = "Este miembro es un menor (menos de 13 años, o menos de 14 en Quebec)";
 "family.child.toggle_hint" = "Activa el consentimiento de los padres para este miembro";

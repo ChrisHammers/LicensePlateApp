@@ -290,7 +290,7 @@
 "Share Code" = "Code de Partage";
 "Enter share code" = "Entrez le code de partage";
 "Create a Family" = "Créer une Famille";
-"Create a family to add Scouts and track your trips together." = "Créez une famille pour ajouter des Explorateurs et suivre vos voyages ensemble.";
+"Create a family to add your family members and track your trips together." = "Créez une famille pour ajouter les membres de votre famille et suivre vos voyages ensemble.";
 "Family Name" = "Nom de Famille";
 "Enter family name" = "Entrez le nom de la famille";
 "Create Family" = "Créer une Famille";
@@ -1555,7 +1555,8 @@
 "family.child.remove_and_delete" = "Retirer et supprimer ses données";
 "family.child.remove_choice_message" = "Retirer cet enfant arrête l'envoi de son activité de jeu et de son profil à nos serveurs; son activité de jeu reste sur son appareil. Google reçoit tout de même les rapports de plantage et l'identifiant d'installation de l'app, comme l'indique la Politique de confidentialité. Son compte reste protégé et en pause. Plus tard, l'adulte qui a donné le consentement et l'a confirmé par courriel pourrait encore consulter ou supprimer les données de l'enfant dans l'app, et un parent ou tuteur peut nous le demander (la section 12 de la Politique de confidentialité indique comment). Vous pouvez plutôt les supprimer maintenant, ce qui est irréversible.";
 "family.child.delete_family_children_message" = "Voulez-vous vraiment supprimer cette famille? Cette action est irréversible. Les comptes des enfants sont conservés, protégés et en pause. Pour consulter ou supprimer les données d'un enfant dans l'app, faites-le depuis sa ligne de membre avant de supprimer la famille; ensuite, un parent ou tuteur peut nous le demander (Politique de confidentialité, section 12).";
-"family.child.age_out_none" = "Non précisé";
+"family.child.age_out_month_placeholder" = "Mois";
+"family.child.age_out_year_placeholder" = "Année";
 "family.child.age_out_hint" = "Facultatif. Conservé comme rappel pour vous : rien ne change automatiquement.";
 "family.child.toggle_title" = "Ce membre est un enfant (moins de 13 ans, ou moins de 14 ans au Québec)";
 "family.child.toggle_hint" = "Active le consentement parental pour ce membre";

@@ -131,8 +131,9 @@ struct FamilyChildConsentBlock: View {
     private var monthPicker: some View {
         agePicker(
             selection: monthSelection,
+            placeholder: "family.child.age_out_month_placeholder".localized,
             valueText: selectedMonth.map { LocalizationHelper.monthName($0) }
-                ?? "family.child.age_out_none".localized
+                ?? "family.child.age_out_month_placeholder".localized
         ) {
             ForEach(ExpectedAgeOutYearOptions.monthOptions, id: \.self) { month in
                 Text(verbatim: LocalizationHelper.monthName(month))
@@ -144,7 +145,9 @@ struct FamilyChildConsentBlock: View {
     private var yearPicker: some View {
         agePicker(
             selection: yearSelection,
-            valueText: selectedYear.map { String($0) } ?? "family.child.age_out_none".localized
+            placeholder: "family.child.age_out_year_placeholder".localized,
+            valueText: selectedYear.map { String($0) }
+                ?? "family.child.age_out_year_placeholder".localized
         ) {
             ForEach(yearOptions, id: \.self) { year in
                 Text(verbatim: String(year)).tag(Int?.some(year))
@@ -155,13 +158,20 @@ struct FamilyChildConsentBlock: View {
     /// One half of the turns-13 pick. At accessibility text sizes the system menu picker
     /// draws its value on a single line and clips it, so the same picker is hosted in a
     /// `Menu` whose label wraps with the text (the chevron flows inline, taking no column).
+    ///
+    /// Seen on a simulator 2026-12-23: both halves said "Not specified", so nothing told
+    /// the month from the year, and in a `List` row each menu drew the picker's label
+    /// beside its value, so the title stood three times. An empty pick now says "Month" /
+    /// "Year" (the same names the teen's pick uses), for the eye and for VoiceOver, and
+    /// choosing it clears the pair; the labels are hidden (the title above names the pair).
     private func agePicker<Options: View>(
         selection: Binding<Int?>,
+        placeholder: String,
         valueText: String,
         @ViewBuilder options: () -> Options
     ) -> some View {
         let picker = Picker(ageOutLabel, selection: selection) {
-            Text("family.child.age_out_none".localized).tag(Int?.none)
+            Text(placeholder).tag(Int?.none)
             options()
         }
         return Group {
@@ -177,6 +187,7 @@ struct FamilyChildConsentBlock: View {
                 }
             } else {
                 picker
+                    .labelsHidden()
             }
         }
         .font(.system(.footnote, design: .rounded))
@@ -231,13 +242,13 @@ struct FamilyChildConsentBlock: View {
             VStack(alignment: .leading, spacing: 4) {
                 // Owner ruling 2026-08-27: full MONTH + YEAR ("since we track that").
                 // Two pickers compose one YYYYMM value; the draft holds `nil` until both
-                // are chosen, and choosing "Not specified" on either clears the pair.
+                // are chosen, and choosing "Month" or "Year" (the empty pick) clears the pair.
                 Text(ageOutLabel)
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(Color.Theme.primaryBlue)
 
                 // Side by side when they fit; stacked otherwise, where two menus in one row
-                // would squeeze "Not specified" into fragments that overrun the caption below.
+                // would squeeze their values into fragments that overrun the caption below.
                 agePickers
 
                 Text("family.child.age_out_hint".localized)

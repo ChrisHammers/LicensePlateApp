@@ -290,7 +290,7 @@
 "Share Code" = "Share Code";
 "Enter share code" = "Enter share code";
 "Create a Family" = "Create a Family";
-"Create a family to add Scouts and track your trips together." = "Create a family to add Scouts and track your trips together.";
+"Create a family to add your family members and track your trips together." = "Create a family to add your family members and track your trips together.";
 "Family Name" = "Family Name";
 "Enter family name" = "Enter family name";
 "Create Family" = "Create Family";
@@ -1585,7 +1585,8 @@
 "family.child.remove_and_delete" = "Remove & delete their data";
 "family.child.remove_choice_message" = "Removing this child stops sending their play and profile to us; their play stays on their device. Google still receives crash reports and the app-install identifier, as the Privacy Policy says. Their account stays protected and paused. Later, the adult who gave consent and confirmed it by email may still be able to review or delete the child's data in the app, and a parent or guardian can ask us (Privacy Policy section 12 says how). Or you can delete it now, which cannot be undone.";
 "family.child.delete_family_children_message" = "Are you sure you want to delete this family? This cannot be undone. Children's accounts are kept, protected and paused. To review or delete a child's data in the app, do it from their member row before you delete the family; after that, a parent or guardian can ask us (Privacy Policy section 12).";
-"family.child.age_out_none" = "Not specified";
+"family.child.age_out_month_placeholder" = "Month";
+"family.child.age_out_year_placeholder" = "Year";
 "family.child.age_out_hint" = "Optional. Kept as a reminder for you — nothing changes automatically.";
 "family.child.toggle_title" = "This member is a child (under 13, or under 14 in Quebec)";
 "family.child.toggle_hint" = "Turns on parental consent for this member";
