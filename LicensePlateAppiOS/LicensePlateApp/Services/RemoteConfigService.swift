@@ -31,7 +31,7 @@ struct RemoteConfigDefaultsProvider: RemoteConfigValueProviding {
              .quickSoloSplashDelayMs:
             return int(for: key) != 0
         case .progressionRewardsPresentationV1, .progressionCatalogPresentationV1, .progressionCatalogXpToastV1,
-             .appUpdatePolicyV1:
+             .appUpdatePolicyV1, .legalPrivacyPolicyV1, .legalTermsOfServiceV1, .legalSafeDrivingV1:
             return !string(for: key).isEmpty
         }
     }
@@ -56,7 +56,7 @@ struct RemoteConfigDefaultsProvider: RemoteConfigValueProviding {
         case .returnStreakReminderEnabled:
             return 0
         case .progressionRewardsPresentationV1, .progressionCatalogPresentationV1, .progressionCatalogXpToastV1,
-             .appUpdatePolicyV1:
+             .appUpdatePolicyV1, .legalPrivacyPolicyV1, .legalTermsOfServiceV1, .legalSafeDrivingV1:
             return string(for: key).isEmpty ? 0 : 1
         }
     }
@@ -64,7 +64,7 @@ struct RemoteConfigDefaultsProvider: RemoteConfigValueProviding {
     func string(for key: RemoteConfigService.Key) -> String {
         switch key {
         case .progressionRewardsPresentationV1, .progressionCatalogPresentationV1, .progressionCatalogXpToastV1,
-             .appUpdatePolicyV1:
+             .appUpdatePolicyV1, .legalPrivacyPolicyV1, .legalTermsOfServiceV1, .legalSafeDrivingV1:
             return ""
         default:
             return ""
@@ -94,6 +94,11 @@ final class RemoteConfigService: ObservableObject, RemoteConfigValueProviding {
         case quickSoloFirstSessionEnabled = "quick_solo_first_session_enabled"
         case quickSoloSplashDelayMs = "quick_solo_splash_delay_ms"
         case appUpdatePolicyV1 = "app_update_policy_v1"
+        /// SRS L133: a newer Privacy Policy, Terms of Service or Safe Driving text as one JSON
+        /// document each (`LegalDocumentProvider`). Empty: the compiled text is shown.
+        case legalPrivacyPolicyV1 = "legal_privacy_policy_v1"
+        case legalTermsOfServiceV1 = "legal_terms_of_service_v1"
+        case legalSafeDrivingV1 = "legal_safe_driving_v1"
     }
 
     static let shared = RemoteConfigService()
@@ -117,7 +122,17 @@ final class RemoteConfigService: ObservableObject, RemoteConfigValueProviding {
 
     private init() {}
 
+    /// SRS L133: hands the customer texts to `LegalDocumentProvider`. Called before the
+    /// fetch with the values Remote Config kept from the last run (so a newer text is shown
+    /// offline and while the fetch is still on its way), and again after it.
+    private func refreshLegalDocuments() {
+        for kind in LegalDocumentKind.allCases {
+            LegalDocumentProvider.shared.refresh(kind: kind, json: string(for: kind.remoteConfigKey))
+        }
+    }
+
     func fetchAndActivate() async {
+        refreshLegalDocuments()
         #if canImport(FirebaseRemoteConfig)
         do {
             _ = try await remoteConfig.fetchAndActivate()
@@ -136,6 +151,7 @@ final class RemoteConfigService: ObservableObject, RemoteConfigValueProviding {
             presentationOverrideJSON: string(for: .progressionCatalogPresentationV1),
             xpToastOverrideJSON: string(for: .progressionCatalogXpToastV1)
         )
+        refreshLegalDocuments()
     }
 
     func bool(for key: Key) -> Bool {
@@ -199,7 +215,10 @@ final class RemoteConfigService: ObservableObject, RemoteConfigValueProviding {
             Key.progressionCatalogXpToastV1.rawValue: defaults.string(for: .progressionCatalogXpToastV1) as NSString,
             Key.quickSoloFirstSessionEnabled.rawValue: defaults.bool(for: .quickSoloFirstSessionEnabled) as NSNumber,
             Key.quickSoloSplashDelayMs.rawValue: defaults.int(for: .quickSoloSplashDelayMs) as NSNumber,
-            Key.appUpdatePolicyV1.rawValue: defaults.string(for: .appUpdatePolicyV1) as NSString
+            Key.appUpdatePolicyV1.rawValue: defaults.string(for: .appUpdatePolicyV1) as NSString,
+            Key.legalPrivacyPolicyV1.rawValue: defaults.string(for: .legalPrivacyPolicyV1) as NSString,
+            Key.legalTermsOfServiceV1.rawValue: defaults.string(for: .legalTermsOfServiceV1) as NSString,
+            Key.legalSafeDrivingV1.rawValue: defaults.string(for: .legalSafeDrivingV1) as NSString
         ]
     }
 }

@@ -516,11 +516,19 @@ enum FamilyChildStatusPayload {
         Bundle.main.preferredLocalizations.first
     }
 
+    /// SRS L133: the dates of the Privacy Policy and the Terms of Service this device shows
+    /// (a published text's date, else the compiled text's), sent beside the scopes so the
+    /// consent record names the text the adult could read. The server reads it leniently
+    /// (`resolveConsentPolicyVersions`): a date it cannot accept is replaced by its own.
+    static let shownPolicyVersionsField = "shownPolicyVersions"
+
     private static func addingConsentScopeFields(
         to payload: [String: Any],
-        appLocalization: String?
+        appLocalization: String?,
+        shownPolicyVersions: [String: String] = LegalDocumentProvider.shared.shownPolicyVersions
     ) -> [String: Any] {
         var payload = payload
+        payload[shownPolicyVersionsField] = shownPolicyVersions
         payload[consentScopesField] = ConsentScopeCatalog.launchSelection.map(\.rawValue)
         payload[consentTextVersionField] = ConsentScopeCatalog.consentTextVersion
         payload[noticeLanguageField] = noticeLanguage(forLocalization: appLocalization)

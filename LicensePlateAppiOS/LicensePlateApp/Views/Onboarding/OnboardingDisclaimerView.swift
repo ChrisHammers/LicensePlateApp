@@ -106,9 +106,54 @@ struct SafeDrivingPolicyBody: View {
     /// Onboarding shows the "By continuing…" acknowledgement; Help & About's read-only
     /// Safe Driving Guidelines page leaves it out.
     var showsAcknowledgement: Bool = true
+    /// SRS L133: a published text shown in place of the compiled one. `nil` (every real
+    /// entry point) asks `LegalDocumentProvider`; previews pass a sample.
+    var publishedTextOverride: LegalDocumentText? = nil
+
+    private var publishedText: LegalDocumentText? {
+        publishedTextOverride ?? LegalDocumentProvider.shared.text(for: .safeDriving)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let publishedText {
+                publishedSections(publishedText)
+            } else {
+                compiledText
+            }
+
+            if showsAcknowledgement {
+                acknowledgement
+            }
+        }
+    }
+
+    /// The published text: the first title is the heading, later titles lead a group.
+    @ViewBuilder
+    private func publishedSections(_ text: LegalDocumentText) -> some View {
+        ForEach(Array(text.sections.enumerated()), id: \.element.id) { index, section in
+            VStack(alignment: .leading, spacing: 8) {
+                if !section.title.isEmpty {
+                    Text(section.title)
+                        .font(.system(index == 0 ? .title3 : .body, design: .rounded))
+                        .fontWeight(index == 0 ? .bold : .semibold)
+                        .foregroundStyle(Color.Theme.primaryBlue)
+                        .accessibilityAddTraits(index == 0 ? .isHeader : [])
+                }
+                if !section.body.isEmpty {
+                    Text(section.body)
+                        .font(.system(.body, design: .rounded))
+                        .foregroundStyle(Color.Theme.softBrown)
+                }
+                ForEach(section.bullets, id: \.self) { item in
+                    bullet(text: item)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var compiledText: some View {
             Text("Keep Road Trips Fun — And Safe".localized)
                 .font(.system(.title3, design: .rounded))
                 .fontWeight(.bold)
@@ -136,8 +181,9 @@ struct SafeDrivingPolicyBody: View {
             Text("Nothing in RoadTrip Royale is worth risking your safety. Missing a license plate is always better than missing what's happening on the road.".localized)
                 .font(.system(.body, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
+    }
 
-            if showsAcknowledgement {
+    private var acknowledgement: some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("By continuing, you acknowledge that you are responsible for using the app safely.".localized)
                     .font(.system(.caption, design: .rounded))
@@ -167,17 +213,19 @@ struct SafeDrivingPolicyBody: View {
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
             }
-            }
-        }
     }
 
     private func bullet(_ key: String) -> some View {
+        bullet(text: key.localized)
+    }
+
+    private func bullet(text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text("•")
                 .font(.system(.body, design: .rounded))
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .accessibleDecorative()
-            Text(key.localized)
+            Text(text)
                 .font(.system(.body, design: .rounded))
                 .foregroundStyle(Color.Theme.softBrown)
                 .frame(maxWidth: .infinity, alignment: .leading)

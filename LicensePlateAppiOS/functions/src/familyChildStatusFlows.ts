@@ -270,6 +270,8 @@ export async function setFamilyMemberChildStatusFlow(
     /** F-21: required on isChild:true (validated before any write). */
     consentScopes?: unknown;
     consentTextVersion?: unknown;
+    /** SRS L133: the policy dates the captain's device showed (lenient; see `resolveConsentPolicyVersions`). */
+    shownPolicyVersions?: unknown;
     /** F-21 slice 6: the captain's app language for the guardian's notices (lenient: anything but es / fr is en). */
     noticeLanguage?: unknown;
     /** SRS L125: "teen" | "adult", and the month the member turns 18 for "teen". */
@@ -476,6 +478,7 @@ export async function setFamilyMemberChildStatusFlow(
       expectedAgeOutYearMonth: decision.expectedAgeOutYearMonth,
       scopeVector: buildScopeVector(decision.consentScopes),
       consentTextVersion: decision.consentTextVersion,
+      shownPolicyVersions: input.shownPolicyVersions,
       noticeLanguage: resolveConsentNoticeLanguage(input.noticeLanguage),
     });
 

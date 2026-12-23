@@ -68,7 +68,7 @@ import {
   AUDIT_PARENTAL_CONSENT_GRANTED,
   CONSENT_NOTICE_TEXT_VERSION,
   CONSENT_SCOPE_CATALOG,
-  CONSENT_POLICY_VERSIONS,
+  resolveConsentPolicyVersions,
   buildConsentGrantedMetadata,
   consentMetadataPiiViolations,
   sanitizedChildLinkedPlatforms,
@@ -176,6 +176,11 @@ export interface CreateConsentRequestInput {
    * written in (the captain's app language, already resolved). English when absent.
    */
   noticeLanguage?: ConsentNoticeLanguage;
+  /**
+   * SRS L133: the policy dates the captain's device showed, as the app sent them
+   * (unvalidated; `resolveConsentPolicyVersions` decides). Absent: the server's labels.
+   */
+  shownPolicyVersions?: unknown;
   nowMillis?: number;
 }
 
@@ -240,7 +245,7 @@ export async function createConsentRequestForApproval(
     scopeVector: input.scopeVector,
     consentTextVersion: input.consentTextVersion,
     noticeTextVersion: CONSENT_NOTICE_TEXT_VERSION,
-    policyVersions: { ...CONSENT_POLICY_VERSIONS },
+    policyVersions: resolveConsentPolicyVersions(input.shownPolicyVersions, now),
   };
 
   const live = await db
@@ -347,6 +352,8 @@ export async function createMemberFlagConsentRequest(
     scopeVector: ConsentScopeVector;
     consentTextVersion: string;
     noticeLanguage?: ConsentNoticeLanguage;
+    /** SRS L133: see `CreateConsentRequestInput.shownPolicyVersions`. */
+    shownPolicyVersions?: unknown;
     nowMillis?: number;
   }
 ): Promise<CreateConsentRequestResult> {

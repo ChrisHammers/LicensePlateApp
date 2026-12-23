@@ -1673,6 +1673,50 @@ describe("F-21: a live request is reused only for identical evidence", () => {
     });
   });
 
+  it("SRS L133: a new request stores the policy date the captain's device showed", async () => {
+    // Today (UTC): never older than a label, never later than tomorrow.
+    const shownDay = new Date().toISOString().slice(0, 10);
+    const result = await createConsentRequestForApproval(db() as never, {
+      familyId: "famR",
+      childUserId: "kid",
+      joinRequestId: "row1",
+      guardianUid: "captain",
+      guardianRole: "creator",
+      guardianEmail: "captain@example.com",
+      newRole: "scout",
+      childUserName: "Speedy",
+      scopeVector: buildScopeVector(["core"]),
+      consentTextVersion: CONSENT_TEXT_VERSION,
+      shownPolicyVersions: { privacyPolicy: shownDay, termsOfService: "1999-01-01" },
+    });
+    expect(db().store.get(`${CONSENT_REQUESTS_COLLECTION}/${result.requestId}`)).toMatchObject({
+      policyVersions: {
+        privacyPolicy: shownDay,
+        // Older than the label: the server's own label is kept.
+        termsOfService: CONSENT_POLICY_VERSIONS.termsOfService,
+      },
+    });
+  });
+
+  it("SRS L133: a device showing the compiled texts still reuses the live request", async () => {
+    seedLive("same", launchEvidence());
+    await expect(
+      createConsentRequestForApproval(db() as never, {
+        familyId: "famR",
+        childUserId: "kid",
+        joinRequestId: "row1",
+        guardianUid: "captain",
+        guardianRole: "creator",
+        guardianEmail: "captain@example.com",
+        newRole: "scout",
+        childUserName: "Speedy",
+        scopeVector: buildScopeVector(["core"]),
+        consentTextVersion: CONSENT_TEXT_VERSION,
+        shownPolicyVersions: { ...CONSENT_POLICY_VERSIONS },
+      })
+    ).resolves.toEqual({ requestId: "same", reusedExisting: true });
+  });
+
   it("the predicate ignores key order (Firestore maps are unordered)", () => {
     const reordered = {
       ...launchEvidence(),

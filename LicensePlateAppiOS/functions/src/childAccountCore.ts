@@ -118,6 +118,34 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * SRS L133: the policy dates a consent record carries. The app can show a Privacy Policy or
+ * Terms of Service published in Remote Config after this build (`LegalDocumentProvider`),
+ * and sends the dates of the texts its device shows as `shownPolicyVersions`. A date is
+ * taken only when it is a real `YYYY-MM-DD` day, not older than the label above (a
+ * published text is always newer than the compiled one) and not later than tomorrow (UTC;
+ * the phone's day can be ahead of the server's). Anything else, a missing value included,
+ * keeps the label above: lenient on purpose, a consent is never refused over this field.
+ * Pure.
+ */
+export function resolveConsentPolicyVersions(
+  shown: unknown,
+  nowMillis: number
+): Record<string, string> {
+  const resolved: Record<string, string> = { ...CONSENT_POLICY_VERSIONS };
+  if (typeof shown !== "object" || shown === null || Array.isArray(shown)) return resolved;
+  const latest = new Date(nowMillis + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  for (const key of Object.keys(CONSENT_POLICY_VERSIONS)) {
+    const value = (shown as Record<string, unknown>)[key];
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) continue;
+    const parsed = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) continue;
+    if (value < CONSENT_POLICY_VERSIONS[key] || value > latest) continue;
+    resolved[key] = value;
+  }
+  return resolved;
+}
+
+/**
  * SHA-256 hex digests of the live Terms of Service and Privacy Policy text in English,
  * Spanish and French (`policyTextLock.test.ts` says exactly which strings). The test
  * recomputes them on every run, so no sentence of either policy can change unnoticed.

@@ -834,10 +834,35 @@ struct TermsView: View {
         "2. Eligibility and Age Requirements".localized
     }
 
+    /// SRS L133: a published text shown in place of the compiled one. `nil` (every real
+    /// entry point) asks `LegalDocumentProvider`; previews pass a sample.
+    var publishedTextOverride: LegalDocumentText? = nil
+
+    private var publishedText: LegalDocumentText? {
+        publishedTextOverride ?? LegalDocumentProvider.shared.text(for: .termsOfService)
+    }
+
     private struct TermsSection: Identifiable {
-        var id: String { title }
+        let id: String
         let title: String
         let body: String
+
+        init(title: String, body: String) {
+            self.id = title
+            self.title = title
+            self.body = body
+        }
+
+        init(_ published: LegalDocumentSection) {
+            self.id = published.scrollId
+            self.title = published.title
+            self.body = published.bodyWithBullets
+        }
+    }
+
+    /// The published text when the device holds a newer one, else the compiled text.
+    private var shownSections: [TermsSection] {
+        publishedText?.sections.map(TermsSection.init) ?? sections
     }
 
     private var sections: [TermsSection] {
@@ -948,11 +973,17 @@ struct TermsView: View {
                             .foregroundStyle(Color.Theme.primaryBlue)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text("Last updated: December 20, 2026".localized)
-                            .font(.system(.caption, design: .rounded))
-                            .foregroundStyle(Color.Theme.softBrown)
+                        Group {
+                            if let lastUpdated = publishedText?.lastUpdated {
+                                Text(lastUpdated)
+                            } else {
+                                Text("Last updated: December 20, 2026".localized)
+                            }
+                        }
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundStyle(Color.Theme.softBrown)
 
-                        ForEach(sections) { section in
+                        ForEach(shownSections) { section in
                             Text(section.title)
                                 .font(.system(.headline, design: .rounded))
                                 .fontWeight(.semibold)
@@ -970,7 +1001,11 @@ struct TermsView: View {
                 }
                 .onAppear {
                     guard let scrollToSectionTitle else { return }
-                    proxy.scrollTo(scrollToSectionTitle, anchor: .top)
+                    // A published text names the section by anchor: its title may differ.
+                    let target = publishedText == nil
+                        ? scrollToSectionTitle
+                        : LegalDocumentAnchor.termsEligibility
+                    proxy.scrollTo(target, anchor: .top)
                 }
             }
         }
@@ -1046,12 +1081,33 @@ struct PrivacyView: View {
         "12. Children".localized
     }
 
+    /// SRS L133: see `TermsView.publishedTextOverride`.
+    var publishedTextOverride: LegalDocumentText? = nil
+
+    private var publishedText: LegalDocumentText? {
+        publishedTextOverride ?? LegalDocumentProvider.shared.text(for: .privacyPolicy)
+    }
+
     struct PolicySection: Identifiable {
-        var id: String { anchor?.rawValue ?? title }
+        var id: String { publishedScrollId ?? anchor?.rawValue ?? title }
         let title: String
         let body: String
         /// Set on the section 12 subsections only; it is their scroll id.
         var anchor: ConsentScopePolicyAnchor? = nil
+        /// SRS L133: the scroll id of a section of a published text.
+        var publishedScrollId: String? = nil
+    }
+
+    /// The published text when the device holds a newer one, else the compiled text.
+    private var shownSections: [PolicySection] {
+        guard let publishedText else { return Self.sections }
+        return publishedText.sections.map { section in
+            PolicySection(
+                title: section.title,
+                body: section.bodyWithBullets,
+                publishedScrollId: section.scrollId
+            )
+        }
     }
 
     /// One section 12 subsection per consent scope, in catalog order. Semantic keys rather
@@ -1167,11 +1223,11 @@ struct PrivacyView: View {
                             .foregroundStyle(Color.Theme.primaryBlue)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text(Self.lastUpdatedKey.localized)
+                        Text(publishedText?.lastUpdated ?? Self.lastUpdatedKey.localized)
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(Color.Theme.softBrown)
 
-                        ForEach(Self.sections) { section in
+                        ForEach(shownSections) { section in
                             Text(section.title)
                                 .font(.system(.headline, design: .rounded))
                                 .fontWeight(.semibold)
@@ -1191,7 +1247,11 @@ struct PrivacyView: View {
                     if let scrollToAnchor {
                         proxy.scrollTo(scrollToAnchor.rawValue, anchor: .top)
                     } else if let scrollToSectionTitle {
-                        proxy.scrollTo(scrollToSectionTitle, anchor: .top)
+                        // A published text names the section by anchor: its title may differ.
+                        let target = publishedText == nil
+                            ? scrollToSectionTitle
+                            : LegalDocumentAnchor.privacyChildren
+                        proxy.scrollTo(target, anchor: .top)
                     }
                 }
             }
@@ -1247,6 +1307,39 @@ struct PrivacyView: View {
 #Preview("Privacy Policy") {
     NavigationStack {
         PrivacyView()
+    }
+}
+
+#Preview("Terms of Service — published text") {
+    NavigationStack {
+        TermsView(publishedTextOverride: LegalDocumentText(
+            lastUpdated: "Last updated: January 15, 2027",
+            sections: [
+                LegalDocumentSection(id: "1", title: "1. Acceptance of These Terms", body: "A published text replaces the compiled one."),
+                LegalDocumentSection(id: "2", anchor: LegalDocumentAnchor.termsEligibility, title: "2. Eligibility and Age Requirements", body: "You must be at least 13 years old.", bullets: ["First point.", "Second point."]),
+            ]
+        ))
+    }
+}
+
+#Preview("Safe Driving Guidelines — published text") {
+    NavigationStack {
+        ScrollView {
+            SafeDrivingPolicyBody(
+                onShowTerms: {},
+                onShowPrivacy: {},
+                showsAcknowledgement: false,
+                publishedTextOverride: LegalDocumentText(
+                    lastUpdated: nil,
+                    sections: [
+                        LegalDocumentSection(id: "intro", title: "Keep Road Trips Fun — And Safe", body: "A published text replaces the compiled one."),
+                        LegalDocumentSection(id: "driver", title: "If you're the driver:", bullets: ["Let a passenger handle the app.", "Pull over safely first."]),
+                        LegalDocumentSection(id: "closing", body: "Nothing in the game is worth risking your safety."),
+                    ]
+                )
+            )
+            .padding()
+        }
     }
 }
 

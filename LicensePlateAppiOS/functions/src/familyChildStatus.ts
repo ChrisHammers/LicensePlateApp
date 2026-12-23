@@ -63,6 +63,7 @@ export const setFamilyMemberChildStatus = enforcedCallable(async (data, context)
     expectedAgeOutYearMonth: data?.expectedAgeOutYearMonth,
     consentScopes: data?.consentScopes,
     consentTextVersion: data?.consentTextVersion,
+    shownPolicyVersions: data?.shownPolicyVersions,
     noticeLanguage: data?.noticeLanguage,
     // SRS L125: "Set as a teen" / "Set as an adult", and the child correction to a teen.
     ageGroup: data?.ageGroup,

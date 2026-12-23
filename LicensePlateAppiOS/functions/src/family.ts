@@ -1004,6 +1004,8 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
           expectedAgeOutYearMonth: childDecision.expectedAgeOutYearMonth,
           scopeVector: buildScopeVector(childDecision.consentScopes),
           consentTextVersion: childDecision.consentTextVersion,
+          // SRS L133: the policy dates the captain's device showed (read leniently).
+          shownPolicyVersions: data?.shownPolicyVersions,
           // F-21 slice 6: the captain's app language for the guardian's notices; read
           // leniently (absent or unknown is English, never a refusal).
           noticeLanguage: resolveConsentNoticeLanguage(data?.noticeLanguage),
