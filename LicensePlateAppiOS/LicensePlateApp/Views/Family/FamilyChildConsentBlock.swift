@@ -193,14 +193,17 @@ struct FamilyChildConsentBlock: View {
                         .frame(minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel(ageOutLabel)
+                .accessibilityValue(valueText)
             } else {
+                // The menu picker reads its own label and its chosen value: a label and a
+                // value set here as well made VoiceOver say the title twice, then the
+                // value twice (seen in the accessibility tree, 2026-12-23).
                 picker
                     .labelsHidden()
             }
         }
         .font(.system(.footnote, design: .rounded))
-        .accessibilityLabel(ageOutLabel)
-        .accessibilityValue(valueText)
         .accessibilityHint(ageOutHint)
     }
 
