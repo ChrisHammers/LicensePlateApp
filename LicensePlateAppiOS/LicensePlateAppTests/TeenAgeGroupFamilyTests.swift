@@ -85,7 +85,7 @@ struct FamilyAgeGroupControlTests {
 struct TeenApprovalChoiceTests {
     private let now = 202612
 
-    /// Owner 2026-12-23 ("the same as a child"): a Wayfinder requester gets all three, as a
+    /// Owner 2026-12-23 ("the same as a child"): a teen requester gets all three, as a
     /// child does; only an adult requester is not offered their own group.
     @Test func onlyAnAdultRequestersOwnGroupIsNotOffered() {
         #expect(ChildApprovalPolicy.offeredChoices(state: .notChild, requesterIsTeen: true) == [.child, .teen, .adult])
@@ -110,8 +110,8 @@ struct TeenApprovalChoiceTests {
         )
         #expect(payload["ageGroup"] as? String == "adult")
         #expect(payload["correctionReason"] as? String == "flag_set_in_error")
-        // Owner 2026-12-23: the answer is required, as a readable Wayfinder's is; "A
-        // Wayfinder" keeps the group: no month, and the approval sends no group (a server
+        // Owner 2026-12-23: the answer is required, as a readable teen's is; "A
+        // teen" keeps the group: no month, and the approval sends no group (a server
         // refusal re-reads the row).
         #expect(!ChildApprovalPolicy.isAnswerOptional(state: .unknown, requesterIsTeen: true))
         #expect(!ChildApprovalPolicy.canApprove(state: .unknown, draft: .initial(for: .unknown), requesterIsTeen: true, currentYearMonth: now))
@@ -134,7 +134,7 @@ struct TeenApprovalChoiceTests {
         #expect(TeenDeclarationPolicy.currentYearMonth(earlyUTC) == 202701)
     }
 
-    /// Owner 2026-12-23 ("the same as a child"): a Wayfinder requester's answer is required,
+    /// Owner 2026-12-23 ("the same as a child"): a teen requester's answer is required,
     /// as a child requester's is; only an adult requester's is optional.
     @Test func onlyAnAdultRequestersAnswerIsOptional() {
         #expect(ChildApprovalPolicy.isAnswerOptional(state: .notChild, requesterIsTeen: false))
@@ -143,7 +143,7 @@ struct TeenApprovalChoiceTests {
         #expect(!ChildApprovalPolicy.isAnswerOptional(state: .alreadyChild, requesterIsTeen: true), "child wins")
         #expect(!ChildApprovalPolicy.isAnswerOptional(state: .unknown, requesterIsTeen: false))
         #expect(!ChildApprovalPolicy.canApprove(state: .unknown, draft: .initial(for: .unknown), requesterIsTeen: false, currentYearMonth: now))
-        // No answer approves an adult requester (they stay an adult), never a Wayfinder.
+        // No answer approves an adult requester (they stay an adult), never a teen.
         #expect(ChildApprovalPolicy.canApprove(state: .notChild, draft: .initial(for: .notChild), requesterIsTeen: false, currentYearMonth: now))
         #expect(!ChildApprovalPolicy.canApprove(state: .notChild, draft: .initial(for: .notChild), requesterIsTeen: true, currentYearMonth: now))
         #expect(ChildApprovalDraft.initial(for: .notChild).selectedChoice(state: .notChild) == nil)
@@ -294,7 +294,7 @@ struct TeenApprovalViewModelTests {
         world.requesterIsTeen = true
         let (vm, request) = try await make(world)
         #expect(vm.offeredAgeGroupChoices(for: request) == [.child, .teen, .adult])
-        #expect(!vm.canApprove(request: request), "a Wayfinder requester answers, as a child requester does")
+        #expect(!vm.canApprove(request: request), "a teen requester answers, as a child requester does")
 
         vm.setAgeGroupChoice(.adult, for: request)
         #expect(!vm.canApprove(request: request))
@@ -346,10 +346,10 @@ struct TeenApprovalViewModelTests {
         #expect(!vm.canApprove(request: request), "a child answer needs the consent boxes")
     }
 
-    /// Owner 2026-12-23 ("the same as a child"): a Wayfinder requester's "A Wayfinder" is
+    /// Owner 2026-12-23 ("the same as a child"): a teen requester's "A teen" is
     /// the answer that keeps the group: no month is asked and none is sent (another month is
     /// a change the server holds to the clear rules), and the answer cannot be cleared.
-    @Test func aWayfinderRequesterKeepsTheirGroupByAnsweringAWayfinder() async throws {
+    @Test func aTeenRequesterKeepsTheirGroupByAnsweringATeen() async throws {
         let world = World()
         world.requesterIsTeen = true
         let (vm, request) = try await make(world)

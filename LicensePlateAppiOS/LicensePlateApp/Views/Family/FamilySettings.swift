@@ -820,7 +820,8 @@ struct FamilyMemberSettingsRow: View {
         FamilyMemberRolePresentation.make(
             role: member.roleEnum,
             memberUserId: member.userId,
-            familyCreatorId: familyCreatorId
+            familyCreatorId: familyCreatorId,
+            isChild: isChild
         )
     }
 

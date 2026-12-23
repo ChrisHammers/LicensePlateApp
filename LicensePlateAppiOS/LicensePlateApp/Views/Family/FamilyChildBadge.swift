@@ -18,7 +18,7 @@ struct FamilyChildBadge: View {
 
 /// SRS L125 v2 (owner 2026-12-22): "Teen" beside "Child", from the server-written
 /// `members/{uid}.isTeen`. Same look and the same rule: icon and text, hidden from
-/// VoiceOver (the row says "Wayfinder account" in its own label, as it says
+/// VoiceOver (the row says "Teen account" in its own label, as it says
 /// "Child account" for a child).
 struct FamilyTeenBadge: View {
     var body: some View {

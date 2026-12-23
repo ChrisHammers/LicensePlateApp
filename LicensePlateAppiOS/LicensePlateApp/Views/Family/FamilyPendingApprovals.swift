@@ -371,7 +371,7 @@ struct PendingApprovalRow: View {
     /// FR-1 / SRS L125 v2: "Is this member a child, a teen, or an adult?" and the block the
     /// answer opens. FR-25: when the target is already flagged — or could not be read at
     /// all — the notice says so and an answer is required, because the server refuses a
-    /// silent approval. A Wayfinder requester gets the same: their notice, and an answer
+    /// silent approval. A teen requester gets the same: their notice, and an answer
     /// before Approve (owner 2026-12-23). Only an adult requester's answer is optional: no
     /// answer keeps them an adult.
     @ViewBuilder
@@ -444,20 +444,20 @@ struct PendingApprovalRow: View {
         // SRS L102: while a flagged target cannot be cleared here, the notice says what is
         // left (approve as a child, or decline) instead of asking for a yes/no.
         let isDeclaredOnly = isSticky && !ChildApprovalPolicy.allowsClearAtApproval
-        // SRS L125 v2 (owner 2026-12-23: "the same as a child"): a Wayfinder requester gets
-        // the same notice, in Wayfinder words, with the badge's icon.
-        let isWayfinder = ChildApprovalPolicy.requesterGroup(
+        // SRS L125 v2 (owner 2026-12-23: "the same as a child"): a teen requester gets
+        // the same notice, in teen words, with the badge's icon.
+        let isTeenRequester = ChildApprovalPolicy.requesterGroup(
             state: childTargetState,
             requesterIsTeen: requesterIsTeen
         ) == .teen
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: isWayfinder ? "figure.walk" : isSticky ? "figure.child" : "questionmark.circle")
+            Image(systemName: isTeenRequester ? "figure.walk" : isSticky ? "figure.child" : "questionmark.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .accessibleDecorative()
             VStack(alignment: .leading, spacing: 4) {
                 Text(
-                    (isWayfinder
+                    (isTeenRequester
                         ? "family.teen.sticky_notice_title"
                         : isDeclaredOnly
                         ? "family.child.declared_notice_title"
@@ -469,7 +469,7 @@ struct PendingApprovalRow: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 Text(
-                    (isWayfinder
+                    (isTeenRequester
                         ? "family.teen.sticky_notice_body"
                         : isDeclaredOnly
                         ? "family.child.declared_notice_body"
@@ -504,10 +504,10 @@ struct PendingApprovalRow: View {
     /// contrast purposes): white on the chosen fill and the theme blue on the card both clear
     /// 3:1 in light and dark, as does the unchosen tile's full-strength border.
     ///
-    /// SRS L125 v2: three answers ("A child", "A Wayfinder", "An adult"), one tile each, the
+    /// SRS L125 v2: three answers ("A child", "A teen", "An adult"), one tile each, the
     /// same tile; an adult requester is not offered "An adult", and only their answer is
     /// optional (tapping the chosen tile again clears it; the caption says what no answer
-    /// does). A Wayfinder requester's "A Wayfinder" keeps their group.
+    /// does). A teen requester's "A teen" keeps their group.
     private var explicitChoicePicker: some View {
         let isOptional = ChildApprovalPolicy.isAnswerOptional(state: childTargetState, requesterIsTeen: requesterIsTeen)
         return VStack(alignment: .leading, spacing: 8) {

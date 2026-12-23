@@ -128,7 +128,7 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
 export const TERMS_OF_SERVICE_TEXT_HASH =
   "1b1e080e5029efbe61fbf42958094dbd931b87731edaa99699203cf1f82f37f3";
 export const PRIVACY_POLICY_TEXT_HASH =
-  "0477842b7d762446baaea92cf3f12c3ff3cbf0a4d61d64559fe552c7a47fa2b9";
+  "00634ac3c768b5ea03490f6fd989c8a82f6b872b673d519bf752fada3ff9f11a";
 
 /**
  * SHA-256 hex digest of the app-shown consent text that CONSENT_TEXT_VERSION covers

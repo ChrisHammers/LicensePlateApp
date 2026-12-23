@@ -244,7 +244,7 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
             guard draft.isChild != true else { return }
             draft = ChildApprovalDraft(isChild: true, consent: draft.consent)
         case let picked?:
-            // Only an offered answer. A Wayfinder requester's "A Wayfinder" keeps their group:
+            // Only an offered answer. A teen requester's "A teen" keeps their group:
             // no month is asked and none is sent (another month is a change the server holds
             // to the clear rules, which this card never asks).
             guard offeredAgeGroupChoices(for: request).contains(picked),

@@ -270,7 +270,7 @@ enum ChildApprovalPolicy {
            !draft.correction.isComplete {
             return false
         }
-        // SRS L125 v2 (owner 2026-12-23: "work the same as a child"): a Wayfinder
+        // SRS L125 v2 (owner 2026-12-23: "work the same as a child"): a teen
         // requester's answer is required, as a child's is; the seeded "no answer" does not
         // approve.
         if requesterGroup(state: state, requesterIsTeen: requesterIsTeen) == .teen, draft.nonChildGroup == nil {
@@ -304,9 +304,9 @@ enum ChildApprovalPolicy {
         }
     }
 
-    /// The answers offered. A child, Wayfinder (owner 2026-12-23: "the same as a child") or
+    /// The answers offered. A child, teen (owner 2026-12-23: "the same as a child") or
     /// unreadable requester gets all three: their own group is the answer that keeps it (for
-    /// a Wayfinder, "A Wayfinder" sends no change and asks no month). An adult requester is
+    /// a teen, "A teen" sends no change and asks no month). An adult requester is
     /// not offered "An adult": no answer keeps it. With `allowsClearAtApproval` off, a child
     /// requester's "A teen" and "An adult" stay on screen but cannot be chosen: `canChoose`.
     static func offeredChoices(state: ChildApprovalTargetState, requesterIsTeen: Bool) -> [MemberAgeGroupChoice] {
@@ -322,16 +322,16 @@ enum ChildApprovalPolicy {
     }
 
     /// Only an adult requester's answer is optional: no answer keeps them an adult. A
-    /// Wayfinder requester answers, as a child requester does (owner 2026-12-23: "the same
+    /// teen requester answers, as a child requester does (owner 2026-12-23: "the same
     /// as a child"), and so does one whose child flag could not be read but whose pending row
-    /// says Wayfinder (the server marks only a requester who is not a child; if it refuses,
+    /// says teen (the server marks only a requester who is not a child; if it refuses,
     /// the row is read again).
     static func isAnswerOptional(state: ChildApprovalTargetState, requesterIsTeen: Bool) -> Bool {
         requesterGroup(state: state, requesterIsTeen: requesterIsTeen) == .adult
     }
 
-    /// "When they turn 18" is asked with "A teen", except for a Wayfinder requester: for
-    /// them "A Wayfinder" keeps the group and the month the server holds.
+    /// "When they turn 18" is asked with "A teen", except for a teen requester: for
+    /// them "A teen" keeps the group and the month the server holds.
     static func showsTeenMonthPicker(
         state: ChildApprovalTargetState,
         requesterIsTeen: Bool,

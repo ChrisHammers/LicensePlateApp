@@ -5,6 +5,11 @@
 //  Non-persisted family role display: creators and captains both show as Captain;
 //  the family founder is distinguished with a Creator badge via creatorId.
 //
+//  SRS L126 (owner 2026-12-23): for everyone else the NAME follows the account's age
+//  group, not the stored role: a child account is a Scout; a teen account and an adult
+//  who is not a captain are Wayfinders. The stored role and every right stay as they
+//  are (rights go by stored role, never by this name).
+//
 
 import Foundation
 
@@ -22,13 +27,17 @@ struct FamilyMemberRolePresentation: Equatable {
     static func make(
         role: FamilyMember.FamilyRole,
         memberUserId: String,
-        familyCreatorId: String?
+        familyCreatorId: String?,
+        /// The server's `members/{uid}.isChild` projection, passed in by the view model.
+        isChild: Bool
     ) -> FamilyMemberRolePresentation {
         let roleText: String
         switch role {
         case .creator, .captain:
             roleText = "Captain".localized
-        case .sergeant, .scout, .retiredGeneral:
+        case .sergeant, .scout:
+            roleText = isChild ? "Scout".localized : "Wayfinder".localized
+        case .retiredGeneral:
             roleText = role.displayName
         }
 

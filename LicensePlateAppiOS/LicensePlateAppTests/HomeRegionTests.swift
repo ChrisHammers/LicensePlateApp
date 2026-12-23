@@ -448,7 +448,7 @@ struct HomeRegionWiringPinTests {
         #expect(Self.count("ageLine: viewModel.memberAgeLine(memberId: member.userId)", in: settings) == 1)
         #expect(Self.count("viewModel.memberAgeLine(memberId: $0.memberUserId)", in: settings) == 1)
         // Three: the "Mark as a child" sheet's subject and its consent block, and (SRS L125 v2)
-        // the "Set as a Wayfinder" sheet, whose "They turned %d" reason names a child member's line.
+        // the "Set as a teen" sheet, whose "They turned %d" reason names a child member's line.
         #expect(Self.count("viewModel.memberAgeLine(memberId: target.memberUserId)", in: settings) == 3)
 
         let model = try Self.source("ViewModels/FamilySettingsViewModel.swift")

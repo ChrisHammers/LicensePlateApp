@@ -14,6 +14,11 @@ import SwiftUI
 /// "When they turn 18": month and year, the YYYYMM reaching the caller only when both are
 /// chosen. Same layout rules as the consent block's age pick (side by side when they fit,
 /// stacked at accessibility sizes, a wrapping menu label there).
+///
+/// Seen on a simulator 2026-12-23: in the "Set as a teen" sheet (a `List`) each menu drew
+/// the picker's label beside its value, so the sheet showed two rows both named "When they
+/// turn 18" and both saying "Not specified". The labels are hidden (the title above names
+/// the pair) and an empty pick says "Month" / "Year", for the eye and for VoiceOver.
 struct TeenAdultMonthPicker: View {
     let yearMonth: Int?
     let yearOptions: [Int]
@@ -69,8 +74,9 @@ struct TeenAdultMonthPicker: View {
                     onChange(ExpectedAgeOutYearOptions.compose(month: $0, year: selectedYear))
                 }
             ),
+            placeholder: "family.teen.adult_month_placeholder".localized,
             valueText: selectedMonth.map { LocalizationHelper.monthName($0) }
-                ?? "family.child.age_out_none".localized
+                ?? "family.teen.adult_month_placeholder".localized
         ) {
             ForEach(ExpectedAgeOutYearOptions.monthOptions, id: \.self) { month in
                 Text(verbatim: LocalizationHelper.monthName(month)).tag(Int?.some(month))
@@ -87,7 +93,8 @@ struct TeenAdultMonthPicker: View {
                     onChange(ExpectedAgeOutYearOptions.compose(month: selectedMonth, year: $0))
                 }
             ),
-            valueText: selectedYear.map { String($0) } ?? "family.child.age_out_none".localized
+            placeholder: "family.teen.adult_year_placeholder".localized,
+            valueText: selectedYear.map { String($0) } ?? "family.teen.adult_year_placeholder".localized
         ) {
             ForEach(yearOptions, id: \.self) { year in
                 Text(verbatim: String(year)).tag(Int?.some(year))
@@ -97,11 +104,12 @@ struct TeenAdultMonthPicker: View {
 
     private func menuPicker<Options: View>(
         selection: Binding<Int?>,
+        placeholder: String,
         valueText: String,
         @ViewBuilder options: () -> Options
     ) -> some View {
         let picker = Picker(label, selection: selection) {
-            Text("family.child.age_out_none".localized).tag(Int?.none)
+            Text(placeholder).tag(Int?.none)
             options()
         }
         return Group {
@@ -118,6 +126,7 @@ struct TeenAdultMonthPicker: View {
             } else {
                 picker
                     .pickerStyle(.menu)
+                    .labelsHidden()
                     .frame(minHeight: 44)
             }
         }
@@ -180,9 +189,9 @@ struct FamilyTeenCorrectionBlock: View {
             )
 
             ChildConsentCheckbox(
-                title: "family.child.guardian_affirmation".localized,
+                title: "family.teen.guardian_affirmation".localized,
                 isOn: draft.guardianAffirmed,
-                accessibilityHint: "family.child.guardian_affirmation_hint".localized,
+                accessibilityHint: "family.teen.guardian_affirmation_hint".localized,
                 onChange: onGuardianAffirmedChange
             )
         }
