@@ -44,10 +44,13 @@ describe("consent-notice-text lock (F-21)", () => {
     // Records made before 2026-12-20 carry the earlier names: notice-v1 (slice 2, before
     // the restatements), v2 (English restatements), v3 (es-419 and fr-CA).
     // 2026-12-20 (the owner's rule): plain dates, the day the text last changed.
-    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-20");
-    expect(CONSENT_TEXT_VERSION).toBe("2026-12-20");
+    // 2026-12-23 (SRS L126): one sentence on naming a Captain joined Privacy Policy section
+    // 12, which is consent text; and the consent pages gained the page for an adult who no
+    // longer manages the family (`guardian_not_manager`). Both labels moved that day.
+    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-23");
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-23");
     expect(CONSENT_TEXT_HASH).toBe(
-      "a83a831da4263b21630e337e5ea6a750e5926d0af113cdc2516db1a2a63325b5"
+      "16c1626b14a514aafd583334038619b94cae7df9513cf2cdd02897f8df297fdd"
     );
   });
 });

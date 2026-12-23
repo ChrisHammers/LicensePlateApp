@@ -61,8 +61,14 @@ describe("F-21 version counters (slice 2, landed 2026-11-17)", () => {
   it("pins every consent version label to the day its text last changed", () => {
     // 2026-12-20 (the owner's rule): every label is the plain date of the day its text last
     // changed; the policy wording pass of that day changed all of these texts.
-    expect(CONSENT_TEXT_VERSION).toBe("2026-12-20");
-    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-20");
+    // 2026-12-23 (SRS L126): Privacy Policy section 12 gained one sentence, "The family's
+    // creator can name one more adult, a parent or legal guardian, as a captain." Section 12
+    // is consent text, so the consent text label moved with it (owner: "No production
+    // accounts exist, so this is fine. We don't need to re-consent today.").
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-23");
+    // 2026-12-23 (SRS L126): one result page joined the consent pages: the link of an adult
+    // who no longer manages the family (`guardian_not_manager`).
+    expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-23");
     // 2026-12-23 (written 2026-12-22, landed the next day): the Privacy Policy gained the sentences on players under 18 (SRS L125): the month,
     // who may change it and who can see it.
     expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-12-23");

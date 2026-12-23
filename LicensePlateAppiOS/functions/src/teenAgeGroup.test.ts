@@ -81,6 +81,7 @@ import {
   TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
   TEEN_CLEAR_REASON_REQUIRED_REASON,
   TEEN_SOURCE_INVALID_REASON,
+  TEEN_CANNOT_CREATE_FAMILY_REASON,
 } from "./callableRefusalReasons";
 import {
   FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON,
@@ -1173,26 +1174,27 @@ describe("the join request carries the requester's group, and the approval sets 
 // createFamily: the creator's copy
 // ---------------------------------------------------------------------------
 
-describe("createFamily stamps the creator's copy from the teen record", () => {
+// SRS L126 (owner 2026-12-23, "Adults only"): a teen can join a family, not create one. Until
+// that day a teen creator got the family's copy `isTeen`.
+describe("createFamily refuses a teen and gives an adult creator no isTeen key", () => {
   const create = (uid: string) =>
     call(createFamily, { name: "Fam", clientMetadata: CLIENT_METADATA }, registeredContext(uid)) as Promise<{
       familyId: string;
     }>;
 
-  it("a creator with a current teen record gets isTeen true (never the month)", async () => {
+  it.each([
+    ["a month three years ahead", TEEN_MONTH, "apple"],
+    ["this month, which still counts as a teen", THIS_MONTH, "age_screen"],
+  ])("a caller whose teen record holds %s is refused and no family is written", async (_label, month, source) => {
     db().seed("users/teencreator", { userName: "TeenCreator" });
-    db().seed("users/teencreator/private/age", { adultYearMonth: TEEN_MONTH, setBy: "self", source: "apple" });
-    const { familyId } = await create("teencreator");
-    const copy = db().store.get(`families/${familyId}/members/teencreator`)!;
-    expect(copy).toMatchObject({ role: "creator", isTeen: true });
-    expect(JSON.stringify(copy)).not.toContain(String(TEEN_MONTH));
-  });
-
-  it("this month still counts as a teen", async () => {
-    db().seed("users/teencreator", { userName: "TeenCreator" });
-    db().seed("users/teencreator/private/age", { adultYearMonth: THIS_MONTH, setBy: "self", source: "age_screen" });
-    const { familyId } = await create("teencreator");
-    expect(db().store.get(`families/${familyId}/members/teencreator`)).toMatchObject({ isTeen: true });
+    db().seed("users/teencreator/private/age", { adultYearMonth: month, setBy: "self", source });
+    await expect(create("teencreator")).rejects.toMatchObject({
+      code: "permission-denied",
+      message: "Only an adult can create a family",
+      details: { reason: TEEN_CANNOT_CREATE_FAMILY_REASON },
+    });
+    expect([...db().store.keys()].filter((path) => path.startsWith("families/"))).toEqual([]);
+    expect(db().store.get("users/teencreator")?.activeFamilyId).toBeUndefined();
   });
 
   it.each([

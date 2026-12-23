@@ -22,11 +22,18 @@
 import * as functions from "firebase-functions/v1";
 import type * as admin from "firebase-admin";
 import {
+  ageGroupOf,
   CHILD_CALLER_NOT_SEARCHABLE_MESSAGE,
   CHILD_CALLER_REJECTION_REASON,
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
   isChildAccountUserData,
+  isCurrentTeenRecord,
+  type AgeGroup,
 } from "./childAccountCore";
+import {
+  MANAGER_NOT_ADULT_REASON,
+  TEEN_CANNOT_CREATE_FAMILY_REASON,
+} from "./callableRefusalReasons";
 
 type Firestore = admin.firestore.Firestore;
 
@@ -78,6 +85,80 @@ export async function assertTargetIsNotChild(
     throw new functions.https.HttpsError(
       "permission-denied",
       CHILD_TARGET_NOT_SEARCHABLE_MESSAGE
+    );
+  }
+}
+
+/**
+ * SRS L126 (owner 2026-12-23, "Adults only"): the player's group from `users/{uid}` and
+ * `users/{uid}/private/age`. Child wins; a teen record whose month has passed is an adult;
+ * a missing row or record means adult (§4).
+ */
+export async function loadAgeGroup(
+  db: Firestore,
+  userId: string,
+  now: Date = new Date()
+): Promise<AgeGroup> {
+  const userRef = db.collection("users").doc(userId);
+  const [userDoc, ageDoc] = await Promise.all([
+    userRef.get(),
+    userRef.collection("private").doc("age").get(),
+  ]);
+  return ageGroupOf({
+    userData: userDoc.data() as Record<string, unknown> | undefined,
+    ageRecord: ageDoc.data() as Record<string, unknown> | undefined,
+    now,
+  });
+}
+
+/**
+ * SRS L126 (owner 2026-12-23, "Adults only"): a teen can join a family, not create one.
+ * Rejects a CALLER who holds a current teen record on `createFamily`.
+ *
+ * It reads the teen record only: `createFamily` refuses a child caller first, with FR-24's
+ * own wording (`assertCallerIsNotChild`), and this guard must not replace that one. The
+ * caller learns only their own group, which the app already shows them.
+ */
+export async function assertCallerIsNotTeen(
+  db: Firestore,
+  userId: string,
+  now: Date = new Date()
+): Promise<void> {
+  const ageDoc = await db
+    .collection("users")
+    .doc(userId)
+    .collection("private")
+    .doc("age")
+    .get();
+  if (isCurrentTeenRecord(ageDoc.data() as Record<string, unknown> | undefined, now)) {
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "Only an adult can create a family",
+      { reason: TEEN_CANNOT_CREATE_FAMILY_REASON }
+    );
+  }
+}
+
+/**
+ * SRS L126 (owner 2026-12-23, "Adults only"): the steps that admit a member, give a parent's
+ * consent, change an age group or name a Captain are an adult's. Rejects a CALLER who is
+ * marked as a child or holds a current teen record. Called AFTER the caller's manager role
+ * is established, so a member without that role keeps the answer they always had.
+ *
+ * Child as well as teen: a manager's role is not proof of age (the CB-7 shape), and a
+ * manager who is refused as a teen must not get through by declaring themselves younger.
+ * The caller learns only their own group.
+ */
+export async function assertManagerIsAdult(
+  db: Firestore,
+  userId: string,
+  now: Date = new Date()
+): Promise<void> {
+  if ((await loadAgeGroup(db, userId, now)) !== "adult") {
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "Only an adult can manage a family",
+      { reason: MANAGER_NOT_ADULT_REASON }
     );
   }
 }

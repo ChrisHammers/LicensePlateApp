@@ -15,6 +15,8 @@ struct DeferredProfileSetupHubView: View {
 
     @StateObject private var onboardingCoordinator = OnboardingCoordinator()
     @State private var activeStep: DeferredSetupStep?
+    /// SRS L126: the family step shows the join screen after "Join a Family" was tapped.
+    @State private var familyStepShowsJoin = false
 
     private var pendingSteps: [DeferredSetupStep] {
         setupStore.pendingSteps(for: authService.currentUser)
@@ -100,12 +102,22 @@ struct DeferredProfileSetupHubView: View {
                 }
             case .family:
                 OnboardingBackgroundView {
-                    OnboardingCreateFamilyView(
-                        coordinator: onboardingCoordinator,
-                        deferredSetupTouchSource: "deferred_hub",
-                        onNext: { dismissStep() }
-                    )
-                    .environmentObject(authService)
+                    if familyStepShowsJoin {
+                        OnboardingJoinFamilyView(
+                            coordinator: onboardingCoordinator,
+                            deferredSetupTouchSource: "deferred_hub",
+                            onNext: { dismissStep() }
+                        )
+                        .environmentObject(authService)
+                    } else {
+                        OnboardingCreateFamilyView(
+                            coordinator: onboardingCoordinator,
+                            deferredSetupTouchSource: "deferred_hub",
+                            onNext: { dismissStep() },
+                            onJoinInstead: { familyStepShowsJoin = true }
+                        )
+                        .environmentObject(authService)
+                    }
                 }
             case .notifications:
                 PrivacyPermissionsView(
@@ -117,6 +129,7 @@ struct DeferredProfileSetupHubView: View {
     }
 
     private func dismissStep() {
+        familyStepShowsJoin = false
         activeStep = nil
     }
 }

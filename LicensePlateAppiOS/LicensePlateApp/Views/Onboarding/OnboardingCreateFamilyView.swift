@@ -14,6 +14,11 @@ struct OnboardingCreateFamilyView: View {
     @ObservedObject var coordinator: OnboardingCoordinator
     var deferredSetupTouchSource: String = "legacy_onboarding"
     let onNext: () -> Void
+    /// What "Join a Family" does. Onboarding leaves it nil: the coordinator moves to its join
+    /// step. The profile hub shows this screen in a sheet and never renders the coordinator's
+    /// steps, so there the button did nothing; the hub passes its own action (SRS L126,
+    /// 2026-12-23: the button is a teen's only way forward on this screen).
+    var onJoinInstead: (() -> Void)? = nil
     
     private let familyRepository = FamilyRepository.shared
     
@@ -21,23 +26,41 @@ struct OnboardingCreateFamilyView: View {
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var showError = false
+
+    /// SRS L126 (owner 2026-12-23, "Adults only"): a teen can join a family, not create one.
+    /// The onboarding routes a teen to Join a Family; this covers the profile hub, which
+    /// opens this screen for everyone. The server refuses a teen's create in any case.
+    private var offersCreate: Bool {
+        FamilyCreationPolicy.offersCreateFamilyNow(
+            userId: authService.currentUser?.firebaseUID ?? authService.currentUser?.id
+        )
+    }
+
+    private var screenTitle: String {
+        offersCreate ? "Create a Family".localized : "Join a Family".localized
+    }
     
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 24) {
-                    Text("Create a Family".localized)
+                    Text(screenTitle)
                         .font(.system(.largeTitle, design: .rounded))
                         .fontWeight(.bold)
                         .foregroundStyle(Color.Theme.primaryBlue)
-                        .accessibleHeader("Create a Family".localized)
+                        .accessibleHeader(screenTitle)
                     
-                    Text("Create a family to add your family members and track your trips together.".localized)
+                    Text(
+                        offersCreate
+                            ? "Create a family to add your family members and track your trips together.".localized
+                            : "family.teen.create_not_offered".localized
+                    )
                         .font(.system(.body, design: .rounded))
                         .foregroundStyle(Color.Theme.softBrown)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                     
+                    if offersCreate {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Family Name".localized)
                             .font(.system(.headline, design: .rounded))
@@ -52,6 +75,7 @@ struct OnboardingCreateFamilyView: View {
                     .padding()
                     .background(Color.Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16))
                     .padding(.horizontal)
+                    }
                     
                     if let error = errorMessage {
                         Text(error)
@@ -64,6 +88,7 @@ struct OnboardingCreateFamilyView: View {
             }
             
             VStack(spacing: 20) {
+                if offersCreate {
                 Button {
                     createFamily()
                 } label: {
@@ -81,9 +106,14 @@ struct OnboardingCreateFamilyView: View {
                 .accessibleButton(label: "Create Family".localized, hint: "Creates your family and continues".localized)
                 .disabled(familyName.isEmpty || isCreating)
                 .opacity((familyName.isEmpty || isCreating) ? 0.6 : 1)
+                }
                 
                 Button {
-                    coordinator.switchToJoinFamily()
+                    if let onJoinInstead {
+                        onJoinInstead()
+                    } else {
+                        coordinator.switchToJoinFamily()
+                    }
                 } label: {
                     Text("Join a Family".localized)
                         .font(.system(.body, design: .rounded))

@@ -34,6 +34,8 @@ enum CallableServerErrorText {
         case sendTripInvite
         case respondToTripInvite
         case cancelTripInvite
+        /// SRS L126: the creator gives the Captain role to a member or takes it back.
+        case changeFamilyMemberRole
     }
 
     /// Where `localized(_:callable:)` keeps the server's own (English) message. Not shown to
@@ -109,6 +111,23 @@ enum CallableServerErrorText {
         // Settings or approval: the child correction sent for a member who is not a child
         // (any more): the screen was out of date.
         "member_not_child": "callable.error.member_not_child",
+        // SRS L126 (owner 2026-12-23): the second Captain, and "Adults only" for creating and
+        // managing a family.
+        // createFamily: the CALLER holds a current teen record.
+        "teen_cannot_create_family": "callable.error.teen_cannot_create_family",
+        // Approving a join request, marking a member, naming a Captain: the CALLER, a creator
+        // or captain, is marked as a child or holds a current teen record.
+        "manager_not_adult": "callable.error.manager_not_adult",
+        // changeFamilyMemberRole: a Captain tried to give or take back the Captain role.
+        "captain_change_creator_only": "callable.error.captain_change_creator_only",
+        // changeFamilyMemberRole: the member chosen is marked as a child / as a teen / plays
+        // without an account / the family already has its second Captain.
+        "captain_target_is_child": "callable.error.captain_target_is_child",
+        "captain_target_is_teen": "callable.error.captain_target_is_teen",
+        "captain_target_not_registered": "callable.error.captain_target_not_registered",
+        "captain_limit_reached": "callable.error.captain_limit_reached",
+        // setFamilyMemberChildStatus: the member is a Captain; the role is taken back first.
+        "member_is_captain": "callable.error.member_is_captain",
     ]
 
     /// The two reasons that predate the table keep their original condition on the code (and,

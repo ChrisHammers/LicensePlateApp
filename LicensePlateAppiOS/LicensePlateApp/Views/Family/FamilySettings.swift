@@ -88,7 +88,7 @@ struct FamilySettings: View {
                                         // Fix 2 (2026-08-16): every row disables while ANY
                                         // deletion is in flight, but only the matching row
                                         // spins — see `isDeletingChildData(memberId:)`.
-                                        isBusy: viewModel.isSavingChildStatus || viewModel.isChildDataDeletionInFlight || viewModel.isRemovingMember || viewModel.isAdoptingChildHere,
+                                        isBusy: viewModel.isSavingChildStatus || viewModel.isChildDataDeletionInFlight || viewModel.isRemovingMember || viewModel.isAdoptingChildHere || viewModel.isChangingCaptainRole,
                                         isDeletingChildData: viewModel.isDeletingChildData(memberId: member.userId),
                                         onMarkAsChild: { viewModel.beginMarkAsChild($0) },
                                         onCorrect: { viewModel.beginCorrectChildStatus($0) },
@@ -104,6 +104,18 @@ struct FamilySettings: View {
                                         isTeen: viewModel.isTeenMember(memberId: member.userId),
                                         onSetAsTeen: { viewModel.beginSetAsTeen($0) },
                                         onSetAsAdult: { viewModel.beginSetAsAdult($0) }
+                                    )
+                                }
+
+                                // SRS L126: the creator names one adult member Captain, or
+                                // takes the role back. Offered only where the server allows it.
+                                if let captainAction = viewModel.captainRoleAction(memberId: member.userId) {
+                                    FamilyCaptainRoleControl(
+                                        action: captainAction,
+                                        memberDisplayName: member.user?.displayName ?? "Member".localized,
+                                        isBusy: viewModel.isChangingCaptainRole(memberId: member.userId),
+                                        isDisabled: viewModel.isChangingCaptainRole || viewModel.isSavingChildStatus || viewModel.isRemovingMember,
+                                        onTap: { viewModel.beginCaptainRoleChange(memberId: member.userId) }
                                     )
                                 }
                             }
@@ -289,6 +301,7 @@ struct FamilySettings: View {
                 }
             }
             .modifier(FamilyChildManagementPresentations(viewModel: viewModel))
+            .modifier(FamilyCaptainRolePresentation(viewModel: viewModel))
         }
     }
 }

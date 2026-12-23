@@ -593,6 +593,7 @@ const CONFIRMATION_FAILURE_PAGES: Record<
   other_family: { pick: (s) => s.failure.otherFamily, escape: escapeHtmlText },
   row_gone: { pick: (s) => s.failure.rowGone, escape: escapeHtmlText },
   member_gone: { pick: (s) => s.failure.memberGone, escape: escapeHtmlText },
+  guardian_not_manager: { pick: (s) => s.failure.guardianNotManager, escape: escapeHtmlText },
 };
 
 /**
@@ -745,6 +746,11 @@ export async function commitGuardianConfirmation(
     if (guardianUid === null) {
       return { committed: false, reason: "request_not_pending" };
     }
+    // SRS L126 (2026-12-23): read here, with the other reads; checked below, after the
+    // refusals that say more about the request itself.
+    const guardianRole = (
+      await tx.get(db.collection(`families/${request.familyId}/members`).doc(guardianUid))
+    ).data()?.role;
     if (!childDoc.exists) {
       return { committed: false, reason: "child_gone" };
     }
@@ -762,6 +768,14 @@ export async function commitGuardianConfirmation(
       (rowStatus !== JOIN_REQUEST_AWAITING_GUARDIAN_STATUS && rowStatus !== "pending")
     ) {
       return { committed: false, reason: "row_gone" };
+    }
+    // SRS L126 (2026-12-23): the adult who approved must still be the creator or a captain
+    // of this family when the link is used. Until a Captain could be named, only the
+    // creator approved, and a creator keeps that role as long as the family exists. A
+    // Captain whose role was taken back, or who left the family, cannot complete a consent
+    // they started; the creator or a captain does the step again.
+    if (guardianRole !== "creator" && guardianRole !== "captain") {
+      return { committed: false, reason: "guardian_not_manager" };
     }
     // AGEOUT FR-110(b): required, not optional. Pre-F-14b installs have no marker;
     // pre-release, the fix is reinstalling (the gate re-runs and recaptures it).
@@ -899,6 +913,11 @@ async function commitMemberFlagConfirmation(
     if (guardianUid === null) {
       return { committed: false, reason: "request_not_pending" };
     }
+    // SRS L126 (2026-12-23): read here, with the other reads; checked below, after the
+    // refusals that say more about the request itself.
+    const guardianRole = (
+      await tx.get(db.collection(`families/${request.familyId}/members`).doc(guardianUid))
+    ).data()?.role;
     if (!childDoc.exists) {
       return { committed: false, reason: "child_gone" };
     }
@@ -906,6 +925,14 @@ async function commitMemberFlagConfirmation(
     // and confirmation ends the lifecycle (the stale link refuses; nothing to grant).
     if (!memberDoc.exists || childDoc.data()?.activeFamilyId !== request.familyId) {
       return { committed: false, reason: "member_gone" };
+    }
+    // SRS L126 (2026-12-23): the adult who approved must still be the creator or a captain
+    // of this family when the link is used. Until a Captain could be named, only the
+    // creator approved, and a creator keeps that role as long as the family exists. A
+    // Captain whose role was taken back, or who left the family, cannot complete a consent
+    // they started; the creator or a captain does the step again.
+    if (guardianRole !== "creator" && guardianRole !== "captain") {
+      return { committed: false, reason: "guardian_not_manager" };
     }
     // The validator made the attestation REQUIRED at flag time; a request without it
     // is corrupt, and a record without an age-out marker violates FR-110(b).

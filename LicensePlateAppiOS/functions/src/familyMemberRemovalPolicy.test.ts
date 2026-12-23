@@ -61,14 +61,20 @@ describe("canRemoveFamilyMember", () => {
     ).toBe(false);
   });
 
-  it("allows captain to remove creator (legacy manager rule)", () => {
+  // SRS L126 (2026-12-23): this was allowed ("legacy manager rule") while nobody could hold
+  // the Captain role. A Captain can now exist, and only the creator can end the family.
+  it("rejects captain removing the creator", () => {
     expect(
       canRemoveFamilyMember({
         actorRole: "captain",
         targetRole: "creator",
         isSelf: false,
       })
-    ).toEqual({ allowed: true });
+    ).toEqual({
+      allowed: false,
+      code: "permission-denied",
+      message: "Captains cannot remove the family creator",
+    });
   });
 
   it("rejects scout removing another member", () => {

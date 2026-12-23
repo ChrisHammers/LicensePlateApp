@@ -29,6 +29,11 @@ final class OnboardingCoordinator: ObservableObject {
     /// creation — the user first sees what the game is, then is asked.
     var isAgeGateResolved: () -> Bool = { AgeGateStore.shared.isResolved }
     var ageGateCategory: () -> AgeGateCategory? = { AgeGateStore.shared.category }
+    /// SRS L126 ("Adults only"): whether the session is a teen's, for the signed-in account
+    /// (`TeenSessionPolicy.currentRules`). Injected for tests.
+    var isTeenSession: (String?) -> Bool = { userId in
+        TeenSessionPolicy.currentRules(userId: userId) != nil
+    }
 
     /// FR-27: the age step precedes account creation whenever this identity epoch has
     /// no answer (pure routing decision — unit tested).
@@ -38,8 +43,13 @@ final class OnboardingCoordinator: ObservableObject {
 
     /// FR-27: under-13 routes join-family-only — a child never sees createFamily
     /// (server rejects child `createFamily` callers regardless, FR-24).
-    static func familySetupStep(ageCategory: AgeGateCategory?) -> Step {
-        ageCategory == .under13 ? .joinFamily : .createFamily
+    /// SRS L126 (owner 2026-12-23, "Adults only"): the same for a teen; the server refuses a
+    /// teen's `createFamily` too (`teen_cannot_create_family`).
+    static func familySetupStep(ageCategory: AgeGateCategory?, isTeenSession: Bool = false) -> Step {
+        FamilyCreationPolicy.offersCreateFamily(
+            isChildSession: ageCategory == .under13,
+            isTeenSession: isTeenSession
+        ) ? .createFamily : .joinFamily
     }
     
     /// Navigation stack - acts like NavigationStack; back pops, forward pushes
@@ -129,7 +139,10 @@ final class OnboardingCoordinator: ObservableObject {
         }
         let hasFamily = (authService?.currentUser?.activeFamilyId != nil)
         if !hasFamily {
-            stepStack.append(Self.familySetupStep(ageCategory: ageGateCategory()))
+            let userId = authService?.currentUser?.firebaseUID ?? authService?.currentUser?.id
+            stepStack.append(
+                Self.familySetupStep(ageCategory: ageGateCategory(), isTeenSession: isTeenSession(userId))
+            )
         } else if shouldShowPremiumUpsell {
             stepStack.append(.premiumUpsell)
         } else {

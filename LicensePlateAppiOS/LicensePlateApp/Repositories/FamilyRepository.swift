@@ -975,6 +975,27 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         familyMembers[familyId] = getMembers(familyId: familyId)
     }
 
+    /// SRS L126: the server changed a member's role; the local row follows in the same
+    /// motion, so the list shows it before the listener delivers the member document.
+    func applyLocalMemberRole(familyId: String, memberUserId: String, role: FamilyMember.FamilyRole) {
+        guard let modelContext else { return }
+        let searchFamilyId = familyId
+        let searchUserId = memberUserId
+        let descriptor = FetchDescriptor<FamilyMember>(
+            predicate: #Predicate<FamilyMember> { member in
+                member.familyId == searchFamilyId && member.userId == searchUserId
+            }
+        )
+        if let existing = try? modelContext.fetch(descriptor).first {
+            existing.roleEnum = role
+            let isManager = role == .captain || role == .creator
+            existing.canInvite = isManager
+            existing.canEditSettings = isManager
+            try? modelContext.save()
+        }
+        familyMembers[familyId] = getMembers(familyId: familyId)
+    }
+
     // MARK: - Child-member projection (COPPA §7.2, FR-20)
 
     /// Member-doc `isChild` mirror. §4 convention: a missing key means NOT a child.
@@ -1785,6 +1806,24 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             "familyId": familyId,
             "memberId": memberId
         ] as [String: Any]).addingClientMetadata())
+    }
+
+    /// SRS L126 (owner 2026-12-23): the creator gives the Captain role to a member or takes
+    /// it back (`changeFamilyMemberRole`). Every rule is the server's; a refusal comes back
+    /// as one translated sentence per reason (`CallableServerErrorText`).
+    func setCaptainRole(familyId: String, memberId: String, action: FamilyCaptainRoleAction) async throws {
+        try requireRegisteredAccount()
+        do {
+            _ = try await FamilyCallable.call("changeFamilyMemberRole", ([
+                "familyId": familyId,
+                "memberId": memberId,
+                "newRole": action.newRole.rawValue
+            ] as [String: Any]).addingClientMetadata())
+        } catch {
+            // A client-side abandon already carries the retryable copy.
+            if FamilyCallable.isStalled(error) { throw error }
+            throw CallableServerErrorText.localized(error, callable: .changeFamilyMemberRole)
+        }
     }
     
     /// Delete/Inactivate family (creator only) - uses Cloud Function

@@ -17,9 +17,13 @@ import type * as admin from "firebase-admin";
 import { FakeFirestore } from "./testSupport/fakeFirestore";
 import {
   assertCallerIsNotChild,
+  assertCallerIsNotTeen,
+  assertManagerIsAdult,
   assertTargetIsNotChild,
   isChildAccount,
+  loadAgeGroup,
 } from "./childAccessGuards";
+import { MANAGER_NOT_ADULT_REASON, TEEN_CANNOT_CREATE_FAMILY_REASON } from "./callableRefusalReasons";
 import {
   CHILD_CALLER_NOT_SEARCHABLE_MESSAGE,
   CHILD_CALLER_REJECTION_REASON,
@@ -203,5 +207,88 @@ describe("FR-15: family invites and children who already have a family", () => {
       })
     ).toBe(false);
     expect(isChildWithActiveFamilyUserData(undefined)).toBe(false);
+  });
+});
+
+// SRS L126 (owner 2026-12-23, "Adults only"): a teen can join a family, not create or manage one.
+describe("L126: the adult check reads the teen record", () => {
+  const NOW = new Date(Date.UTC(2026, 11, 15, 12));
+  const THIS_MONTH = 202612;
+  const LAST_MONTH = 202611;
+  const AHEAD = 202905;
+
+  function store(): FakeFirestore {
+    const db = seededStore();
+    db.seed("users/teen", { userName: "Teen" });
+    db.seed("users/teen/private/age", { adultYearMonth: AHEAD, setBy: "self" });
+    db.seed("users/turning18", { userName: "Turning" });
+    db.seed("users/turning18/private/age", { adultYearMonth: THIS_MONTH, setBy: "self" });
+    db.seed("users/wasteen", { userName: "Was" });
+    db.seed("users/wasteen/private/age", { adultYearMonth: LAST_MONTH, setBy: "self" });
+    // A child whose old teen record was never removed: child wins.
+    db.seed("users/famkid/private/age", { adultYearMonth: AHEAD, setBy: "self" });
+    return db;
+  }
+
+  it("loadAgeGroup: child wins, a current month is a teen, a passed month and no record are adults", async () => {
+    const db = asFirestore(store());
+    await expect(loadAgeGroup(db, "famkid", NOW)).resolves.toBe("child");
+    await expect(loadAgeGroup(db, "lonekid", NOW)).resolves.toBe("child");
+    await expect(loadAgeGroup(db, "teen", NOW)).resolves.toBe("teen");
+    await expect(loadAgeGroup(db, "turning18", NOW)).resolves.toBe("teen");
+    await expect(loadAgeGroup(db, "wasteen", NOW)).resolves.toBe("adult");
+    await expect(loadAgeGroup(db, "adult", NOW)).resolves.toBe("adult");
+    await expect(loadAgeGroup(db, "nobody", NOW)).resolves.toBe("adult");
+  });
+
+  it.each(["teen", "turning18"])("assertCallerIsNotTeen refuses %s with its reason", async (uid) => {
+    await expect(assertCallerIsNotTeen(asFirestore(store()), uid, NOW)).rejects.toMatchObject({
+      code: "permission-denied",
+      message: "Only an adult can create a family",
+      details: { reason: TEEN_CANNOT_CREATE_FAMILY_REASON },
+    });
+  });
+
+  it.each(["teen", "turning18", "lonekid", "famkid"])(
+    "assertManagerIsAdult refuses %s: a teen and a child alike",
+    async (uid) => {
+      await expect(assertManagerIsAdult(asFirestore(store()), uid, NOW)).rejects.toMatchObject({
+        code: "permission-denied",
+        message: "Only an adult can manage a family",
+        details: { reason: MANAGER_NOT_ADULT_REASON },
+      });
+    }
+  );
+
+  it.each(["wasteen", "adult", "exadult", "nobody"])("assertManagerIsAdult lets %s through", async (uid) => {
+    await expect(assertManagerIsAdult(asFirestore(store()), uid, NOW)).resolves.toBeUndefined();
+  });
+
+  it("a teen who declares themselves a child is still not an adult", async () => {
+    const db = store();
+    // What `declareChildRegistration` leaves: the child flag, and no teen record.
+    db.seed("users/teen", { userName: "Teen", isChildAccount: true });
+    db.store.delete("users/teen/private/age");
+    await expect(assertManagerIsAdult(asFirestore(db), "teen", NOW)).rejects.toMatchObject({
+      details: { reason: MANAGER_NOT_ADULT_REASON },
+    });
+  });
+
+  it.each(["wasteen", "adult", "exadult", "nobody"])("assertCallerIsNotTeen lets %s through", async (uid) => {
+    await expect(assertCallerIsNotTeen(asFirestore(store()), uid, NOW)).resolves.toBeUndefined();
+  });
+
+  it("it is not the child guard: a child with no teen record passes it and is stopped by the other one", async () => {
+    const db = asFirestore(store());
+    await expect(assertCallerIsNotTeen(db, "lonekid", NOW)).resolves.toBeUndefined();
+    await expect(assertCallerIsNotChild(db, "lonekid")).rejects.toMatchObject({
+      details: { reason: CHILD_CALLER_REJECTION_REASON },
+    });
+  });
+
+  it("the teen refusal does not use the child wording", async () => {
+    const error = await assertCallerIsNotTeen(asFirestore(store()), "teen", NOW).catch((e) => e);
+    expect(error.message).not.toBe(CHILD_CALLER_NOT_SEARCHABLE_MESSAGE);
+    expect(error.details.reason).not.toBe(CHILD_CALLER_REJECTION_REASON);
   });
 });

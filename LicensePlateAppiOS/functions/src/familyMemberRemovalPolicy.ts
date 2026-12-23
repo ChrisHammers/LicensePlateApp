@@ -29,6 +29,16 @@ export function canRemoveFamilyMember(args: {
   }
 
   if (actorRole === "captain") {
+    // SRS L126 (2026-12-23): the creator named this Captain and is the only one who can end
+    // the family; a Captain removing the creator would leave a family nobody can close. The
+    // app never offered it; the server allowed it until a Captain could exist.
+    if (targetRole === "creator") {
+      return {
+        allowed: false,
+        code: "permission-denied",
+        message: "Captains cannot remove the family creator",
+      };
+    }
     if (targetRole === "captain") {
       return {
         allowed: false,

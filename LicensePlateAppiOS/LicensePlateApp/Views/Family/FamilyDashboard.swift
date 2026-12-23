@@ -14,6 +14,13 @@ struct FamilyDashboard: View {
     @StateObject private var viewModel: FamilyDashboardViewModel
     @State private var showSettings = false
     @State private var showCreateFamilySheet = false
+
+    /// SRS L126 (owner 2026-12-23, "Adults only"): no "Create New Family" for a teen.
+    private var offersCreateFamily: Bool {
+        FamilyCreationPolicy.offersCreateFamilyNow(
+            userId: authService.currentUser?.firebaseUID ?? authService.currentUser?.id
+        )
+    }
     @State private var showJoinFamilySheet = false
     @State private var showAddMemberSheet = false
     @State private var showCreateShareCodeSheet = false
@@ -221,7 +228,11 @@ struct FamilyDashboard: View {
                                     .fontWeight(.bold)
                                     .foregroundStyle(Color.Theme.primaryBlue)
                                 
-                                Text("Create a new family or join an existing one".localized)
+                                Text(
+                                    offersCreateFamily
+                                        ? "Create a new family or join an existing one".localized
+                                        : "family.teen.create_not_offered".localized
+                                )
                                     .font(.system(.body, design: .rounded))
                                     .foregroundStyle(Color.Theme.softBrown)
                                     .multilineTextAlignment(.center)
@@ -238,10 +249,14 @@ struct FamilyDashboard: View {
                                         ? "family.a11y.awaiting_approval_generic".localized
                                         : "family.a11y.awaiting_approval".localized(name)
                                 }()
-                                : "family.a11y.empty_state".localized
+                                : (offersCreateFamily
+                                    ? "family.a11y.empty_state".localized
+                                    : "\("No active family".localized). \("family.teen.create_not_offered".localized)")
                         )
                         
                         VStack(spacing: 16) {
+                            // SRS L126 ("Adults only"): a teen can join a family, not create one.
+                            if offersCreateFamily {
                             Button {
                                 showCreateFamilySheet = true
                             } label: {
@@ -265,6 +280,7 @@ struct FamilyDashboard: View {
                                     ? "family.a11y.awaiting_approval_actions_disabled".localized
                                     : nil
                             )
+                            }
                             
                             Button {
                                 showJoinFamilySheet = true

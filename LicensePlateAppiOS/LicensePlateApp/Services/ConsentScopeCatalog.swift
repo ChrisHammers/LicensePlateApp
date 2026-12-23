@@ -107,7 +107,7 @@ nonisolated enum ConsentScopeCatalog {
     /// by both parity suites). Bumped only together with that constant and the fixture.
     /// The owner's rule of 2026-12-20: the plain date of the day the consent text last
     /// changed, set in the same commit as the text. The server refuses another value.
-    static let consentTextVersion = "2026-12-20"
+    static let consentTextVersion = "2026-12-23"
 
     /// The only valid selection at launch: core is required, every other scope is frozen.
     static let launchSelection: [ConsentScopeId] = [.core]

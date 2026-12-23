@@ -31,6 +31,11 @@ class FamilySettingsViewModel: ObservableObject {
     @Published var isRemovingMember = false
     @Published var didLeaveOrDelete = false
     @Published var memberIdPendingRemoval: String?
+    /// SRS L126: the member the creator is about to name Captain, or take the role back
+    /// from; non-nil shows the confirmation.
+    @Published var captainRoleTarget: FamilyCaptainRoleTarget?
+    /// SRS L126: the member whose Captain role change is on its way to the server.
+    @Published private(set) var captainRoleChangingMemberId: String?
 
     // MARK: Child management (COPPA F-8: FR-2/5/20/29/30)
 
@@ -98,6 +103,7 @@ class FamilySettingsViewModel: ObservableObject {
 
     private let familyRepository: FamilyRepository
     private let childStatusService: FamilyChildStatusManaging
+    private let captainRoleService: FamilyCaptainRoleChanging
     private let analytics: AnalyticsLogging
     private let currentYearProvider: () -> Int
     private let currentYearMonthProvider: () -> Int
@@ -118,6 +124,7 @@ class FamilySettingsViewModel: ObservableObject {
         familyRepository: FamilyRepository,
         authService: FirebaseAuthService,
         childStatusService: FamilyChildStatusManaging? = nil,
+        captainRoleService: FamilyCaptainRoleChanging? = nil,
         analytics: AnalyticsLogging = AnalyticsService.shared,
         currentYearProvider: @escaping () -> Int = { Calendar.current.component(.year, from: .now) },
         currentYearMonthProvider: @escaping () -> Int = { TeenDeclarationPolicy.currentYearMonth() },
@@ -127,6 +134,7 @@ class FamilySettingsViewModel: ObservableObject {
         self.familyRepository = familyRepository
         self.authService = authService
         self.childStatusService = childStatusService ?? familyRepository
+        self.captainRoleService = captainRoleService ?? familyRepository
         self.analytics = analytics
         self.currentYearProvider = currentYearProvider
         self.currentYearMonthProvider = currentYearMonthProvider
@@ -815,6 +823,81 @@ class FamilySettingsViewModel: ObservableObject {
                 isLeavingFamily = false
                 errorMessage = error.localizedDescription
                 showErrorAlert = true
+            }
+        }
+    }
+
+    // MARK: - The Captain role (SRS L126)
+
+    /// What the viewer can do with the Captain role on this row; nil for no control. Only
+    /// the creator gets one (`FamilyCaptainRolePolicy`).
+    func captainRoleAction(memberId: String) -> FamilyCaptainRoleAction? {
+        guard let member = members.first(where: { $0.userId == memberId }) else { return nil }
+        return FamilyCaptainRolePolicy.action(
+            actorIsCreator: isCreator,
+            currentUserId: currentUserId,
+            memberUserId: memberId,
+            familyCreatorId: family?.creatorId,
+            memberRole: member.roleEnum,
+            memberIsChild: isChildMember(memberId: memberId),
+            memberIsTeen: teenMemberIds.contains(memberId),
+            captainCount: members.filter { $0.roleEnum == .captain }.count
+        )
+    }
+
+    var isChangingCaptainRole: Bool { captainRoleChangingMemberId != nil }
+
+    func isChangingCaptainRole(memberId: String) -> Bool {
+        captainRoleChangingMemberId == memberId
+    }
+
+    /// Step one: the confirmation. Nothing is sent yet.
+    func beginCaptainRoleChange(memberId: String) {
+        guard !isChangingCaptainRole,
+              let action = captainRoleAction(memberId: memberId),
+              let member = members.first(where: { $0.userId == memberId }) else { return }
+        captainRoleTarget = FamilyCaptainRoleTarget(
+            memberUserId: memberId,
+            displayName: member.user?.displayName ?? "Member".localized,
+            action: action
+        )
+    }
+
+    func cancelCaptainRoleChange() {
+        captainRoleTarget = nil
+    }
+
+    /// Step two: the creator confirmed. The server decides; the row follows its answer.
+    func confirmCaptainRoleChange() {
+        guard let target = captainRoleTarget else { return }
+        captainRoleTarget = nil
+        // The row may have changed while the confirmation was open.
+        guard captainRoleAction(memberId: target.memberUserId) == target.action else { return }
+        guard requireOnline() else { return }
+        guard !isChangingCaptainRole else { return }
+
+        captainRoleChangingMemberId = target.memberUserId
+        errorMessage = nil
+        let familyId = familyId
+
+        Task {
+            do {
+                try await captainRoleService.setCaptainRole(
+                    familyId: familyId,
+                    memberId: target.memberUserId,
+                    action: target.action
+                )
+                analytics.log(.familyRoleChanged)
+                familyRepository.applyLocalMemberRole(
+                    familyId: familyId,
+                    memberUserId: target.memberUserId,
+                    role: target.action.newRole
+                )
+                refreshMembers()
+                captainRoleChangingMemberId = nil
+            } catch {
+                captainRoleChangingMemberId = nil
+                presentReconcilingMembershipLoss(error, memberId: target.memberUserId)
             }
         }
     }

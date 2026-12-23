@@ -212,6 +212,11 @@ struct CallableServerErrorTextTests {
         "member_is_child", "member_not_teen", "teen_clear_reason_required",
         "teen_clear_evidence_required", "family_too_new_for_teen_clear",
         "member_not_child",
+        // SRS L126 (owner 2026-12-23): the second Captain, and adults only for creating and
+        // managing a family.
+        "teen_cannot_create_family", "manager_not_adult", "captain_change_creator_only",
+        "captain_target_is_child", "captain_target_is_teen", "captain_target_not_registered",
+        "captain_limit_reached", "member_is_captain",
     ]
 
     private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))

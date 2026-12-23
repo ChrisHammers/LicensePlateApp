@@ -61,6 +61,7 @@ import {
   TEEN_SOURCE_INVALID_REASON,
 } from "./callableRefusalReasons";
 import { exitFamilyMembershipInOneWrite } from "./familyClosing";
+import { assertManagerIsAdult } from "./childAccessGuards";
 import {
   createMemberFlagConsentRequest,
   resolveGuardianEmailByUid,
@@ -312,6 +313,10 @@ export async function setFamilyMemberChildStatusFlow(
   if (decision.kind === "reject") {
     throwRejection(decision);
   }
+  // SRS L126 (owner 2026-12-23, "Adults only"): marking a member gives a parent's consent or
+  // changes an age group. A manager who is not an adult does neither. After the role and
+  // target checks, so a member without a manager role keeps the answer they had.
+  await assertManagerIsAdult(db, actorId, now);
 
   const targetUserRef = db.collection("users").doc(targetUserId);
   const targetUserDoc = await targetUserRef.get();

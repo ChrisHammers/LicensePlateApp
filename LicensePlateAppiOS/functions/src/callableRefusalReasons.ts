@@ -119,6 +119,44 @@ export const TEEN_CLEAR_EVIDENCE_REQUIRED_REASON = "teen_clear_evidence_required
  */
 export const FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON = "family_too_new_for_teen_clear";
 
+// SRS L126 (owner 2026-12-23): the second Captain, and "Adults only" for creating and
+// managing a family. One reason per distinct refusal (the owner's rule of 2026-12-03).
+
+/**
+ * `createFamily`: the CALLER holds a current teen record. A teen can join a family, not
+ * create one. (A child caller is refused before this, with FR-24's own wording.)
+ */
+export const TEEN_CANNOT_CREATE_FAMILY_REASON = "teen_cannot_create_family";
+
+/**
+ * The approve path of `approveFamilyJoinRequest_CaptainStep`, `setFamilyMemberChildStatus`,
+ * and `changeFamilyMemberRole` when it names a Captain: the CALLER, a creator or captain, is
+ * marked as a child or holds a current teen record. These steps admit a member, give a
+ * parent's consent or change an age group; only an adult takes them.
+ */
+export const MANAGER_NOT_ADULT_REASON = "manager_not_adult";
+
+/** `changeFamilyMemberRole`: a Captain tried to give or take back the Captain role. */
+export const CAPTAIN_CHANGE_CREATOR_ONLY_REASON = "captain_change_creator_only";
+
+/** `changeFamilyMemberRole`: the member chosen as Captain is marked as a child. */
+export const CAPTAIN_TARGET_IS_CHILD_REASON = "captain_target_is_child";
+
+/** `changeFamilyMemberRole`: the member chosen as Captain is marked as a teen. */
+export const CAPTAIN_TARGET_IS_TEEN_REASON = "captain_target_is_teen";
+
+/** `changeFamilyMemberRole`: the member chosen as Captain plays without an account. */
+export const CAPTAIN_TARGET_NOT_REGISTERED_REASON = "captain_target_not_registered";
+
+/** `changeFamilyMemberRole`: the family already has its one Captain besides the creator. */
+export const CAPTAIN_LIMIT_REACHED_REASON = "captain_limit_reached";
+
+/**
+ * `setFamilyMemberChildStatus`: the target is a Captain. A Captain is an adult by the
+ * creator's word; the creator takes the role back first, then marks the member.
+ */
+export const MEMBER_IS_CAPTAIN_REASON = "member_is_captain";
+
 /** Every reason this module defines, for parity checks against the app's table. */
 export const CALLABLE_REFUSAL_REASONS = [
   INVITE_NOT_PENDING_REASON,
@@ -141,4 +179,12 @@ export const CALLABLE_REFUSAL_REASONS = [
   TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
   FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON,
   MEMBER_NOT_CHILD_REASON,
+  TEEN_CANNOT_CREATE_FAMILY_REASON,
+  MANAGER_NOT_ADULT_REASON,
+  CAPTAIN_CHANGE_CREATOR_ONLY_REASON,
+  CAPTAIN_TARGET_IS_CHILD_REASON,
+  CAPTAIN_TARGET_IS_TEEN_REASON,
+  CAPTAIN_TARGET_NOT_REGISTERED_REASON,
+  CAPTAIN_LIMIT_REACHED_REASON,
+  MEMBER_IS_CAPTAIN_REASON,
 ] as const;

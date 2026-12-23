@@ -3577,7 +3577,9 @@ describe("L125: the guardian's confirmation removes the child's private/age reco
       ageOutYearMonth: 203703,
     });
     db().seed("users/kid/private/age", { adultYearMonth: 203105 });
-    db().seed("users/captain/private/age", { adultYearMonth: 203001 });
+    // SRS L126 ("Adults only"): the guardian is an adult, so this record is a passed month.
+    // It is here to show that the confirmation removes the child's record only.
+    db().seed("users/captain/private/age", { adultYearMonth: 202001 });
   }
 
   it("an account that held the record becomes a child by the confirmation and has no record afterwards", async () => {
@@ -3590,7 +3592,7 @@ describe("L125: the guardian's confirmation removes the child's private/age reco
     expect(outcome.committed).toBe(true);
     expect(db().store.get("users/kid")?.isChildAccount).toBe(true);
     expect(db().store.has("users/kid/private/age")).toBe(false);
-    expect(db().store.get("users/captain/private/age")).toEqual({ adultYearMonth: 203001 });
+    expect(db().store.get("users/captain/private/age")).toEqual({ adultYearMonth: 202001 });
   });
 
   it("a failing delete does not fail the confirmation", async () => {

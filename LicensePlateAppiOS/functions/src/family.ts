@@ -20,6 +20,7 @@ import {
   familyMembershipLeaveUserUpdate,
 } from "./wasEverInFamilyUserUpdates";
 import { canRemoveFamilyMember } from "./familyMemberRemovalPolicy";
+import { decideFamilyRoleChange } from "./familyRoleChangePolicy";
 import {
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
   ageGroupOf,
@@ -60,7 +61,12 @@ import {
   closeShapeForMethod,
   exitFamilyMembershipInOneWrite,
 } from "./familyClosing";
-import { assertCallerIsNotChild } from "./childAccessGuards";
+import {
+  assertCallerIsNotChild,
+  assertCallerIsNotTeen,
+  assertManagerIsAdult,
+  loadAgeGroup,
+} from "./childAccessGuards";
 import { consumeInviteRateLimit } from "./inviteRateLimit";
 import { ALREADY_IN_FAMILY_REASON, INVITE_NOT_PENDING_REASON } from "./callableRefusalReasons";
 import { currentRevenueCatApiKey } from "./accountDeletion";
@@ -135,6 +141,9 @@ export const createFamily = enforcedCallable(
     // consenting manager (§4: parent/manager = creator|captain) and hand them the
     // authority to admit strangers.
     await assertCallerIsNotChild(db, userId);
+    // SRS L126 (owner 2026-12-23, "Adults only"): a teen can join a family, not create one.
+    // A teen creator could approve a child and tick "I am at least 18".
+    await assertCallerIsNotTeen(db, userId);
 
     // Check if user already has an active family (unless retired general)
     const userDoc = await db.collection("users").doc(userId).get();
@@ -161,16 +170,6 @@ export const createFamily = enforcedCallable(
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
-    // SRS L125: a creator who holds a current teen record gets the family's copy `isTeen`, as
-    // every other entry path writes it (never the month; a missing key means not a teen).
-    const creatorAgeDoc = await db
-      .collection("users")
-      .doc(userId)
-      .collection("private")
-      .doc("age")
-      .get();
-    const creatorIsTeen = isCurrentTeenRecord(creatorAgeDoc.data(), new Date());
-
     const familyRef = await db.collection("families").add(familyData);
 
     // Add creator as member with creator role
@@ -182,7 +181,6 @@ export const createFamily = enforcedCallable(
       },
       joinedAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      ...(creatorIsTeen ? { isTeen: true } : {}),
     });
 
     await db.collection("users").doc(userId).update(
@@ -787,6 +785,11 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         "permission-denied",
         "Only Captains can approve requests"
       );
+    }
+    // SRS L126 (owner 2026-12-23, "Adults only"): approving admits a member and, for a child,
+    // gives the parent's consent. A manager who is not an adult may still decline.
+    if (response === "approve") {
+      await assertManagerIsAdult(db, userId);
     }
 
     // Get request
@@ -1629,7 +1632,11 @@ export const removeFamilyMember = enforcedCallable(
 );
 
 /**
- * Change a family member's role
+ * Change a family member's role.
+ *
+ * SRS L126 (owner 2026-12-23): the creator gives the Captain role to one adult member and
+ * takes it back; every rule is in `familyRoleChangePolicy.ts`. Scout <-> wayfinder (stored
+ * `sergeant`) stays open to the creator and to a Captain, as before.
  */
 export const changeFamilyMemberRole = enforcedCallable(
   async (data, context) => {
@@ -1638,79 +1645,119 @@ export const changeFamilyMemberRole = enforcedCallable(
     const { familyId, memberId, newRole } = data;
     const clientMetadata = normalizeClientMetadata(data?.clientMetadata);
 
-    if (!familyId || !memberId || !newRole) {
+    if (
+      typeof familyId !== "string" || !familyId ||
+      typeof memberId !== "string" || !memberId ||
+      typeof newRole !== "string" || !newRole
+    ) {
       throw new functions.https.HttpsError(
         "invalid-argument",
         "familyId, memberId, and newRole are required"
       );
     }
 
-    // Verify user is creator or captain
-    const memberDoc = await db
-      .collection(`families/${familyId}/members`)
-      .doc(userId)
-      .get();
+    const members = db.collection(`families/${familyId}/members`);
 
-    if (!memberDoc.exists) {
-      throw new functions.https.HttpsError(
-        "permission-denied",
-        "Not a family member"
-      );
+    // The caller's own row decides whether they may ask at all, before anything about the
+    // target is read: a non-member and a member without a manager role get the answers they
+    // always got.
+    const actorDoc = await members.doc(userId).get();
+    if (!actorDoc.exists) {
+      throw new functions.https.HttpsError("permission-denied", "Not a family member");
     }
-
-    const memberRole = memberDoc.data()!.role;
-    if (memberRole !== "creator" && memberRole !== "captain") {
+    const actorRole = String(actorDoc.data()!.role ?? "");
+    if (actorRole !== "creator" && actorRole !== "captain") {
       throw new functions.https.HttpsError(
         "permission-denied",
         "Only Captains can change roles"
       );
     }
 
-    // MVP: Only allow scout <-> sergeant changes
-    // Captain assignment and creator changes not included in MVP
-    if (newRole !== "scout" && newRole !== "sergeant") {
-      throw new functions.https.HttpsError(
-        "invalid-argument",
-        "MVP only supports scout and sergeant roles"
-      );
+    // SRS L126 (owner 2026-12-23, "Adults only"): only an adult names a Captain. Taking the
+    // role back stays open, so a role can always be withdrawn.
+    if (newRole === "captain") {
+      await assertManagerIsAdult(db, userId);
     }
 
-    // Get target member
-    const targetMemberDoc = await db
-      .collection(`families/${familyId}/members`)
-      .doc(memberId)
-      .get();
+    // The target's group and account kind live on their own rows (server-only reads), read
+    // before the transaction. A mark that lands in between also writes the family's copy on
+    // the member row (`isChild`, `isTeen`), which the transaction reads fresh below.
+    const [targetAgeGroup, targetUserDoc] = await Promise.all([
+      loadAgeGroup(db, memberId),
+      db.collection("users").doc(memberId).get(),
+    ]);
+    const targetIsRegistered =
+      targetUserDoc.exists && targetUserDoc.data()?.isRegistered !== false;
 
-    if (!targetMemberDoc.exists) {
+    // One transaction over the member rows: the limit of one Captain is read and the role is
+    // written together, so two requests cannot both pass the count.
+    const outcome = await db.runTransaction(async (transaction) => {
+      const [actorNow, targetNow, captains] = await Promise.all([
+        transaction.get(members.doc(userId)),
+        transaction.get(members.doc(memberId)),
+        transaction.get(members.where("role", "==", "captain")),
+      ]);
+      if (!actorNow.exists) {
+        return { kind: "not_member" as const };
+      }
+      if (!targetNow.exists) {
+        return { kind: "not_found" as const };
+      }
+      const targetRow = targetNow.data()!;
+      const currentRole = String(targetRow.role ?? "");
+      // The younger group wins between the account's own records and the family's copy, so
+      // the server never names someone the creator's screen still shows as a child or teen.
+      const targetGroupNow: AgeGroup =
+        targetAgeGroup === "child" || targetRow.isChild === true
+          ? "child"
+          : targetAgeGroup === "teen" || targetRow.isTeen === true
+            ? "teen"
+            : "adult";
+      const decision = decideFamilyRoleChange({
+        actorRole: String(actorNow.data()!.role ?? ""),
+        currentRole,
+        newRole,
+        targetAgeGroup: targetGroupNow,
+        targetIsRegistered,
+        captainCount: captains.docs.filter((doc) => doc.id !== memberId).length,
+      });
+      if (decision.allowed && decision.changed) {
+        transaction.update(targetNow.ref, {
+          role: newRole,
+          permissions: decision.permissions,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+      return { kind: "decided" as const, decision, currentRole };
+    });
+
+    if (outcome.kind === "not_member") {
+      throw new functions.https.HttpsError("permission-denied", "Not a family member");
+    }
+    if (outcome.kind === "not_found") {
       throw new functions.https.HttpsError("not-found", "Member not found");
     }
-
-    const currentRole = targetMemberDoc.data()!.role;
-
-    // Can't change creator or captain roles in MVP
-    if (currentRole === "creator" || currentRole === "captain") {
+    const { decision, currentRole } = outcome;
+    if (!decision.allowed) {
       throw new functions.https.HttpsError(
-        "permission-denied",
-        "Cannot change Captain roles"
+        decision.code,
+        decision.message,
+        decision.reason ? { reason: decision.reason } : undefined
       );
     }
 
-    // Update role
-    await targetMemberDoc.ref.update({
-      role: newRole,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    if (decision.changed) {
+      await writeAuditLog({
+        eventType: "AUDIT_FAMILY_ROLE_CHANGED",
+        actorId: userId,
+        subjectType: "family",
+        subjectId: familyId,
+        metadata: { memberId, oldRole: currentRole, newRole },
+        clientMetadata,
+      });
+    }
 
-    await writeAuditLog({
-      eventType: "AUDIT_FAMILY_ROLE_CHANGED",
-      actorId: userId,
-      subjectType: "family",
-      subjectId: familyId,
-      metadata: { memberId, oldRole: currentRole, newRole },
-      clientMetadata,
-    });
-
-    return { success: true };
+    return { success: true, role: newRole, changed: decision.changed };
   }
 );
 

@@ -164,6 +164,8 @@ export interface ConsentNoticeStrings {
     otherFamily: ConsentNoticePage;
     rowGone: ConsentNoticePage;
     memberGone: ConsentNoticePage;
+    /** SRS L126: the adult who approved is no longer the creator or a captain. */
+    guardianNotManager: ConsentNoticePage;
   };
   reject: {
     /** notice.reject.consent_text_outdated */
@@ -313,6 +315,10 @@ const EN: ConsentNoticeStrings = {
     memberGone: {
       title: "This player is no longer in your family",
       body: "The player this link was for is no longer part of your family — they may have left or been removed — so there's nothing left to confirm, and trying the link again won't change that. If you still want them in your family, they will need to rejoin, which will send you a new confirmation email.",
+    },
+    guardianNotManager: {
+      title: "You no longer manage this family",
+      body: "This link was sent to you as the creator or a captain of this family. You no longer hold that role, so this link can't be completed, and trying it again won't change that. If the family still wants this, its creator or a captain can do the step again in RoadTrip Royale and will get a fresh confirmation email.",
     },
   },
   reject: {
@@ -464,6 +470,10 @@ const ES: ConsentNoticeStrings = {
       title: "Este jugador ya no está en tu familia",
       body: "El jugador para quien era este enlace ya no forma parte de tu familia — es posible que haya salido o que lo hayan quitado — así que no queda nada por confirmar, y volver a intentar el enlace no lo cambiará. Si todavía quieres que esté en tu familia, tendrá que volver a unirse, y recibirás un nuevo correo electrónico de confirmación.",
     },
+    guardianNotManager: {
+      title: "Ya no administras esta familia",
+      body: "Este enlace se te envió como creador o capitán de esta familia. Ya no tienes ese rol, así que este enlace no se puede completar, y volver a intentarlo no lo cambiará. Si la familia todavía lo quiere, su creador o un capitán puede repetir el paso en RoadTrip Royale y recibirá un nuevo correo electrónico de confirmación.",
+    },
   },
   reject: {
     consentTextOutdated:
@@ -614,6 +624,10 @@ const FR: ConsentNoticeStrings = {
     memberGone: {
       title: "Ce joueur ne fait plus partie de votre famille",
       body: "Le joueur à qui ce lien était destiné ne fait plus partie de votre famille — il est peut-être parti ou a été retiré — alors il n'y a plus rien à confirmer, et réessayer le lien n'y changera rien. Si vous voulez toujours qu'il fasse partie de votre famille, il devra la rejoindre de nouveau; vous recevrez alors un nouveau courriel de confirmation.",
+    },
+    guardianNotManager: {
+      title: "Vous ne gérez plus cette famille",
+      body: "Ce lien vous a été envoyé en tant que créateur ou capitaine de cette famille. Vous n'avez plus ce rôle, alors ce lien ne peut pas aboutir, et réessayer n'y changera rien. Si la famille le souhaite toujours, son créateur ou un capitaine peut refaire l'étape dans RoadTrip Royale et recevra un nouveau courriel de confirmation.",
     },
   },
   reject: {

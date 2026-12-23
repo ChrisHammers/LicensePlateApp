@@ -22,6 +22,7 @@ import {
 import {
   ADULT_YEAR_MONTH_INVALID_REASON,
   AGE_GROUP_INVALID_REASON,
+  MEMBER_IS_CAPTAIN_REASON,
   TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
   TEEN_CLEAR_REASON_REQUIRED_REASON,
 } from "./callableRefusalReasons";
@@ -83,7 +84,7 @@ export const CHILD_CONSENT_EVENT_TYPES: readonly string[] = [
  * older than the last change of its text (a hash below that moved); setting the label to
  * the current day puts it right.
  */
-export const CONSENT_TEXT_VERSION = "2026-12-20";
+export const CONSENT_TEXT_VERSION = "2026-12-23";
 export const AFFIRMATION_VERSION = "2026-12-20";
 
 /**
@@ -128,7 +129,7 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
 export const TERMS_OF_SERVICE_TEXT_HASH =
   "1b1e080e5029efbe61fbf42958094dbd931b87731edaa99699203cf1f82f37f3";
 export const PRIVACY_POLICY_TEXT_HASH =
-  "00634ac3c768b5ea03490f6fd989c8a82f6b872b673d519bf752fada3ff9f11a";
+  "2b1e828d16b34bd79d5c3112f845ad5c059172f3009cfc493d613af5e5c5c29c";
 
 /**
  * SHA-256 hex digest of the app-shown consent text that CONSENT_TEXT_VERSION covers
@@ -148,7 +149,7 @@ export const PRIVACY_POLICY_TEXT_HASH =
  * date (the owner's rule at the top of this block of constants), so label and text agree.
  */
 export const CONSENT_TEXT_HASH =
-  "a83a831da4263b21630e337e5ea6a750e5926d0af113cdc2516db1a2a63325b5";
+  "16c1626b14a514aafd583334038619b94cae7df9513cf2cdd02897f8df297fdd";
 
 /**
  * Version of the server-only consent notice text (F-21 versionBump, counter 2): every
@@ -164,7 +165,7 @@ export const CONSENT_TEXT_HASH =
  * 2026-12-20: plain date of the last text change (the owner's rule at the top); the
  * policy wording pass changed the request e-mail, the pages and the follow-up notice.
  */
-export const CONSENT_NOTICE_TEXT_VERSION = "2026-12-20";
+export const CONSENT_NOTICE_TEXT_VERSION = "2026-12-23";
 
 /**
  * SHA-256 hex digest of `consentNoticeTextHashInput()` (every string in
@@ -189,7 +190,7 @@ export const CONSENT_NOTICE_TEXT_VERSION = "2026-12-20";
  * same day (the owner's rule).
  */
 export const CONSENT_NOTICE_TEXT_HASH =
-  "47deece06f0551b8269a800fb04f13775b964d164bad1197fce1d50723face38";
+  "c2378613136f9c80784a0f45e8d36fa66cc08f495e13be7d6805a19ce9550456";
 
 // ---------------------------------------------------------------------------
 // Consent scope catalog (v3 FR-65 / v4 FR-103, F-21 slice 1)
@@ -839,6 +840,16 @@ export function validateSetChildStatusInput(input: {
     return reject(
       "failed-precondition",
       "The family creator cannot be marked as a child"
+    );
+  }
+  // SRS L126 (owner 2026-12-23): a Captain is an adult by the creator's word and can give a
+  // parent's consent. A child or teen mark on a Captain would leave a manager who is not an
+  // adult; the creator takes the role back first.
+  if (input.targetRole === "captain") {
+    return reject(
+      "failed-precondition",
+      "A Captain cannot be marked as a child or a teen; take the Captain role away first",
+      { reason: MEMBER_IS_CAPTAIN_REASON }
     );
   }
   const now = input.now ?? new Date();

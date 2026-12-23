@@ -811,6 +811,10 @@ enum FamilyChildApprovalRejection {
         "teen_clear_reason_required",
         teenClearEvidenceRequiredReason,
         familyTooNewForTeenClearReason,
+        // SRS L126 (owner 2026-12-23): the two refusals the approval and the mark can get
+        // since the second Captain: the caller is not an adult; the member is a Captain.
+        "manager_not_adult",
+        "member_is_captain",
     ]
 
     /// The sentence key for a teen refusal; nil for any other error (the callers' by-code
@@ -1221,15 +1225,18 @@ enum FamilyChildManagePolicy {
         guard let currentUserId, !currentUserId.isEmpty else { return false }
         guard memberUserId != currentUserId else { return false }
         guard memberUserId != familyCreatorId else { return false }
-        return memberRole != .creator
+        // SRS L126 (2026-12-23): a Captain is an adult by the creator's word; the server
+        // refuses a child or teen mark on one (`member_is_captain`). The role comes back first.
+        return memberRole != .creator && memberRole != .captain
     }
 }
 
 /// Mirrors the server's `canRemoveFamilyMember` (functions/src/familyMemberRemovalPolicy.ts)
 /// so the Remove control appears exactly where the callable would allow it: creators remove
-/// anyone, captains remove non-captains. Two server cells are deliberately NOT surfaced:
-/// self-removal (Leave Family is its own surface) and the legacy captain-may-remove-creator
-/// rule (no UI should offer removing the creator).
+/// anyone, captains remove non-captains. One server cell is deliberately NOT surfaced:
+/// self-removal (Leave Family is its own surface). A captain removing the creator was
+/// allowed by the server until SRS L126 (2026-12-23) and never offered here; the server now
+/// refuses it too.
 enum FamilyMemberRemovalPolicy {
     static func canRemove(
         actorIsCreator: Bool,

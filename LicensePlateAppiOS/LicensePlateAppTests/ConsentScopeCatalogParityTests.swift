@@ -78,8 +78,11 @@ struct ConsentScopeCatalogParityTests {
         // exception) kept this label on the owner's word of 2026-12-01: nothing is released.
         // 2026-12-20 (the owner's rule): that exception ended; the label is the plain date of
         // the day the text last changed (the policy wording pass of that day).
+        // 2026-12-23 (SRS L126): Privacy Policy section 12 gained the sentence on naming a
+        // Captain; section 12 is consent text, so the label moved to that day (owner: "No
+        // production accounts exist, so this is fine. We don't need to re-consent today.").
         // A literal pin, so a fixture edit alone cannot move it.
-        #expect(ConsentScopeCatalog.consentTextVersion == "2026-12-20")
+        #expect(ConsentScopeCatalog.consentTextVersion == "2026-12-23")
     }
 
     @Test func launchSelectionIsExactlyTheRequiredScopes() {
