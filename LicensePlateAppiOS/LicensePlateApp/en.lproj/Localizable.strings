@@ -1588,6 +1588,7 @@
 "family.child.age_out_month_placeholder" = "Month";
 "family.child.age_out_year_placeholder" = "Year";
 "family.child.age_out_hint" = "Optional. Kept as a reminder for you — nothing changes automatically.";
+"family.child.age_out_hint_required" = "Required. Kept as a reminder for you — nothing changes automatically.";
 "family.child.toggle_title" = "This member is a child (under 13, or under 14 in Quebec)";
 "family.child.toggle_hint" = "Turns on parental consent for this member";
 "family.child.sticky_notice_title" = "Already marked as a child";

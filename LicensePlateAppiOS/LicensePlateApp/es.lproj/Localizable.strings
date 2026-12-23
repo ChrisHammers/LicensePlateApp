@@ -1558,6 +1558,7 @@
 "family.child.age_out_month_placeholder" = "Mes";
 "family.child.age_out_year_placeholder" = "Año";
 "family.child.age_out_hint" = "Opcional. Se guarda como recordatorio para ti: nada cambia automáticamente.";
+"family.child.age_out_hint_required" = "Obligatorio. Se guarda como recordatorio para ti: nada cambia automáticamente.";
 "family.child.toggle_title" = "Este miembro es un menor (menos de 13 años, o menos de 14 en Quebec)";
 "family.child.toggle_hint" = "Activa el consentimiento de los padres para este miembro";
 "family.child.sticky_notice_title" = "Ya está marcado como menor";

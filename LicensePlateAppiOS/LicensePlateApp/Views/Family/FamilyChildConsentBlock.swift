@@ -54,6 +54,14 @@ struct FamilyChildConsentBlock: View {
             : "family.child.age_out_label".localized
     }
 
+    /// The caption under the pick. Seen on a simulator 2026-12-23: it said "Optional." also
+    /// in "Mark as a child", where the pick is required (the server refuses without it).
+    private var ageOutHint: String {
+        attestationRequired
+            ? "family.child.age_out_hint_required".localized
+            : "family.child.age_out_hint".localized
+    }
+
     /// The document a parent tapped through to, presented over this block so consent is
     /// never abandoned to go read it.
     @State private var presentedPolicy: PresentedPolicy?
@@ -193,7 +201,7 @@ struct FamilyChildConsentBlock: View {
         .font(.system(.footnote, design: .rounded))
         .accessibilityLabel(ageOutLabel)
         .accessibilityValue(valueText)
-        .accessibilityHint("family.child.age_out_hint".localized)
+        .accessibilityHint(ageOutHint)
     }
 
     var body: some View {
@@ -251,7 +259,7 @@ struct FamilyChildConsentBlock: View {
                 // would squeeze their values into fragments that overrun the caption below.
                 agePickers
 
-                Text("family.child.age_out_hint".localized)
+                Text(ageOutHint)
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(Color.Theme.softBrown.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
