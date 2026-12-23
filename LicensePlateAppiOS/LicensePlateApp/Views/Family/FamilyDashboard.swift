@@ -325,6 +325,8 @@ struct FamilyDashboard: View {
                         
                         Spacer()
                     }
+                    // SRS L126 (2026-12-23): at the largest text sizes the sentence was cut.
+                    .modifier(ScrollsWhenTallerThanScreen())
                     .sheet(isPresented: $showCreateFamilySheet) {
                         CreateFamilySheet()
                             .environmentObject(authService)
@@ -747,10 +749,33 @@ struct PendingRequestRow: View {
     }
 }
 
+/// SRS L126 (2026-12-23): the "No active family" state is a centred stack that did not
+/// scroll, so at the largest text sizes its sentence ended in "…". The same pattern as
+/// `OnboardingWelcomeView`: the stack keeps at least the screen's height, so it stays
+/// centred, and it scrolls only when it is taller than the screen.
+private struct ScrollsWhenTallerThanScreen: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
 #Preview {
     FamilyDashboard()
         .environmentObject(FirebaseAuthService())
         .modelContainer(for: [Family.self, FamilyMember.self], inMemory: true)
+}
+
+#Preview("No family — largest text size") {
+    FamilyDashboard()
+        .environmentObject(FirebaseAuthService())
+        .modelContainer(for: [Family.self, FamilyMember.self], inMemory: true)
+        .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("Member rows — child and teen badges") {
