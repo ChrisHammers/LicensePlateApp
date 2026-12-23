@@ -35,7 +35,10 @@ enum ReturnStreakRecordOutcome: Equatable {
 @MainActor
 final class ReturnStreakService: ObservableObject {
 
-    static let shared = ReturnStreakService(remoteConfig: RemoteConfigService.shared)
+    static let shared = ReturnStreakService(
+        remoteConfig: RemoteConfigService.shared,
+        teenRulesProvider: { ChildSessionPostureCoordinator.shared.currentTeenRules }
+    )
 
     private enum LegacyDefaultsKey {
         static let currentStreak = "returnStreak.currentStreak"
@@ -48,6 +51,7 @@ final class ReturnStreakService: ObservableObject {
     private let now: () -> Date
     private let xpLedger: XpLedgerRepositoryProtocol
     private let catalogProvider: ProgressionCatalogProviding
+    private let teenRulesProvider: @MainActor () -> TeenRules?
 
     private(set) var activeUserId: String?
     private(set) var lastRecordOutcome: ReturnStreakRecordOutcome?
@@ -58,7 +62,8 @@ final class ReturnStreakService: ObservableObject {
         calendar: Calendar = .current,
         now: @escaping () -> Date = Date.init,
         xpLedger: XpLedgerRepositoryProtocol = XpLedgerRepository.shared,
-        catalogProvider: ProgressionCatalogProviding = ProgressionCatalogProvider.shared
+        catalogProvider: ProgressionCatalogProviding = ProgressionCatalogProvider.shared,
+        teenRulesProvider: @escaping @MainActor () -> TeenRules? = { nil }
     ) {
         self.remoteConfig = remoteConfig
         self.defaults = defaults
@@ -66,6 +71,7 @@ final class ReturnStreakService: ObservableObject {
         self.now = now
         self.xpLedger = xpLedger
         self.catalogProvider = catalogProvider
+        self.teenRulesProvider = teenRulesProvider
     }
 
     func setActiveUserId(_ userId: String?) {
@@ -129,8 +135,9 @@ final class ReturnStreakService: ObservableObject {
         )
     }
 
+    /// SRS L125: and off for a teen whose place's rules say so (no place today).
     var isEnabled: Bool {
-        remoteConfig.bool(for: .returnStreakEnabled)
+        remoteConfig.bool(for: .returnStreakEnabled) && TeenSwitchReads.returnStreakAllowed(teenRulesProvider())
     }
 
     var minDisplayStreak: Int {
@@ -159,7 +166,7 @@ final class ReturnStreakService: ObservableObject {
 
     @discardableResult
     func recordQualifyingFindIfNeeded(userId: String) -> ReturnStreakRecordOutcome {
-        guard remoteConfig.bool(for: .returnStreakEnabled) else {
+        guard isEnabled else {
             lastRecordOutcome = .disabled
             return .disabled
         }

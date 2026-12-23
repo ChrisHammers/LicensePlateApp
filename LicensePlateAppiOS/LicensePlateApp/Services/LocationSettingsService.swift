@@ -32,6 +32,47 @@ enum LocationSettingsBootstrap {
             LocationSettingsKeys.trackMyLocationDuringTrips: true
         ])
     }
+
+    /// SRS L125 (owner 2026-12-21): a teen's three switches start off. In a teen session,
+    /// each switch with no stored value (neither the player nor the app stored one) gets
+    /// `false` stored, once; from then on it is an ordinary stored value, which the player
+    /// can change and which stays as it is when the player becomes an adult. A value
+    /// already stored is never touched. `domainName` is the store's own domain (the app's
+    /// bundle id for `.standard`), read so the registered `true` does not count as stored.
+    /// Returns the keys written.
+    @discardableResult
+    static func storeTeenStartingValues(
+        in defaults: UserDefaults = .standard,
+        domainName: String? = Bundle.main.bundleIdentifier
+    ) -> [String] {
+        guard let domainName else { return [] }
+        let stored = defaults.persistentDomain(forName: domainName) ?? [:]
+        let unset = [
+            LocationSettingsKeys.saveLocationWhenMarkingPlates,
+            LocationSettingsKeys.showMyLocationOnLargeMap,
+            LocationSettingsKeys.trackMyLocationDuringTrips
+        ].filter { stored[$0] == nil }
+        for key in unset {
+            defaults.set(false, forKey: key)
+        }
+        return unset
+    }
+
+    /// SRS L125 (owner 2026-12-22: "I want the sign out to clear it and make it the default
+    /// settings (so depends on the new user)"): sign-out and account deletion remove the
+    /// three stored values, for every player, so the registered starting value (on) applies
+    /// again and the next session decides as at first launch: a teen session stores off once,
+    /// an adult starts on, a child is held off by its posture (whose rewrite runs again at
+    /// once while that hold is still on).
+    static func removeStoredValues(in defaults: UserDefaults = .standard) {
+        for key in [
+            LocationSettingsKeys.saveLocationWhenMarkingPlates,
+            LocationSettingsKeys.showMyLocationOnLargeMap,
+            LocationSettingsKeys.trackMyLocationDuringTrips
+        ] {
+            defaults.removeObject(forKey: key)
+        }
+    }
 }
 
 // MARK: - Providing
@@ -116,5 +157,10 @@ final class LocationSettingsService: LocationSettingsProviding, ObservableObject
 
     var trackMyLocationDuringTrips: Bool {
         !isChildSessionForcedOff && defaults.bool(forKey: LocationSettingsKeys.trackMyLocationDuringTrips)
+    }
+
+    /// SRS L125: with all three off a teen's position is never read (`LocationManager`).
+    var isAnyLocationSwitchOn: Bool {
+        saveLocationWhenMarkingPlates || showMyLocationOnLargeMap || trackMyLocationDuringTrips
     }
 }

@@ -66,7 +66,8 @@ struct FamilyDashboard: View {
                                 FamilyMemberRow(
                                     member: member,
                                     familyCreatorId: family.creatorId,
-                                    isChild: viewModel.isChildMember(memberId: member.userId)
+                                    isChild: viewModel.isChildMember(memberId: member.userId),
+                                    isTeen: viewModel.isTeenMember(memberId: member.userId)
                                 )
                             }
                             
@@ -461,6 +462,8 @@ struct FamilyMemberRow: View {
     /// model. The dashboard shows the badge only — every manage control lives in
     /// Family Settings behind the creator/captain gate.
     var isChild: Bool = false
+    /// SRS L125 v2: `members/{uid}.isTeen` (never with `isChild`), passed in by the view model.
+    var isTeen: Bool = false
     @EnvironmentObject private var authService: FirebaseAuthService
 
     private var rolePresentation: FamilyMemberRolePresentation {
@@ -477,7 +480,9 @@ struct FamilyMemberRow: View {
 
     /// FR-22: status reaches VoiceOver as text, never as a color-only cue.
     private var childAccessibilitySuffix: String {
-        isChild ? ", \("family.child.a11y.badge".localized)" : ""
+        isChild
+            ? ", \("family.child.a11y.badge".localized)"
+            : isTeen ? ", \("family.teen.a11y.badge".localized)" : ""
     }
 
     var body: some View {
@@ -503,6 +508,8 @@ struct FamilyMemberRow: View {
                     )
                     if isChild {
                         FamilyChildBadge()
+                    } else if isTeen {
+                        FamilyTeenBadge()
                     }
                     if rolePresentation.showsCreatorBadge {
                         FamilyCreatorBadge()
@@ -528,6 +535,8 @@ struct FamilyMemberRow: View {
                 Spacer()
                 if isChild {
                     FamilyChildBadge()
+                } else if isTeen {
+                    FamilyTeenBadge()
                 }
                 if rolePresentation.showsCreatorBadge {
                     FamilyCreatorBadge()
@@ -725,5 +734,23 @@ struct PendingRequestRow: View {
     FamilyDashboard()
         .environmentObject(FirebaseAuthService())
         .modelContainer(for: [Family.self, FamilyMember.self], inMemory: true)
+}
+
+#Preview("Member rows — child and teen badges") {
+    List {
+        FamilyMemberRow(member: FamilyMember(familyId: "f", userId: "c", role: .scout), familyCreatorId: nil, isChild: true)
+        FamilyMemberRow(member: FamilyMember(familyId: "f", userId: "t", role: .scout), familyCreatorId: nil, isTeen: true)
+        FamilyMemberRow(member: FamilyMember(familyId: "f", userId: "a", role: .creator), familyCreatorId: "a")
+    }
+    .environmentObject(FirebaseAuthService())
+}
+
+#Preview("Member rows — dark, accessibility size") {
+    List {
+        FamilyMemberRow(member: FamilyMember(familyId: "f", userId: "t", role: .scout), familyCreatorId: nil, isTeen: true)
+    }
+    .environmentObject(FirebaseAuthService())
+    .preferredColorScheme(.dark)
+    .environment(\.dynamicTypeSize, .accessibility2)
 }
 

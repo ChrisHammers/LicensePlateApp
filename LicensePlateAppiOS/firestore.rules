@@ -371,11 +371,26 @@ service cloud.firestore {
     //   3. `contact` is untouched — FR-73 is about the push identifier, and re-gating the
     //      contact doc here would silently change an unrelated F-5a surface.
     // Cost: one user-doc get() on token writes only, which happen at most once per session.
+    //
+    // SRS L125: `age` is the teen record: `adultYearMonth` (YYYYMM, the month the player turns
+    // 18) plus who set it. Kept here because users/{uid} is readable by every registered
+    // player and the month gives the birth month and year away. The teen group is set the way
+    // a child is set (owner 2026-12-22): ONLY the server writes it (`declareTeenRegistration`,
+    // `setFamilyMemberChildStatus`, the join approval), so no client creates or updates it.
+    // The owner reads it, and may delete it only once its month has passed (the player is
+    // then an adult; a passed month is time, not a decision). A delete of a missing record
+    // asks for nothing and is allowed, so a repeated delete is not refused.
+    function ageRecordMonthHasPassed() {
+      return resource == null
+        || (resource.data.get('adultYearMonth', null) is int
+            && resource.data.adultYearMonth < request.time.year() * 100 + request.time.month());
+    }
     match /users/{userId}/private/{docId} {
       allow read: if isSignedIn() && uid() == userId &&
-        (docId == "contact" || docId == "fcm");
+        (docId == "contact" || docId == "fcm" || docId == "age");
       allow delete: if isSignedIn() && uid() == userId &&
-        (docId == "contact" || docId == "fcm");
+        (docId == "contact" || docId == "fcm" ||
+         (docId == "age" && ageRecordMonthHasPassed()));
       allow create, update: if isSignedIn() && uid() == userId &&
         (docId == "contact" ||
          (docId == "fcm" && !callerIsUnconsentedChild()));

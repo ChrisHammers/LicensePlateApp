@@ -448,6 +448,8 @@ class FirebaseAuthService: ObservableObject {
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
         let homeRegionToCarry = store.homeRegionId
+        let adultMonthToCarry = store.adultYearMonth
+        let adultMonthSourceToCarry = store.adultYearMonthSource
         try? await signOut()
         // SRS L101 (2026-12-17): `signOut()` swallows a failed Firebase sign-out (rare, a
         // Keychain error) and still clears the answer. While the signed-up sign-in is still
@@ -456,7 +458,7 @@ class FirebaseAuthService: ObservableObject {
         // finished) is the one the start check retries at the next start.
         if auth.currentUser != nil {
             if let answerToCarry, !store.isResolved {
-                store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
+                store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry, adultYearMonth: adultMonthToCarry, adultYearMonthSource: adultMonthSourceToCarry)
             }
             return
         }
@@ -466,7 +468,7 @@ class FirebaseAuthService: ObservableObject {
             try? createFreshLocalGuestUser()
         }
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry, adultYearMonth: adultMonthToCarry, adultYearMonthSource: adultMonthSourceToCarry)
         }
         // The child posture for the session that follows (no id, under-13 answer), as the
         // guest door does at its end.
@@ -898,6 +900,17 @@ class FirebaseAuthService: ObservableObject {
             #endif
             return false
         }
+    }
+
+    /// SRS L125 v2 (owner 2026-12-22): the teen twin of `ensureFlowChildDeclaration`. Sends
+    /// the 13-to-17 answer bound to `flowUid` at sign-up (`AgeGateStore.bindTeenDeclaration`)
+    /// once. A pre-existing account is never bound, so a stored answer never declares it.
+    /// The profile write is not held. The send and the reply are `TeenAgeRecordSync`'s
+    /// (it also sends again at the next start while the declaration has not landed).
+    private func ensureFlowTeenDeclaration(flowUid: String) async {
+        guard AgeGateStore.shared.pendingTeenDeclaration(forUserId: flowUid) != nil else { return }
+        guard isOnline, auth.currentUser?.uid == flowUid else { return }
+        await TeenAgeRecordSync.shared.declarePending(uid: flowUid)
     }
 
     /// F-18 (FR-60(b)/(d)): moves local play history from the device-local play identity onto
@@ -1468,6 +1481,8 @@ class FirebaseAuthService: ObservableObject {
             // `pendingDeclarationUserIds`. Binding after the declaration's `await` would
             // leave that window unguarded by construction, not just by timing.
             AgeGateStore.shared.bindPendingDeclaration(toUserId: firebaseUID)
+            // SRS L125 v2: the teen twin, at the same moment (a 13-to-17 answer only).
+            AgeGateStore.shared.bindTeenDeclaration(toUserId: firebaseUID, currentYearMonth: TeenDeclarationPolicy.currentYearMonth())
 
             // F-18 (FR-60(b)/(d)): under the local-first model this uid can arrive after
             // days of local play, so the play identity changes under an existing history.
@@ -1498,6 +1513,8 @@ class FirebaseAuthService: ObservableObject {
                 isAuthenticated = true
                 return
             }
+            // SRS L125 v2: the teen twin. Never holds the profile write.
+            await ensureFlowTeenDeclaration(flowUid: firebaseUID)
 
             // Save to Firestore
             try await saveUserDataToFirestore(localUser)
@@ -1908,6 +1925,11 @@ class FirebaseAuthService: ObservableObject {
 
         // FR-27 BIND BEFORE PUBLISHING — synchronous, no await, ahead of `currentUser`.
         AgeGateStore.shared.bindPendingDeclaration(toUserId: newUid)
+        // SRS L125 v2: the teen twin, never for an account the server already knows: a guest
+        // upgraded in place keeps its uid (and its group, which a parent may have changed).
+        if newUid != previousPlayIdentity {
+            AgeGateStore.shared.bindTeenDeclaration(toUserId: newUid, currentYearMonth: TeenDeclarationPolicy.currentYearMonth())
+        }
 
         // `AppUser.id` is `@Attribute(.unique)`, so a row already holding this uid — the
         // auth-state listener can reach `createNewUserFromFirebase` first — is ADOPTED rather
@@ -1948,6 +1970,8 @@ class FirebaseAuthService: ObservableObject {
         // settled on, before its first profile write (the choke point holds the write while
         // the declaration is outstanding).
         _ = await ensureFlowChildDeclaration(flowUid: newUid)
+        // SRS L125 v2: the teen twin. Never holds the profile write.
+        await ensureFlowTeenDeclaration(flowUid: newUid)
 
         do {
             try await saveUserDataToFirestore(user)
@@ -2290,10 +2314,12 @@ class FirebaseAuthService: ObservableObject {
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
         let homeRegionToCarry = store.homeRegionId
+        let adultMonthToCarry = store.adultYearMonth
+        let adultMonthSourceToCarry = store.adultYearMonthSource
         try? await signOut()
         try? resetLocalUserToGuest()
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry, adultYearMonth: adultMonthToCarry, adultYearMonthSource: adultMonthSourceToCarry)
         }
     }
 
@@ -2318,10 +2344,12 @@ class FirebaseAuthService: ObservableObject {
         let answerToCarry = store.category
         let ageOutMarkerToCarry = store.ageOutYearMonth
         let homeRegionToCarry = store.homeRegionId
+        let adultMonthToCarry = store.adultYearMonth
+        let adultMonthSourceToCarry = store.adultYearMonthSource
         try await signOut()
         try resetLocalUserToGuest()
         if let answerToCarry, !store.isResolved {
-            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)
+            store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry, adultYearMonth: adultMonthToCarry, adultYearMonthSource: adultMonthSourceToCarry)
         }
         try await signInAnonymously()
     }
@@ -3427,6 +3455,7 @@ class FirebaseAuthService: ObservableObject {
         // would leave a window in which those writers see an unbound uid and create a
         // FLAGLESS document for a child. The network half runs below.
         AgeGateStore.shared.bindPendingDeclaration(toUserId: firebaseUID)
+        AgeGateStore.shared.bindTeenDeclaration(toUserId: firebaseUID, currentYearMonth: TeenDeclarationPolicy.currentYearMonth())
 
         // FR-60(d): the promoted player's local history follows them onto the new uid,
         // before `currentUser` publishes it.
@@ -3455,6 +3484,8 @@ class FirebaseAuthService: ObservableObject {
         // No-op unless this identity epoch answered under-13; on failure the write
         // below stays held (queued; the choke point retries).
         _ = await ensureFlowChildDeclaration(flowUid: firebaseUID)
+        // SRS L125 v2: the teen twin. Never holds the profile write.
+        await ensureFlowTeenDeclaration(flowUid: firebaseUID)
 
         do {
             try await saveUserDataToFirestore(newUser)
@@ -3639,6 +3670,12 @@ class FirebaseAuthService: ObservableObject {
             try? syncCoordinator?.enqueueUserProfileSync(userId: syncUserId)
             try? modelContext?.save()
             return
+        }
+
+        // SRS L125 v2: the retry of a teen declaration that has not landed (offline at
+        // sign-up). Only an account bound at sign-up has one; the write is never held.
+        if AgeGateStore.shared.pendingTeenDeclaration(forUserId: syncUserId) != nil {
+            await ensureFlowTeenDeclaration(flowUid: syncUserId)
         }
         
         guard let firebaseUID = user.firebaseUID else {

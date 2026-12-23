@@ -564,6 +564,25 @@ final class ChildSessionPostureCoordinator: ObservableObject {
         /// independent of the current answer. Read by the OD-9 provenance branch, which
         /// FR-74 outranks (OD-9(iv): device child history overrides in all cases).
         var isUnder13RetryCooldownActive: () -> Bool = { false }
+        /// SRS L125: the teen rules for this session (`TeenSessionPolicy.currentRules`), read
+        /// once per run so ads, analytics and the reminders follow an age answer, a month
+        /// arriving from the server and the month passing. Default nil (not a teen) keeps
+        /// existing constructions as they are.
+        var teenRules: () -> TeenRules? = { nil }
+        /// SRS L125: the session is a child's. The phone drops the month a teen turns adult.
+        /// SRS L125 v2: for that account only, on the phone only (the server decides the
+        /// group, child wins there); this phone's answer and its month are left as they are.
+        var forgetTeenAdultMonth: (String?) -> Void = { _ in }
+        /// SRS L125: in a teen session, stores `false` once for each of the three location
+        /// switches that has no stored value. A stored value is never touched.
+        var storeTeenLocationStartingValues: () -> Void = {}
+        /// SRS L125 v2: the server's age group (`TeenAgeRecordSync`): `(uid, fresh child
+        /// flag, posture)`. One server read of the teen record per account and start, taken
+        /// by the phone; a passed month is removed.
+        var syncTeenAdultMonth: (String?, Bool?, ChildSessionPosture) -> Void = { _, _, _ in }
+        /// SRS L125: the teen block on come-back reminders just began; both reminder
+        /// services remove what is already pending.
+        var refreshComeBackReminders: (String?) -> Void = { _ in }
 
         @MainActor static func live() -> Dependencies {
             Dependencies(
@@ -632,20 +651,50 @@ final class ChildSessionPostureCoordinator: ObservableObject {
                 releaseDeferredSDKStartups: { DeferredSDKStartupService.shared.apply(posture: $0) },
                 isCachedChildFlagServerExplicit: { ChildSignalCache.shared.isCachedValueServerExplicit(for: $0) },
                 isUnder13RetryCooldownHeld: { AgeGateStore.shared.isUnder13RetryCooldownHeld() },
-                isUnder13RetryCooldownActive: { AgeGateStore.shared.isUnder13RetryCooldownActive() }
+                isUnder13RetryCooldownActive: { AgeGateStore.shared.isUnder13RetryCooldownActive() },
+                teenRules: {
+                    TeenSessionPolicy.currentRules(userId: FirebaseApp.app() != nil ? Auth.auth().currentUser?.uid : nil)
+                },
+                forgetTeenAdultMonth: { uid in
+                    // SRS L125 v2: the account is a child: no teen month taken for it. The
+                    // answer's own month stays (carried and declared only for an account
+                    // made on it).
+                    guard let uid, AgeGateStore.shared.takenAdultYearMonth(forUserId: uid) != .some(nil) else { return }
+                    AgeGateStore.shared.recordTakenAdultYearMonth(nil, userId: uid)
+                },
+                storeTeenLocationStartingValues: { LocationSettingsBootstrap.storeTeenStartingValues() },
+                syncTeenAdultMonth: { uid, fresh, posture in
+                    TeenAgeRecordSync.shared.postureDidApply(uid: uid, fresh: fresh, posture: posture)
+                },
+                refreshComeBackReminders: { uid in
+                    // Offline-only mode (no Firebase app): the reminder services' singletons
+                    // reach `UserRepository.shared`, whose `Firestore.firestore()` traps, the
+                    // same reason `currentAuthIdentity` checks `FirebaseApp.app()`.
+                    guard FirebaseApp.app() != nil else { return }
+                    Task {
+                        await ReminderNotificationService.shared.removeAllPendingReminders(reason: "pref_disabled")
+                        await ReturnStreakReminderService.shared.refreshScheduleIfNeeded(userId: uid)
+                    }
+                }
             )
         }
     }
 
     /// Fail-closed initial value: nothing is ad-eligible until a trigger resolves it.
     @Published private(set) var currentPosture: ChildSessionPosture = .unresolved
+    /// SRS L125: the teen rules as of the last run (nil: not a teen). Ads, analytics and the
+    /// come-back reminders read this, so they change at the same moments as the postures.
+    @Published private(set) var currentTeenRules: TeenRules?
 
     // MARK: View-facing projections (views render these; no rule logic in views)
 
     /// Ads, purchases and analytics read the posture DIRECTLY — strict FR-19 asymmetric
     /// trust, untouched by OD-8. Only the location projections below consult
     /// `ChildLocationTrustPolicy`.
-    var isAdDisplayEligible: Bool { currentPosture.isAdDisplayEligible }
+    var isAdDisplayEligible: Bool {
+        // SRS L125: and a teen whose place says no ads (New York) sees none.
+        currentPosture.isAdDisplayEligible && TeenSwitchReads.adsAllowed(currentTeenRules)
+    }
     var arePurchasesSuppressed: Bool { currentPosture.suppressesPurchases }
     /// FR-79 (F-35): Help & About's contact/rate-app rows, the review-prompt request,
     /// and the trip-share action all read this one projection.
@@ -786,6 +835,17 @@ final class ChildSessionPostureCoordinator: ObservableObject {
             hasAccountProvenance: hasAccountProvenance
         ))
         let previous = currentPosture
+        let wasAdDisplayEligible = isAdDisplayEligible
+
+        // 1c. SRS L125: a child session keeps no teen month on the phone (v2: for the
+        //     account; the answer's own month stays).
+        if posture == .childDirected {
+            deps.forgetTeenAdultMonth(uid)
+        }
+        // 1d. SRS L125 v2: the server's age group, read once per account and start and
+        //     taken by the phone (and compared once with this phone's answer); a passed
+        //     month is removed.
+        deps.syncTeenAdultMonth(uid, fresh, posture)
 
         // 2. Global ads request config (FR-17) — strictly before any banner refresh.
         deps.applyChildDirectedTreatment(posture.childDirectedTreatment)
@@ -805,6 +865,18 @@ final class ChildSessionPostureCoordinator: ObservableObject {
         //    posture, so a run that leaves the posture alone while moving one of those
         //    — a sign-out to a uid with no cached value, say — must still notify
         //    `EffectiveSettingsResolver`. Do not guard this with an equality check.
+        let previousTeenRules = currentTeenRules
+        currentTeenRules = deps.teenRules()
+        // SRS L125: the block on come-back reminders just began: what is pending goes.
+        if previousTeenRules == nil, currentTeenRules != nil,
+           !TeenSwitchReads.notificationAllowed(.inactiveActiveTripReminder, currentTeenRules) {
+            deps.refreshComeBackReminders(uid)
+        }
+        // SRS L125: a teen's switches start off; before the publish, so the location reads
+        // that follow see the stored value.
+        if TeenLocationReads.storesOffStartingValue(currentTeenRules) {
+            deps.storeTeenLocationStartingValues()
+        }
         currentPosture = posture
 
         // 6. COPPA F-9/F-15 (FR-46/FR-56): the deferred SDKs (FCM, RevenueCat, Analytics
@@ -821,11 +893,12 @@ final class ChildSessionPostureCoordinator: ObservableObject {
 
         // 7. Banner teardown/reload-or-remove LAST (FR-18): a banner loaded under an
         //    old config is never left showing, and any reload sees the new config.
-        if posture != previous {
+        //    SRS L125: also when only the teen rules moved the answer (a month arriving).
+        if posture != previous || isAdDisplayEligible != wasAdDisplayEligible {
             NotificationCenter.default.post(
                 name: .adIdentityDidChange,
                 object: nil,
-                userInfo: [AdIdentityChangeKeys.isAdDisplayEligible: posture.isAdDisplayEligible]
+                userInfo: [AdIdentityChangeKeys.isAdDisplayEligible: isAdDisplayEligible]
             )
         }
     }

@@ -12,6 +12,9 @@
 //  SRS L47 (owner 2026-12-19): at Continue, a pick of the age line or older is checked with
 //  Apple where an age law applies. Apple's answer is used once and not kept.
 //
+//  SRS L125 (owner 2026-12-21): every pick is checked, with three lines; Apple can make an
+//  adult pick a teen. Only the app's own month is kept, never what Apple returned.
+//
 
 import Foundation
 import Combine
@@ -133,14 +136,21 @@ final class AgeGateViewModel: ObservableObject {
         analytics.log(.ageGateShown(source: source.rawValue))
     }
 
-    /// The Continue button (SRS L47). A pick of the age line or older is checked with
-    /// Apple first; a pick under the line never asks Apple, that player is already a child.
+    /// The Continue button (SRS L47, SRS L125). Every pick is checked with Apple, with the
+    /// consent age of the chosen place, 16 and the adult age; a child pick too, because the
+    /// law wants the request, but the player's own child answer always stands.
     ///
-    /// When Apple says the person is younger than the line, the pick is NOT recorded: month
-    /// and year are emptied and a notice asks to check them. A child answer needs the month
-    /// the child reaches the line, which only a picked date gives; recorded without it, no
-    /// parent could ever approve that child (the server refuses `missing_age_out_marker`).
-    /// Any other answer from Apple, or none, leaves the player's own answer to decide.
+    /// When Apple says the person is younger than the consent age while the pick says older,
+    /// the pick is NOT recorded: month and year are emptied and a notice asks to check them.
+    /// A child answer needs the month the child reaches the line, which only a picked date
+    /// gives; recorded without it, no parent could ever approve that child (the server
+    /// refuses `missing_age_out_marker`).
+    ///
+    /// When Apple says a teen whose range lies wholly below the pick's age (an adult pick, or
+    /// an older teen pick), the player is recorded as a teen with the latest possible adult
+    /// month from Apple's range, never earlier than the pick's own. When the pick's age lies
+    /// inside Apple's range, or Apple says older, or gives no answer, the player's own answer
+    /// decides.
     ///
     /// - Returns: true when the answer was recorded and the caller may continue.
     func continueTapped() async -> Bool {
@@ -150,6 +160,7 @@ final class AgeGateViewModel: ObservableObject {
             return false
         }
         let lineForPlace = AgeLinePolicy.ageLine(forHomeRegionId: homeRegionId)
+        let adultAge = TeenRulesPolicy.adultAge(forHomeRegionId: homeRegionId)
         let picked = AgeGateStore.category(
             forBirthMonth: birthMonth,
             birthYear: birthYear,
@@ -157,31 +168,46 @@ final class AgeGateViewModel: ObservableObject {
             currentYear: currentYear,
             ageLine: lineForPlace
         )
-        if picked == .teenAdult {
-            // Hidden before each question, so a second contradiction shows (and is read
-            // out) again.
-            showsBirthDateCheckNotice = false
-            isCheckingAge = true
-            let appleSaysYounger = await appleAge.isYoungerThan(lineForPlace)
-            isCheckingAge = false
-            // The screen was left while Apple was asked (Back, Cancel): record nothing.
-            if Task.isCancelled { return false }
-            if appleSaysYounger == true {
-                selectedBirthMonth = nil
-                selectedBirthYear = nil
-                showsBirthDateCheckNotice = true
-                return false
-            }
-        }
+        // The pick's age in whole years at the answer. The birthday month does not count as
+        // reached, the store's protective rule (the day is never asked).
+        let pickedAge = currentYear - birthYear - (currentMonth <= birthMonth ? 1 : 0)
+        // Hidden before each question, so a second contradiction shows (and is read out)
+        // again.
         showsBirthDateCheckNotice = false
-        return submit()
+        isCheckingAge = true
+        let appleBand = await appleAge.ageBand(consentAge: lineForPlace, adultAge: adultAge)
+        isCheckingAge = false
+        // The screen was left while Apple was asked (Back, Cancel): record nothing.
+        if Task.isCancelled { return false }
+        // A child pick: Apple's answer changes nothing.
+        guard picked == .teenAdult else { return submit() }
+        switch appleBand {
+        case .youngerThanConsentAge:
+            selectedBirthMonth = nil
+            selectedBirthYear = nil
+            showsBirthDateCheckNotice = true
+            return false
+        case .teen(let lowerBound, let upperBound) where upperBound < pickedAge:
+            // Apple says younger than the pick ("if apple says otherwise, we go with apple"):
+            // the latest possible adult month, the youngest age Apple allows turning one year
+            // older this month. It is always later than the pick's own month (Apple's
+            // youngest age is below the pick's age).
+            return submit(adultYearMonthFromApple: (currentYear + (adultAge - lowerBound)) * 100 + currentMonth)
+        default:
+            return submit()
+        }
     }
 
     /// Derives the category, persists it (birth month and year are discarded — only the
     /// category, timestamp, the home place and, for an under-13 answer, the FR-110 age-out
-    /// marker survive), logs "completed" (never the answer or the place), and reports
+    /// marker, for a teen the month they turn adult (SRS L125) survive), logs "completed" (never the answer or the place), and reports
     /// success so the caller can continue routing.
-    func submit() -> Bool {
+    ///
+    /// SRS L125: `adultYearMonthFromApple` is the cautious month from Apple's range when Apple
+    /// says the player is younger than the pick; it is kept as the answer's month with the
+    /// source "apple" (SRS L125 v2: only a new account's declaration sends it; for an account
+    /// the server knows it is only compared).
+    func submit(adultYearMonthFromApple: Int? = nil) -> Bool {
         guard let birthYear = selectedBirthYear, let birthMonth = selectedBirthMonth,
               let homeRegionId = resolvedHomeRegionId else {
             return false
@@ -196,6 +222,15 @@ final class AgeGateViewModel: ObservableObject {
             currentYear: currentYear,
             ageLine: ageLine
         )
+        // SRS L125: the month a teen turns adult, computed here for the same reason, and only
+        // while the player is younger than the adult age of the place. The adult birthday
+        // month still counts as younger (the day is never asked), as the child's month does.
+        let adultYearMonth = AgeGateStore.adultYearMonth(
+            forBirthMonth: birthMonth,
+            birthYear: birthYear,
+            adultAge: TeenRulesPolicy.adultAge(forHomeRegionId: homeRegionId)
+        )
+        let isTeen = category == .teenAdult && currentYear * 100 + currentMonth <= adultYearMonth
         // FR-110(a): the marker is computed here — the one moment the inputs exist —
         // and only an under-13 answer persists it (recordAnswer ignores it otherwise).
         store.recordAnswer(
@@ -203,7 +238,9 @@ final class AgeGateViewModel: ObservableObject {
             ageOutYearMonth: category == .under13
                 ? AgeGateStore.ageOutYearMonth(forBirthMonth: birthMonth, birthYear: birthYear, ageLine: ageLine)
                 : nil,
-            homeRegionId: homeRegionId
+            homeRegionId: homeRegionId,
+            adultYearMonth: adultYearMonthFromApple ?? (isTeen ? adultYearMonth : nil),
+            adultYearMonthSource: adultYearMonthFromApple == nil ? .ageScreen : .apple
         )
         // COPPA F-9 (FR-46): this answer IS the age resolution. Re-run the one
         // apply-postures routine so the deferred SDK startups are re-evaluated now,

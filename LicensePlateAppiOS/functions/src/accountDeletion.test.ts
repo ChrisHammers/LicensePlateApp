@@ -251,3 +251,27 @@ describe("executeAccountDeletionForUser — SRS L109: the sign-up date goes with
     ).toBe(false);
   });
 });
+
+// SRS L125: users/{uid}/private/age (the month the player turns 18) goes with the account.
+// Every deletion path (own, guest, parent-directed child, the nightly purges) runs
+// executeAccountDeletionForUser, which deletes every document under private/ by listing them,
+// so the age record needs no line of its own.
+describe("executeAccountDeletionForUser — SRS L125: private/age goes with the account", () => {
+  it("removes private/age with every other private document, and nobody else's", async () => {
+    const db = new FakeFirestore();
+    seedDeletableUser(db, "uid1");
+    db.seed("users/uid1/private/age", { adultYearMonth: 203105 });
+    db.seed("users/uid1/private/contact", { email: "adult@example.test" });
+    db.seed("users/uid1/private/fcm", { token: "t" });
+    db.seed("users/other/private/age", { adultYearMonth: 203001 });
+
+    await executeAccountDeletionForUser(
+      asFirestore(db),
+      { userId: "uid1", actorId: "uid1", clientMetadata: null },
+      { ...noClearSearchIndexes, deleteRevenueCatCustomer: vi.fn() }
+    );
+
+    expect(db.docPathsMatching((path) => path.startsWith("users/uid1/"))).toEqual([]);
+    expect(db.store.get("users/other/private/age")).toEqual({ adultYearMonth: 203001 });
+  });
+});

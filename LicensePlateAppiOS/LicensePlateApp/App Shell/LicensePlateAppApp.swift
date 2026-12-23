@@ -245,6 +245,7 @@ struct LicensePlateAppApp: App {
                 .onAppear {
                     RewardPopupWindowHost.shared.install(presenter: RewardPresenter.shared)
                     XpGainToastWindowHost.shared.install(service: XpGainToastService.shared)
+                    LocationSignalWindowHost.shared.install() // SRS L125: the teen's location sign
                 }
                 .onOpenURL { url in
                     // Custom-scheme links and, in a SwiftUI app, universal links

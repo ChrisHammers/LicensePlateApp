@@ -469,7 +469,7 @@ struct PrivacyPermissionsView: View {
                 UIApplication.shared.open(url)
             }
         case .notDetermined:
-            locationManager.requestAuthorization()
+            locationManager.requestAuthorization(askedByPlayer: true) // SRS L125: the player's own tap
         case .denied, .restricted:
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 UIApplication.shared.open(url)

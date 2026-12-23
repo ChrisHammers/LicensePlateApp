@@ -75,6 +75,277 @@ enum AgeLinePolicy {
     }
 }
 
+/// SRS L125 (owner 2026-12-21): what the app does for a teen, a player at or above the age
+/// line of their place and younger than the adult age. `true` means "as for an adult".
+struct TeenRules: Equatable {
+    var adsAllowed: Bool
+    var analyticsAllowed: Bool
+    var locationSwitchesStartOn: Bool
+    /// Only once the teen has switched a location switch on; with all three off no
+    /// position is read at all.
+    var preciseLocationAllowed: Bool
+    var showsLocationSignal: Bool
+    var comeBackRemindersAllowed: Bool
+    var returnStreakAllowed: Bool
+}
+
+/// SRS L125: one rule set for every home place, with overrides by place. Adult age 18
+/// everywhere today; a place with no entry, and no place, gets the defaults.
+enum TeenRulesPolicy {
+    static let defaultAdultAge = 18
+
+    /// Home place id → adult age, only for the places whose adult age is not the default.
+    static let adultAgeByHomeRegionId: [String: Int] = [:]
+
+    /// The owner's values (SRS L125). The streak stays for teens (his word).
+    static let defaultRules = TeenRules(
+        adsAllowed: true,
+        analyticsAllowed: false,
+        locationSwitchesStartOn: false,
+        preciseLocationAllowed: true,
+        showsLocationSignal: true,
+        comeBackRemindersAllowed: false,
+        returnStreakAllowed: true
+    )
+
+    /// Home place id → rules, only for the places that differ. New York: no ads for a teen.
+    static let rulesByHomeRegionId: [String: TeenRules] = {
+        var newYork = defaultRules
+        newYork.adsAllowed = false
+        return ["us-ny": newYork]
+    }()
+
+    static func adultAge(forHomeRegionId homeRegionId: String?) -> Int {
+        guard let homeRegionId else { return defaultAdultAge }
+        return adultAgeByHomeRegionId[homeRegionId] ?? defaultAdultAge
+    }
+
+    static func rules(forHomeRegionId homeRegionId: String?) -> TeenRules {
+        guard let homeRegionId else { return defaultRules }
+        return rulesByHomeRegionId[homeRegionId] ?? defaultRules
+    }
+}
+
+/// SRS L125: whether the session is a teen's: a stored month the player turns adult
+/// (`AgeGateStore.adultYearMonth`) that has not passed. An adult answer records no month,
+/// and a child is never a teen. SRS L125 v2: the month may be the server's on a phone with
+/// no answer (a sign-in without the age screen); an under-13 answer is never a teen.
+enum TeenSessionPolicy {
+    /// Pure. True for a stored month that is not in the past, unless the answer is under 13.
+    /// The adult birthday month itself still counts as a teen: the day is never asked for,
+    /// the same protective rule as a child's month (`AgeGateStore.category`).
+    static func isTeen(category: AgeGateCategory?, adultYearMonth: Int?, currentYearMonth: Int) -> Bool {
+        guard category != .under13, let adultYearMonth else { return false }
+        return currentYearMonth <= adultYearMonth
+    }
+
+    /// Pure. The rules when the session is a teen's, nil otherwise.
+    static func rules(
+        category: AgeGateCategory?,
+        adultYearMonth: Int?,
+        homeRegionId: String?,
+        currentYearMonth: Int
+    ) -> TeenRules? {
+        guard isTeen(category: category, adultYearMonth: adultYearMonth, currentYearMonth: currentYearMonth) else {
+            return nil
+        }
+        return TeenRulesPolicy.rules(forHomeRegionId: homeRegionId)
+    }
+
+    /// Reads `AgeGateStore.shared`. nil for an adult, a child, or no answer. SRS L125 v2:
+    /// the month is the server's once taken for the signed-in `userId`, else the answer's.
+    @MainActor static func currentRules(userId: String?, now: Date = .now) -> TeenRules? {
+        let calendar = Calendar.current
+        let store = AgeGateStore.shared
+        return rules(
+            category: store.category,
+            adultYearMonth: store.effectiveAdultYearMonth(currentUserId: userId),
+            homeRegionId: store.homeRegionId,
+            currentYearMonth: calendar.component(.year, from: now) * 100 + calendar.component(.month, from: now)
+        )
+    }
+}
+
+/// SRS L125: the one read of each teen switch outside location. `rules` is
+/// `TeenSessionPolicy`'s answer for the session: nil (an adult, a child, no answer) leaves
+/// everything as it is today; a child keeps its own postures, which these never relax.
+enum TeenSwitchReads {
+    static func adsAllowed(_ rules: TeenRules?) -> Bool { rules?.adsAllowed ?? true }
+    static func analyticsAllowed(_ rules: TeenRules?) -> Bool { rules?.analyticsAllowed ?? true }
+    static func returnStreakAllowed(_ rules: TeenRules?) -> Bool { rules?.returnStreakAllowed ?? true }
+
+    /// Only the two come-back reminders (the inactive-trip reminder and the streak
+    /// reminder) follow the switch; invites and milestones are untouched.
+    static func notificationAllowed(_ kind: NotificationEligibilityKind, _ rules: TeenRules?) -> Bool {
+        switch kind {
+        case .inactiveActiveTripReminder, .returnStreakReminder:
+            return rules?.comeBackRemindersAllowed ?? true
+        case .tripInvite, .friendInvite, .familyInvite, .milestone:
+            return true
+        }
+    }
+}
+
+/// SRS L125: the one read of each teen location switch. Same rule as `TeenSwitchReads`: nil
+/// rules (an adult, a child, no answer) leave everything as it is today, and a child keeps
+/// its own location hold, which these never relax.
+enum TeenLocationReads {
+    /// The three location switches in Privacy & Permissions start off for a teen: a teen
+    /// session stores `false` for a switch with no stored value, once
+    /// (`LocationSettingsBootstrap.storeTeenStartingValues`). Everyone else keeps the
+    /// registered starting value, on.
+    static func storesOffStartingValue(_ rules: TeenRules?) -> Bool {
+        guard let rules else { return false }
+        return !rules.locationSwitchesStartOn
+    }
+
+    /// Only the AUTOMATIC permission requests and the position reads follow the block: a
+    /// permission request the teen asked for with their own tap always goes through. The
+    /// child gate is separate and never relaxed by this.
+    static func allowsPermissionRequest(isTeenBlocked: Bool, askedByPlayer: Bool) -> Bool {
+        askedByPlayer || !isTeenBlocked
+    }
+
+    /// Location forced off as for a child: a place whose rules say no precise location.
+    static func forcesLocationOff(_ rules: TeenRules?) -> Bool {
+        guard let rules else { return false }
+        return !rules.preciseLocationAllowed
+    }
+
+    /// No position read and no location permission asked: the case above, or a teen with
+    /// all three switches off. One switch on, and the app behaves as for an adult.
+    static func blocksPositionReading(_ rules: TeenRules?, isAnyLocationSwitchOn: Bool) -> Bool {
+        guard let rules else { return false }
+        return forcesLocationOff(rules) || !isAnyLocationSwitchOn
+    }
+
+    /// The app's own sign: only in a teen session whose rules say so, while a position is read.
+    static func showsSignal(_ rules: TeenRules?, isReadingPosition: Bool) -> Bool {
+        (rules?.showsLocationSignal ?? false) && isReadingPosition
+    }
+}
+
+/// SRS L125 v2 (owner 2026-12-22, "Teen should be similar to child, in terms of how it is
+/// set"): the player's own 13-to-17 answer is sent once, for an account made on this phone
+/// during that answer (`declareTeenRegistration`, the teen twin of `declareChildRegistration`).
+/// The phone never writes the month in any other way.
+struct TeenDeclaration: Equatable, Sendable {
+    let adultYearMonth: Int
+    let source: TeenDeclarationSource
+
+    /// `AgeGateStore`'s stored form, "YYYYMM|source".
+    var storedValue: String { "\(adultYearMonth)|\(source.rawValue)" }
+
+    init(adultYearMonth: Int, source: TeenDeclarationSource) {
+        self.adultYearMonth = adultYearMonth
+        self.source = source
+    }
+
+    init?(storedValue: String) {
+        let parts = storedValue.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let month = Int(parts[0]), let source = TeenDeclarationSource(rawValue: parts[1]) else {
+            return nil
+        }
+        self.init(adultYearMonth: month, source: source)
+    }
+}
+
+enum TeenDeclarationPolicy {
+    /// Pure. What an account made during this answer declares: a 13-to-17 answer whose
+    /// month has not passed, with the month's source (the age screen when none was stored).
+    /// An adult answer, a child answer or no answer declares nothing.
+    static func declaration(
+        category: AgeGateCategory?,
+        adultYearMonth: Int?,
+        source: TeenDeclarationSource?,
+        currentYearMonth: Int
+    ) -> TeenDeclaration? {
+        guard category == .teenAdult, let adultYearMonth, adultYearMonth >= currentYearMonth else { return nil }
+        return TeenDeclaration(adultYearMonth: adultYearMonth, source: source ?? .ageScreen)
+    }
+
+    /// The server's reply to `declareTeenRegistration` (`UserRepository.declareTeenRegistration`).
+    struct Reply: Equatable, Sendable {
+        enum Group: String, Equatable, Sendable { case child, teen }
+        let group: Group
+        /// The stored month (the first one sent wins); nil for a child.
+        let adultYearMonth: Int?
+        let alreadyDeclared: Bool
+    }
+
+    /// Pure. Whether a failed declaration is dropped (the server refused the month or the
+    /// source: sending it again cannot succeed) instead of kept for the next try.
+    static func dropsPending(afterErrorCode code: Int?) -> Bool {
+        code == invalidArgumentCode
+    }
+
+    /// `FunctionsErrorCode.invalidArgument.rawValue`, kept here so the policy stays pure.
+    static let invalidArgumentCode = 3
+
+    /// The current month in UTC, as the server reads it (`isValidAdultYearMonth`, the
+    /// passed-month delete rule), whatever the phone's time zone.
+    static func currentYearMonth(_ now: Date = .now) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar.component(.year, from: now) * 100 + calendar.component(.month, from: now)
+    }
+}
+
+/// SRS L125 v2: an age group, youngest first. A later adult month is a younger teen.
+enum TeenAgeGroup: Equatable, Sendable {
+    case child
+    case teen(adultYearMonth: Int)
+    case adult
+
+    /// Pure. True when `self` is older than `other`: adult over teen or child; teen over
+    /// child; a teen with an earlier adult month over one with a later month.
+    func isOlder(than other: TeenAgeGroup) -> Bool {
+        switch (self, other) {
+        case (.adult, .adult), (.child, _), (_, .adult):
+            return false
+        case (.adult, _):
+            return true
+        case (.teen, .child):
+            return true
+        case let (.teen(mine), .teen(theirs)):
+            return mine < theirs
+        }
+    }
+}
+
+/// SRS L125 v2, point 3: signing in to an account the server already knows. The server's
+/// group is taken; when the answer given at this phone's age screen is OLDER than it, the
+/// player sees once (per answer and account) "We have you marked as younger…". It never
+/// blocks.
+enum TeenComparisonPolicy {
+    /// Pure. The group this phone's answer gives: nil without an answer.
+    static func phoneGroup(category: AgeGateCategory?, adultYearMonth: Int?, currentYearMonth: Int) -> TeenAgeGroup? {
+        switch category {
+        case nil:
+            return nil
+        case .under13:
+            return .child
+        case .teenAdult:
+            guard let adultYearMonth, adultYearMonth >= currentYearMonth else { return .adult }
+            return .teen(adultYearMonth: adultYearMonth)
+        }
+    }
+
+    /// Pure. The server's group: the child flag wins; then a teen record whose month has not
+    /// passed; else an adult.
+    static func serverGroup(isChildAccount: Bool, recordMonth: Int?, currentYearMonth: Int) -> TeenAgeGroup {
+        if isChildAccount { return .child }
+        guard let recordMonth, recordMonth >= currentYearMonth else { return .adult }
+        return .teen(adultYearMonth: recordMonth)
+    }
+
+    /// Pure. Whether the notice is shown for this comparison.
+    static func showsNotice(phoneGroup: TeenAgeGroup?, serverGroup: TeenAgeGroup) -> Bool {
+        phoneGroup?.isOlder(than: serverGroup) ?? false
+    }
+
+}
+
 /// Whether a profile save may carry the home place (owner 2026-12-19: on the main profile
 /// record; for a child "like all other data if consent is given").
 enum HomeRegionUploadPolicy {

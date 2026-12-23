@@ -33,7 +33,7 @@ final class FamilyMember {
         var displayName: String {
             switch self {
             case .creator, .captain: return "Captain".localized
-            case .sergeant: return "Sergeant".localized
+            case .sergeant: return "Wayfinder".localized
             case .scout: return "Scout".localized
             case .retiredGeneral: return "Retired General".localized
             }

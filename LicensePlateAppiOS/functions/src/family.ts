@@ -22,15 +22,24 @@ import {
 import { canRemoveFamilyMember } from "./familyMemberRemovalPolicy";
 import {
   CHILD_TARGET_NOT_SEARCHABLE_MESSAGE,
+  ageGroupOf,
+  ageGroupSetByForRole,
+  buildParentTeenRecord,
   buildScopeVector,
+  changesTeenGroup,
   evaluateApprovalChildDeclaration,
   isChildWithActiveFamilyUserData,
+  isCurrentTeenRecord,
   isUnconsentedChildUserData,
+  storedAdultYearMonth,
+  teenMonthChange,
+  type AgeGroup,
 } from "./childAccountCore";
 import {
   CROSS_FAMILY_JOIN_REQUEST_LIMIT,
   JOIN_REQUEST_SUPERSEDED_STATUS,
   PENDING_FAMILY_REQUEST_FIELD,
+  PENDING_REQUESTER_IS_TEEN_FIELD,
   assertGuardianClearSeasoning,
   assertJoinRequestLineage,
   buildJoinRequestLineage,
@@ -44,7 +53,7 @@ import {
   pendingRequestIdentityRemoval,
   stageJoinRequestRetirement,
 } from "./pendingJoinRequestExpiry";
-import { writeChildConsentCorrected } from "./childConsent";
+import { stageAgeGroupChanged, writeChildConsentCorrected } from "./childConsent";
 import { sweepLiveTripsAfterFamilyMembershipExit } from "./childTripRosterInvariants";
 import {
   closeFamilyInOwnerOrder,
@@ -152,6 +161,16 @@ export const createFamily = enforcedCallable(
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
+    // SRS L125: a creator who holds a current teen record gets the family's copy `isTeen`, as
+    // every other entry path writes it (never the month; a missing key means not a teen).
+    const creatorAgeDoc = await db
+      .collection("users")
+      .doc(userId)
+      .collection("private")
+      .doc("age")
+      .get();
+    const creatorIsTeen = isCurrentTeenRecord(creatorAgeDoc.data(), new Date());
+
     const familyRef = await db.collection("families").add(familyData);
 
     // Add creator as member with creator role
@@ -163,6 +182,7 @@ export const createFamily = enforcedCallable(
       },
       joinedAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      ...(creatorIsTeen ? { isTeen: true } : {}),
     });
 
     await db.collection("users").doc(userId).update(
@@ -505,6 +525,21 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
       const requesterData = requesterDoc.data() as
         | Record<string, unknown>
         | undefined;
+      // SRS L125: the requester's group for the approver ("Is this member a child, a teen, or
+      // an adult?"). The approver reads the child flag themselves; the teen record is
+      // owner-only, so the row carries the yes/no (never the month). Read at this moment.
+      const requesterAgeDoc = await db
+        .collection("users")
+        .doc(userId)
+        .collection("private")
+        .doc("age")
+        .get();
+      const requesterIsTeen =
+        ageGroupOf({
+          userData: requesterData,
+          ageRecord: requesterAgeDoc.data(),
+          now: new Date(),
+        }) === "teen";
 
       const requestData = {
         userId,
@@ -517,6 +552,8 @@ export const respondToFamilyInvite_UserStep = enforcedCallable(
           codeId: inviteData.codeId,
         }),
         ...buildPendingRequestIdentity(requesterData),
+        // Removed with the identity when the row is decided (`pendingRequestIdentityRemoval`).
+        [PENDING_REQUESTER_IS_TEEN_FIELD]: requesterIsTeen,
       };
 
       // F-44: ONE live row per (family, user). Accepting a second invite REFRESHES the
@@ -843,11 +880,28 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         ? "retired_general"
         : "scout";
 
+      // SRS L125: the requester's teen record (owner-only, read here with the Admin SDK), for
+      // the teen decisions below and the family's copy at admission.
+      const targetAgeRef = db
+        .collection("users")
+        .doc(requestData.userId)
+        .collection("private")
+        .doc("age");
+      const targetAgeDoc = await targetAgeRef.get();
+      const approvalNow = new Date();
+      const requesterGroup = ageGroupOf({
+        userData: targetUserData,
+        ageRecord: targetAgeDoc.data(),
+        now: approvalNow,
+      });
+
       // COPPA FR-1 / FR-25: the approval payload may (and, for sticky targets, MUST)
       // declare the member's child status. `isChild: true` is a consent capture and
       // requires both acknowledgments (FR-31); `isChild: false` on a flagged target is
       // the new-guardian correction. Absent `isChild` on a flagged target is rejected —
       // a child flag is never silently laundered through re-admission.
+      // SRS L125: `ageGroup` ("teen" | "adult") and `adultYearMonth` ride beside it; see
+      // `evaluateApprovalChildDeclaration` for the shapes.
       const childDecision = evaluateApprovalChildDeclaration({
         payloadIsChild: data?.isChild,
         consentAcknowledged: data?.consentAcknowledged,
@@ -859,7 +913,12 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         consentScopes: data?.consentScopes,
         consentTextVersion: data?.consentTextVersion,
         targetIsChildAccount: targetUserData.isChildAccount === true,
-        nowYear: new Date().getUTCFullYear(),
+        nowYear: approvalNow.getUTCFullYear(),
+        ageGroup: data?.ageGroup,
+        adultYearMonth: data?.adultYearMonth,
+        targetIsTeen: requesterGroup === "teen",
+        targetAdultYearMonth: storedAdultYearMonth(targetAgeDoc.data()),
+        now: approvalNow,
       });
       if (childDecision.kind === "reject") {
         throw new functions.https.HttpsError(
@@ -881,6 +940,20 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
           kind: "clear_new_guardian",
           correctionReason: childDecision.correctionReason,
         };
+      }
+      if (
+        childDecision.kind === "clear_teen" ||
+        (childDecision.kind === "set_teen" && childDecision.correctionReason !== undefined)
+      ) {
+        // SRS L125 (owner 2026-12-22): a teen set as an adult passes the same rule, and so
+        // does a teen given an earlier month (a clear toward older).
+        await assertGuardianClearSeasoning(db, {
+          familyId,
+          approverUserId: userId,
+          targetUserId: requestData.userId,
+          requestData,
+          clearedGroup: "teen",
+        });
       }
 
       // Check if user can still be added (limits may have changed)
@@ -980,10 +1053,67 @@ export const approveFamilyJoinRequest_CaptainStep = enforcedCallable(
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
       // FR-59.1: the `grant` kind exited above into the consent-request path — this
-      // immediate-admission section serves adults and `clear_new_guardian` corrections
-      // only, so `isChild: true` can never be written here again.
+      // immediate-admission section serves adults, teens (SRS L125) and `clear_new_guardian`
+      // corrections only, so `isChild: true` can never be written here again.
       if (childDecision.kind === "clear_new_guardian") {
         memberData.isChild = false;
+      }
+
+      // SRS L125: the teen record changes in the admission batch, and the family's copy says
+      // whether a current teen record exists once this step is done. No acknowledgements for
+      // a teen mark (the protective direction); a teen set as an adult passed them above.
+      const teenAdultYearMonth =
+        childDecision.kind === "set_teen"
+          ? childDecision.adultYearMonth
+          : childDecision.kind === "clear_new_guardian"
+            ? childDecision.teenAdultYearMonth
+            : undefined;
+      let teenAfter: boolean;
+      if (teenAdultYearMonth !== undefined) {
+        batch.set(
+          targetAgeRef,
+          buildParentTeenRecord({
+            adultYearMonth: teenAdultYearMonth,
+            setByRole: memberRole,
+            setAt: admin.firestore.FieldValue.serverTimestamp(),
+          })
+        );
+        teenAfter = true;
+      } else if (childDecision.kind === "clear_teen") {
+        batch.delete(targetAgeRef);
+        teenAfter = false;
+      } else {
+        teenAfter = isCurrentTeenRecord(targetAgeDoc.data(), approvalNow);
+      }
+      memberData.isTeen = teenAfter;
+      const groupAfterApproval: AgeGroup = teenAfter ? "teen" : "adult";
+      // A teen given another month: the row names the direction, never the month.
+      const monthChange =
+        childDecision.kind === "set_teen"
+          ? teenMonthChange(
+              requesterGroup,
+              storedAdultYearMonth(targetAgeDoc.data()),
+              childDecision.adultYearMonth
+            )
+          : undefined;
+      if (changesTeenGroup(requesterGroup, groupAfterApproval) || monthChange !== undefined) {
+        stageAgeGroupChanged(db, batch, {
+          actorId: userId,
+          memberUserId: requestData.userId,
+          familyId,
+          fromGroup: requesterGroup,
+          toGroup: groupAfterApproval,
+          setBy: ageGroupSetByForRole(memberRole),
+          source: "join_approval",
+          reason:
+            childDecision.kind === "clear_teen" ||
+            childDecision.kind === "clear_new_guardian" ||
+            childDecision.kind === "set_teen"
+              ? childDecision.correctionReason
+              : undefined,
+          change: monthChange,
+          clientMetadata,
+        });
       }
 
       batch.set(

@@ -207,6 +207,11 @@ struct CallableServerErrorTextTests {
         "trip_invite_already_participant", "trip_invite_family_only",
         // SRS L127 (owner 2026-12-21): a family code under a user name another player holds.
         "user_name_taken",
+        // SRS L125 v2 (owner 2026-12-22): the teen group's refusals.
+        "adult_year_month_invalid", "teen_source_invalid", "age_group_invalid",
+        "member_is_child", "member_not_teen", "teen_clear_reason_required",
+        "teen_clear_evidence_required", "family_too_new_for_teen_clear",
+        "member_not_child",
     ]
 
     private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))

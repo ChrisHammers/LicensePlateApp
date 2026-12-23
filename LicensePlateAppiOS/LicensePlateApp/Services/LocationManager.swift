@@ -34,11 +34,34 @@ class LocationManager: NSObject, ObservableObject {
     var childLocationRestrictionProvider: () -> Bool = {
         ChildSessionPostureCoordinator.shared.isLocationRestrictedForCurrentFlow
     }
+    /// SRS L125: true for a teen with all three location switches off, or whose place says
+    /// no precise location: no position read and no automatic prompt. A prompt the teen
+    /// asks for with their own tap still goes through (`requestAuthorization(askedByPlayer:)`).
+    /// One switch on, and a teen is asked and read as an adult. Injectable for tests.
+    var teenLocationBlockProvider: () -> Bool = {
+        TeenLocationReads.blocksPositionReading(
+            ChildSessionPostureCoordinator.shared.currentTeenRules,
+            isAnyLocationSwitchOn: LocationSettingsService.shared.isAnyLocationSwitchOn
+        )
+    }
+    /// Test seam for the iOS permission request; nil asks iOS.
+    var systemAuthorizationRequestOverride: (() -> Void)?
     /// Update requests are ref-counted by named holds so route tracking (GPS Step 6)
     /// survives a map's onDisappear stop. Views keep calling the default-"map" methods.
     /// Internal-read for tests (the child position gate below).
-    private(set) var updateHolds: Set<String> = []
-    private(set) var oneShotInFlight = false
+    ///
+    /// SRS L125: plain stored values; only the derived `isReadingPosition` is published, and
+    /// only when it changes, so a fix or a repeated stop republishes nothing for anyone.
+    private(set) var updateHolds: Set<String> = [] {
+        didSet { refreshIsReadingPosition() }
+    }
+    private(set) var oneShotInFlight = false {
+        didSet { refreshIsReadingPosition() }
+    }
+    /// SRS L125: true while the app holds position updates or waits for a one-time fix;
+    /// the teen's "Location in use" sign reads it (`LocationInUseSignal`).
+    @Published private(set) var isReadingPosition = false
+    private var blockObservers = Set<AnyCancellable>()
     private static let mapHold = "map"
     private static let routeTrackingHold = "routeTracking"
 
@@ -49,6 +72,35 @@ class LocationManager: NSObject, ObservableObject {
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         authorizationStatus = locationManager.authorizationStatus
+        // SRS L125: a session that becomes blocked (a posture run: age answer, month, sign-in
+        // or sign-out; or a teen switching the last location switch off) ends a pending
+        // one-time fix at once, so the sign does not stay up waiting for it.
+        ChildSessionPostureCoordinator.shared.objectWillChange
+            .merge(with: NotificationCenter.default
+                .publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+                .map { _ in () })
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.endPendingOneShotIfBlocked() }
+            .store(in: &blockObservers)
+    }
+
+    private func refreshIsReadingPosition() {
+        let reading = !updateHolds.isEmpty || oneShotInFlight
+        if isReadingPosition != reading { isReadingPosition = reading }
+    }
+
+    /// Ends a pending `requestLocation()`. Stopping updates cancels it with no callback, so
+    /// the flag is cleared here; never while a hold owns running updates.
+    private func endPendingOneShot() {
+        guard oneShotInFlight, updateHolds.isEmpty else { return }
+        locationManager.stopUpdatingLocation()
+        oneShotInFlight = false
+    }
+
+    /// Internal for tests. SRS L125: a child session, or a teen with all three switches off.
+    func endPendingOneShotIfBlocked() {
+        guard childLocationRestrictionProvider() || teenLocationBlockProvider() else { return }
+        endPendingOneShot()
     }
 
     var isAuthorizedForLocation: Bool {
@@ -62,12 +114,24 @@ class LocationManager: NSObject, ObservableObject {
 
     /// Request When In Use authorization. No-op for child sessions (FR-33): requesting
     /// a permission every dependent feature is forced off for is never done.
-    func requestAuthorization() {
+    /// SRS L125: `askedByPlayer` is true only for the player's own tap on the location
+    /// permission row (onboarding, Privacy & Permissions); it skips the teen block only.
+    func requestAuthorization(askedByPlayer: Bool = false) {
         guard Self.mayRequestAuthorization(isChildLocationRestricted: childLocationRestrictionProvider()) else {
             return
         }
+        guard TeenLocationReads.allowsPermissionRequest(
+            isTeenBlocked: teenLocationBlockProvider(),
+            askedByPlayer: askedByPlayer
+        ) else {
+            return
+        }
         didRequestAuthorization = true
-        locationManager.requestWhenInUseAuthorization()
+        if let systemAuthorizationRequestOverride {
+            systemAuthorizationRequestOverride()
+        } else {
+            locationManager.requestWhenInUseAuthorization()
+        }
     }
 
     /// Pure gate (COPPA FR-33; owner 2026-12-20): a child session never asks iOS for the
@@ -81,8 +145,11 @@ class LocationManager: NSObject, ObservableObject {
     /// refused ask. Not covered here: updates that were already running when the restriction
     /// switched on keep running until their owner stops them (the large map closing).
     private func mayAskForPositionNow() -> Bool {
-        guard Self.mayAskForPosition(isChildLocationRestricted: childLocationRestrictionProvider()) else {
+        // SRS L125: a teen with all three switches off is not read either.
+        guard Self.mayAskForPosition(isChildLocationRestricted: childLocationRestrictionProvider()),
+              !teenLocationBlockProvider() else {
             if location != nil { location = nil }
+            endPendingOneShot()
             return false
         }
         return true
@@ -99,6 +166,8 @@ class LocationManager: NSObject, ObservableObject {
         updateHolds.remove(hold)
         if updateHolds.isEmpty {
             locationManager.stopUpdatingLocation()
+            // SRS L125: the stop also cancels a pending one-time fix, with no callback.
+            if oneShotInFlight { oneShotInFlight = false }
         }
     }
 
@@ -159,29 +228,44 @@ extension LocationManager: RouteTrackingLocationSource {
 extension LocationManager: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            location = locations.last
-            oneShotInFlight = false
+            handleLocationUpdate(locations.last)
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
-            errorMessage = error.localizedDescription
-            oneShotInFlight = false
+            handleLocationFailure(error.localizedDescription)
         }
+    }
+
+    /// Internal for tests. A fix ends a one-time request.
+    func handleLocationUpdate(_ fix: CLLocation?) {
+        location = fix
+        if oneShotInFlight { oneShotInFlight = false }
+    }
+
+    /// Internal for tests. A failure ends a one-time request too.
+    func handleLocationFailure(_ message: String) {
+        errorMessage = message
+        if oneShotInFlight { oneShotInFlight = false }
     }
     
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
-            let newStatus = manager.authorizationStatus
-            authorizationStatus = newStatus
-            // Start updates only when a grant lands for a prompt we triggered — open maps
-            // have no explicit hook for this transition and rely on it for the location dot.
-            if didRequestAuthorization,
-               newStatus == .authorizedWhenInUse || newStatus == .authorizedAlways {
-                didRequestAuthorization = false
-                startUpdatingLocation()
-            }
+            handleAuthorizationChange(manager.authorizationStatus)
+        }
+    }
+
+    /// Internal for tests. A grant does not bypass the position gate: `startUpdatingLocation`
+    /// still refuses a child, and a teen with all three switches off (SRS L125).
+    func handleAuthorizationChange(_ newStatus: CLAuthorizationStatus) {
+        authorizationStatus = newStatus
+        // Start updates only when a grant lands for a prompt we triggered — open maps
+        // have no explicit hook for this transition and rely on it for the location dot.
+        if didRequestAuthorization,
+           newStatus == .authorizedWhenInUse || newStatus == .authorizedAlways {
+            didRequestAuthorization = false
+            startUpdatingLocation()
         }
     }
 }

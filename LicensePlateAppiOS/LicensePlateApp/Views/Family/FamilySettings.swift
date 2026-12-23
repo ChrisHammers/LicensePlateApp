@@ -63,7 +63,8 @@ struct FamilySettings: View {
                                     member: member,
                                     familyCreatorId: viewModel.family?.creatorId,
                                     isChild: viewModel.isChildMember(memberId: member.userId),
-                                    isConsentPending: viewModel.isConsentPendingMember(memberId: member.userId)
+                                    isConsentPending: viewModel.isConsentPendingMember(memberId: member.userId),
+                                    isTeen: viewModel.isTeenMember(memberId: member.userId)
                                 )
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     if viewModel.canRemove(memberId: member.userId) {
@@ -99,7 +100,10 @@ struct FamilySettings: View {
                                         onTransferDevice: { viewModel.openChildDeviceTransfer($0) },
                                         onAdoptHere: { viewModel.beginAdoptChildHere($0) },
                                         isAdoptingHere: viewModel.isAdoptingChildHere(memberId: member.userId),
-                                        ageLine: viewModel.memberAgeLine(memberId: member.userId)
+                                        ageLine: viewModel.memberAgeLine(memberId: member.userId),
+                                        isTeen: viewModel.isTeenMember(memberId: member.userId),
+                                        onSetAsTeen: { viewModel.beginSetAsTeen($0) },
+                                        onSetAsAdult: { viewModel.beginSetAsAdult($0) }
                                     )
                                 }
                             }
@@ -400,6 +404,52 @@ private struct FamilyChildManagementPresentations: ViewModifier {
                     ageLine: correctionTargetAgeLine
                 ))
             }
+            // SRS L125 v2: "Set as a teen" (for a child: the correction's reason too).
+            .sheet(item: $viewModel.teenSetTarget) { target in
+                FamilySetTeenSheet(
+                    target: target,
+                    isChild: viewModel.teenSetTargetIsChild,
+                    ageLine: viewModel.memberAgeLine(memberId: target.memberUserId),
+                    reason: viewModel.teenSetReason,
+                    adultYearMonth: viewModel.teenSetAdultYearMonth,
+                    yearOptions: viewModel.teenAdultYearOptions,
+                    canSave: viewModel.canConfirmSetAsTeen,
+                    isSaving: viewModel.isSavingChildStatus,
+                    onReasonChange: { viewModel.teenSetReason = $0 },
+                    onAdultYearMonthChange: { viewModel.teenSetAdultYearMonth = $0 },
+                    onCancel: { viewModel.cancelSetAsTeen() },
+                    onSave: { viewModel.confirmSetAsTeen() }
+                )
+            }
+            // SRS L125 v2: a teen's "Set as an adult": the two teen reasons only.
+            .confirmationDialog(
+                "family.age_group.set_adult".localized,
+                isPresented: Binding(
+                    get: { viewModel.teenAdultTarget != nil },
+                    set: { if !$0 { viewModel.cancelTeenToAdult() } }
+                ),
+                titleVisibility: .visible
+            ) {
+                ForEach(TeenStatusCorrectionReason.allCases) { reason in
+                    Button(reason.localizedTitle) {
+                        viewModel.applyTeenToAdult(reason: reason)
+                    }
+                }
+                Button("Cancel".localized, role: .cancel) {
+                    viewModel.cancelTeenToAdult()
+                }
+            } message: {
+                Text("family.teen.adult_dialog_message".localized)
+            }
+            .alert(
+                viewModel.ageGroupSavedMessage ?? "",
+                isPresented: Binding(
+                    get: { viewModel.ageGroupSavedMessage != nil },
+                    set: { if !$0 { viewModel.ageGroupSavedMessage = nil } }
+                )
+            ) {
+                Button("OK".localized, role: .cancel) { viewModel.ageGroupSavedMessage = nil }
+            }
             // FR-30 final confirm — the irreversible one, reached only through the
             // FR-63(a) removal choice (both entry surfaces). Buttons name their
             // outcomes (owner finding 2026-08-29): the cancel role keeps the child in
@@ -447,6 +497,57 @@ struct FamilyChildManageControls: View {
     var isAdoptingHere: Bool = false
     /// SRS L110: this member's age line for the texts below; `nil` names both numbers.
     var ageLine: Int? = nil
+    /// SRS L125 v2: the member is a teen (`members/{uid}.isTeen`; a child is never one).
+    var isTeen: Bool = false
+    /// SRS L125 v2: "Set as a teen" (child or adult) and a teen's "Set as an adult". A
+    /// child's "Set as an adult" is today's correction (`onCorrect`).
+    var onSetAsTeen: (FamilyChildMemberTarget) -> Void = { _ in }
+    var onSetAsAdult: (FamilyChildMemberTarget) -> Void = { _ in }
+
+    /// SRS L125 v2: the age-group controls, by present group, never offering it.
+    private var ageGroupControls: [FamilyAgeGroupControl] {
+        FamilyAgeGroupControlPolicy.controls(for: .of(isChild: isChild, isTeen: isTeen))
+    }
+
+    @ViewBuilder
+    private func ageGroupControl(_ control: FamilyAgeGroupControl) -> some View {
+        switch control {
+        case .markAsChild:
+            controlButton(
+                title: AgeLinePolicy.memberText(
+                    "family.child.manage_mark",
+                    notKnownKey: "family.child.manage_mark.not_known",
+                    ageLine: ageLine
+                ),
+                systemImage: "figure.child",
+                hint: "family.child.manage_mark_hint".localized
+            ) {
+                onMarkAsChild(target)
+            }
+        case .setAsTeen:
+            controlButton(
+                title: "family.age_group.set_teen".localized,
+                systemImage: "figure.walk",
+                hint: "family.age_group.set_teen_hint".localized
+            ) {
+                onSetAsTeen(target)
+            }
+        case .setAsAdult:
+            controlButton(
+                title: "family.age_group.set_adult".localized,
+                systemImage: "pencil.and.outline",
+                hint: isChild
+                    ? AgeLinePolicy.memberText(
+                        "family.child.manage_clear_hint",
+                        notKnownKey: "family.child.manage_clear_hint.not_known",
+                        ageLine: ageLine
+                    )
+                    : "family.age_group.set_adult_teen_hint".localized
+            ) {
+                if isChild { onCorrect(target) } else { onSetAsAdult(target) }
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -458,16 +559,8 @@ struct FamilyChildManageControls: View {
                 ) {
                     onOpenPrivacy(target)
                 }
-                controlButton(
-                    title: "family.child.manage_clear".localized,
-                    systemImage: "pencil.and.outline",
-                    hint: AgeLinePolicy.memberText(
-                        "family.child.manage_clear_hint",
-                        notKnownKey: "family.child.manage_clear_hint.not_known",
-                        ageLine: ageLine
-                    )
-                ) {
-                    onCorrect(target)
+                ForEach(ageGroupControls, id: \.self) { control in
+                    ageGroupControl(control)
                 }
                 // FR-84 (F-41): the account this child plays on has no credentials by
                 // design, so a new phone would strand their XP, achievements and trip
@@ -507,16 +600,8 @@ struct FamilyChildManageControls: View {
                     onRemove(target)
                 }
             } else {
-                controlButton(
-                    title: AgeLinePolicy.memberText(
-                        "family.child.manage_mark",
-                        notKnownKey: "family.child.manage_mark.not_known",
-                        ageLine: ageLine
-                    ),
-                    systemImage: "figure.child",
-                    hint: "family.child.manage_mark_hint".localized
-                ) {
-                    onMarkAsChild(target)
+                ForEach(ageGroupControls, id: \.self) { control in
+                    ageGroupControl(control)
                 }
             }
         }
@@ -727,6 +812,8 @@ struct FamilyMemberSettingsRow: View {
     /// Owner ruling 2026-08-28: the member's email_plus consent is still awaiting the
     /// guardian's email confirmation (`consentPending` server projection).
     var isConsentPending: Bool = false
+    /// SRS L125 v2: `members/{uid}.isTeen` (never with `isChild`), passed in by the view model.
+    var isTeen: Bool = false
     @EnvironmentObject private var authService: FirebaseAuthService
 
     private var rolePresentation: FamilyMemberRolePresentation {
@@ -808,6 +895,8 @@ struct FamilyMemberSettingsRow: View {
 
             if isChild {
                 FamilyChildBadge()
+            } else if isTeen {
+                FamilyTeenBadge()
             }
 
             if rolePresentation.showsCreatorBadge {
@@ -818,7 +907,9 @@ struct FamilyMemberSettingsRow: View {
 
     private var settingsMemberAccessibilityLabel: String {
         // FR-22: child status reaches VoiceOver as text, never as a color-only cue.
-        var childSuffix = isChild ? ", \("family.child.a11y.badge".localized)" : ""
+        var childSuffix = isChild
+            ? ", \("family.child.a11y.badge".localized)"
+            : isTeen ? ", \("family.teen.a11y.badge".localized)" : ""
         if isConsentPending {
             childSuffix += ", \("family.member.consent_pending_subtitle".localized)"
         }
@@ -896,4 +987,34 @@ struct FamilyMemberSettingsRow: View {
         )
     }
     .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+#Preview("Age group controls — teen (SRS L125 v2)") {
+    List {
+        FamilyChildManageControls(
+            target: FamilyChildMemberTarget(memberUserId: "teen-1", displayName: "Jo"),
+            isChild: false,
+            isBusy: false,
+            onMarkAsChild: { _ in },
+            onCorrect: { _ in },
+            onOpenPrivacy: { _ in },
+            onRemove: { _ in },
+            isTeen: true
+        )
+    }
+}
+
+#Preview("Age group controls — adult, large text") {
+    List {
+        FamilyChildManageControls(
+            target: FamilyChildMemberTarget(memberUserId: "adult-1", displayName: "Alex"),
+            isChild: false,
+            isBusy: false,
+            onMarkAsChild: { _ in },
+            onCorrect: { _ in },
+            onOpenPrivacy: { _ in },
+            onRemove: { _ in }
+        )
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
 }

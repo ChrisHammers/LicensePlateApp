@@ -303,7 +303,8 @@ private enum PresentedPolicy: Identifiable {
 
 /// Checkbox row: icon + text, tappable as one control, state exposed to VoiceOver as a
 /// value (never color alone).
-private struct ChildConsentCheckbox: View {
+/// SRS L125 v2: also used by `FamilyTeenCorrectionBlock`.
+struct ChildConsentCheckbox: View {
     let title: String
     let isOn: Bool
     let accessibilityHint: String

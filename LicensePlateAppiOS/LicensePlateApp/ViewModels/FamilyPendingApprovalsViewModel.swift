@@ -44,6 +44,9 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
             _ declaration: ChildApprovalDraft?
         ) async throws -> Void
         var fetchPendingRequests: (String) async throws -> [PendingJoinRequest]
+        /// SRS L125 v2: the pending row's `requesterIsTeen` `(familyId, requestId)`.
+        var isRequesterTeen: (String, String) -> Bool = { _, _ in false }
+        var currentYearMonth: () -> Int = { TeenDeclarationPolicy.currentYearMonth() }
 
         @MainActor
         static func live(
@@ -60,7 +63,8 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
                         childDeclaration: declaration
                     )
                 },
-                fetchPendingRequests: { try await familyRepository.fetchPendingRequests(familyId: $0) }
+                fetchPendingRequests: { try await familyRepository.fetchPendingRequests(familyId: $0) },
+                isRequesterTeen: { familyRepository.isPendingRequesterTeen(familyId: $0, requestId: $1) }
             )
         }
     }
@@ -159,6 +163,26 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
         childDrafts[request.requestId] ?? .initial(for: childTargetState(for: request))
     }
 
+    /// SRS L125 v2: the requester was a teen when they asked (child wins: only read for a
+    /// requester the fresh read shows is not a child).
+    func requesterIsTeen(_ request: PendingJoinRequest) -> Bool {
+        deps.isRequesterTeen(request.familyId, request.requestId)
+    }
+
+    /// SRS L125 v2: the answers offered for this request (an adult requester is not offered
+    /// "An adult"; everyone else gets all three).
+    func offeredAgeGroupChoices(for request: PendingJoinRequest) -> [MemberAgeGroupChoice] {
+        ChildApprovalPolicy.offeredChoices(
+            state: childTargetState(for: request),
+            requesterIsTeen: requesterIsTeen(request)
+        )
+    }
+
+    /// "When they turn 18": the years offered.
+    var teenAdultYearOptions: [Int] {
+        TeenAdultYearMonthOptions.yearOptions(currentYear: deps.currentYearMonth() / 100)
+    }
+
     /// Whether the consent block is expanded for this request.
     func showsConsentBlock(for request: PendingJoinRequest) -> Bool {
         ChildApprovalPolicy.showsConsentBlock(draft: childDraft(for: request))
@@ -170,7 +194,9 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
         guard !isExpired(request) else { return false }
         return ChildApprovalPolicy.canApprove(
             state: childTargetState(for: request),
-            draft: childDraft(for: request)
+            draft: childDraft(for: request),
+            requesterIsTeen: requesterIsTeen(request),
+            currentYearMonth: deps.currentYearMonth()
         )
     }
 
@@ -201,6 +227,64 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
             // FR-66(b) correction, so clear-evidence can never ride along with a capture.
             draft.correction.reset()
         }
+        childDrafts[request.requestId] = draft
+    }
+
+    /// SRS L125 v2: "Is this member a child, a teen, or an adult?". nil clears an optional
+    /// answer (a teen or adult requester keeps their group); a required answer cannot be
+    /// cleared. Switching answers drops the evidence that belonged to the other one.
+    func setAgeGroupChoice(_ choice: MemberAgeGroupChoice?, for request: PendingJoinRequest) {
+        let state = childTargetState(for: request)
+        var draft = childDraft(for: request)
+        switch choice {
+        case nil:
+            guard ChildApprovalPolicy.isAnswerOptional(state: state, requesterIsTeen: requesterIsTeen(request)) else { return }
+            draft = .initial(for: state)
+        case .child:
+            guard draft.isChild != true else { return }
+            draft = ChildApprovalDraft(isChild: true, consent: draft.consent)
+        case let picked?:
+            // Only an offered answer. A Wayfinder requester's "A Wayfinder" keeps their group:
+            // no month is asked and none is sent (another month is a change the server holds
+            // to the clear rules, which this card never asks).
+            guard offeredAgeGroupChoices(for: request).contains(picked),
+                  ChildApprovalPolicy.canChoose(picked, state: state) else { return }
+            let group: ApprovalNonChildGroup = picked == .teen ? .teen : .adult
+            guard draft.isChild != false || draft.nonChildGroup != group else { return }
+            // A child requester's correction (reason and boxes) applies to both answers and
+            // is kept between them; the month and the teen evidence belong to one answer.
+            draft = ChildApprovalDraft(
+                isChild: false,
+                correction: draft.isChild == false ? draft.correction : ChildCorrectionDraft(),
+                nonChildGroup: group,
+                teenAdultYearMonth: group == .teen ? draft.teenAdultYearMonth : nil,
+                teenCorrection: group == .adult ? draft.teenCorrection : TeenCorrectionDraft()
+            )
+        }
+        childDrafts[request.requestId] = draft
+    }
+
+    func setTeenAdultYearMonth(_ yearMonth: Int?, for request: PendingJoinRequest) {
+        var draft = childDraft(for: request)
+        draft.teenAdultYearMonth = yearMonth
+        childDrafts[request.requestId] = draft
+    }
+
+    func setTeenCorrectionReason(_ reason: TeenStatusCorrectionReason?, for request: PendingJoinRequest) {
+        var draft = childDraft(for: request)
+        draft.teenCorrection.reason = reason
+        childDrafts[request.requestId] = draft
+    }
+
+    func setTeenCorrectionAcknowledged(_ acknowledged: Bool, for request: PendingJoinRequest) {
+        var draft = childDraft(for: request)
+        draft.teenCorrection.statusAcknowledged = acknowledged
+        childDrafts[request.requestId] = draft
+    }
+
+    func setTeenCorrectionGuardianAffirmed(_ affirmed: Bool, for request: PendingJoinRequest) {
+        var draft = childDraft(for: request)
+        draft.teenCorrection.guardianAffirmed = affirmed
         childDrafts[request.requestId] = draft
     }
 
@@ -436,6 +520,13 @@ final class FamilyPendingApprovalsViewModel: ObservableObject {
             // The card stays as it is; the parent can approve as a child or decline.
             if approve, FamilyChildApprovalRejection.isFamilyTooNewForChildClear(error) {
                 errorMessage = FamilyChildApprovalRejection.familyTooNewMessageKey.localized
+                showError = true
+                return false
+            }
+            // SRS L125 v2: a teen refusal is one translated sentence (the repository's
+            // `teenRefusalError` already carries it; mapped here too for a raw error).
+            if approve, let key = FamilyChildApprovalRejection.teenRefusalMessageKey(error) {
+                errorMessage = key.localized
                 showError = true
                 return false
             }

@@ -262,6 +262,13 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
     /// SwiftData schema is frozen (§7.4) — so it lives beside the model rows exactly the
     /// way `UserRepository.entitlementTagsByUserId` does. familyId -> (userId -> isChild).
     @Published private(set) var childMemberFlags: [String: [String: Bool]] = [:]
+    /// SRS L125 v2: `members/{uid}.isTeen`, server-written, the same arrangement as
+    /// `childMemberFlags`. familyId -> teen uids (a member also marked as a child is left out:
+    /// child wins).
+    @Published private(set) var teenMemberIds: [String: Set<String>] = [:]
+    /// SRS L125 v2: the pending rows' `requesterIsTeen` (raw-doc projection beside the
+    /// frozen `PendingJoinRequest` schema). familyId -> request ids whose requester is a teen.
+    @Published private(set) var pendingRequesterTeenIds: [String: Set<String>] = [:]
     /// familyId → member uids whose email_plus consent is still awaiting the guardian
     /// (owner ruling 2026-08-28). Raw-doc projection; the frozen schema never sees it.
     @Published private(set) var memberConsentPendingUserIds: [String: Set<String>] = [:]
@@ -469,6 +476,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             }
         }
         applyChildMemberFlags(Self.parseChildMemberFlags(documents: snapshot.documents), familyId: familyId)
+        teenMemberIds[familyId] = Self.parseTeenMemberIds(documents: snapshot.documents.map { ($0.documentID, $0.data()) })
         applyMemberConsentPending(Self.parseMemberConsentPending(documents: snapshot.documents), familyId: familyId)
 
         // Sync members to SwiftData
@@ -563,6 +571,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             Self.parsePendingIdentityStamps(documents: stampSources),
             familyId: familyId
         )
+        pendingRequesterTeenIds[familyId] = Self.parsePendingRequesterTeenIds(documents: stampSources)
         // Hydration scope (owner device log 2026-09-08). This listener is UNFILTERED — it
         // carries every row the family has ever resolved (50 on the dev family, 43 of them
         // naming since-deleted accounts) — and every one of those uids was being read through
@@ -709,6 +718,8 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             familyMembers = [:]
             pendingRequests = [:]
             childMemberFlags = [:]
+            teenMemberIds = [:]
+            pendingRequesterTeenIds = [:]
             memberConsentPendingUserIds = [:]
             errorMessage = nil
             return
@@ -722,6 +733,8 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         familyMembers = [:]
         pendingRequests = [:]
         childMemberFlags = [:]
+        teenMemberIds = [:]
+        pendingRequesterTeenIds = [:]
         memberConsentPendingUserIds = [:]
         errorMessage = nil
     }
@@ -841,6 +854,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             }
         }
         applyChildMemberFlags(Self.parseChildMemberFlags(documents: snapshot.documents), familyId: familyId)
+        teenMemberIds[familyId] = Self.parseTeenMemberIds(documents: snapshot.documents.map { ($0.documentID, $0.data()) })
         applyMemberConsentPending(Self.parseMemberConsentPending(documents: snapshot.documents), familyId: familyId)
 
         // Sync members to SwiftData
@@ -945,6 +959,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             flags.removeValue(forKey: memberUserId)
             childMemberFlags[familyId] = flags
         }
+        teenMemberIds[familyId]?.remove(memberUserId)
         guard let modelContext else { return }
         let searchFamilyId = familyId
         let searchUserId = memberUserId
@@ -991,6 +1006,11 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         childMemberFlags[familyId] = flags
     }
 
+    /// SRS L125 v2: the teen twin of `applyChildMemberFlags` (the snapshot parse's result).
+    func applyTeenMemberIds(_ userIds: Set<String>, familyId: String) {
+        teenMemberIds[familyId] = userIds
+    }
+
     func applyMemberConsentPending(_ userIds: Set<String>, familyId: String) {
         memberConsentPendingUserIds[familyId] = userIds
     }
@@ -999,6 +1019,25 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
     /// models mirror this set; views render the mirror and never derive child status.
     func childMemberIds(familyId: String) -> Set<String> {
         Set((childMemberFlags[familyId] ?? [:]).filter { $0.value }.keys)
+    }
+
+    /// SRS L125 v2: member-doc `isTeen`. A missing key means not a teen; a member also
+    /// marked as a child is not listed (child wins).
+    static func parseTeenMemberIds(documents: [(id: String, data: [String: Any])]) -> Set<String> {
+        Set(
+            documents
+                .filter { ($0.data["isTeen"] as? Bool) == true && ($0.data["isChild"] as? Bool) != true }
+                .map(\.id)
+        )
+    }
+
+    /// SRS L125 v2: the pending rows whose requester was a teen when they asked.
+    static func parsePendingRequesterTeenIds(documents: [(requestId: String, data: [String: Any])]) -> Set<String> {
+        Set(documents.filter { ($0.data["requesterIsTeen"] as? Bool) == true }.map(\.requestId))
+    }
+
+    func isPendingRequesterTeen(familyId: String, requestId: String) -> Bool {
+        pendingRequesterTeenIds[familyId]?.contains(requestId) ?? false
     }
     
     /// Fetch pending requests directly from Firestore (prioritizes online data)
@@ -1040,6 +1079,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             Self.parsePendingIdentityStamps(documents: stampSources),
             familyId: familyId
         )
+        pendingRequesterTeenIds[familyId] = Self.parsePendingRequesterTeenIds(documents: stampSources)
         // The query above is already live-only, so this is the shared DEFINITION of the
         // hydration scope rather than a second filter — one rule for both pending paths.
         let userIdsToFetch = Self.pendingUserIdsToHydrate(requests)
@@ -1443,10 +1483,16 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             approve: approve,
             declaration: childDeclaration
         )
-        _ = try await FamilyCallable.call(
-            "approveFamilyJoinRequest_CaptainStep",
-            payload.addingClientMetadata()
-        )
+        do {
+            _ = try await FamilyCallable.call(
+                "approveFamilyJoinRequest_CaptainStep",
+                payload.addingClientMetadata()
+            )
+        } catch {
+            // SRS L125 v2: a teen refusal becomes its own translated sentence; every other
+            // error reaches the view model unchanged (its child checks read the raw error).
+            throw Self.teenRefusalError(error) ?? error
+        }
     }
 
     // MARK: - Child status callables (COPPA F-8: FR-2, FR-29, FR-30)
@@ -1491,6 +1537,25 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
             )
         }
 
+        do {
+            _ = try await FamilyCallable.call(
+                "setFamilyMemberChildStatus",
+                payload.addingClientMetadata()
+            )
+        } catch {
+            throw Self.childStatusCallableError(error)
+        }
+    }
+
+    /// SRS L125 v2: "Set as a teen" (an adult, or a child through the child correction) and
+    /// a teen's "Set as an adult". It applies when the member next opens the app.
+    func setAgeGroup(familyId: String, memberUserId: String, change: FamilyAgeGroupChange) async throws {
+        try requireRegisteredAccount()
+        let payload = FamilyChildStatusPayload.ageGroupChange(
+            familyId: familyId,
+            memberUserId: memberUserId,
+            change: change
+        )
         do {
             _ = try await FamilyCallable.call(
                 "setFamilyMemberChildStatus",
@@ -1574,6 +1639,17 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         }
     }
 
+    /// SRS L125 v2: the teen refusals (`FamilyChildApprovalRejection.teenReasonMessageKeys`)
+    /// as an error carrying the translated sentence, keeping the domain, code and details so
+    /// the callers' own checks still read them. nil for any other error.
+    static func teenRefusalError(_ error: Error) -> Error? {
+        guard let key = FamilyChildApprovalRejection.teenRefusalMessageKey(error) else { return nil }
+        let nsError = error as NSError
+        var userInfo = nsError.userInfo
+        userInfo[NSLocalizedDescriptionKey] = key.localized
+        return NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
+    }
+
     /// Localized, non-leaky mapping for the child-status callables. The server's own
     /// messages are English-only and describe states this UI already prevents, so they
     /// are replaced rather than surfaced.
@@ -1585,6 +1661,11 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         guard nsError.domain == FunctionsErrorDomain,
               let code = FunctionsErrorCode(rawValue: nsError.code) else {
             return error
+        }
+
+        // SRS L125 v2: a teen refusal names what was refused (one sentence per reason).
+        if let teenError = teenRefusalError(error) {
+            return teenError
         }
 
         // F-21 (FR-65): the server refused this build's consent text or scope selection.
@@ -1761,6 +1842,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         familyMembers[familyId] = []
         pendingRequests[familyId] = []
         childMemberFlags[familyId] = [:]
+        teenMemberIds[familyId] = []
         
         try? modelContext.save()
     }
@@ -1832,6 +1914,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
         familyMembers[familyId] = []
         pendingRequests[familyId] = []
         childMemberFlags[familyId] = [:]
+        teenMemberIds[familyId] = []
     }
     
     deinit {

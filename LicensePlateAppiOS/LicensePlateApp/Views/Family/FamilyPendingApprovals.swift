@@ -70,6 +70,18 @@ struct FamilyPendingApprovals: View {
                                 },
                                 onDecline: {
                                     await viewModel.decline(request: request)
+                                },
+                                offeredChoices: viewModel.offeredAgeGroupChoices(for: request),
+                                requesterIsTeen: viewModel.requesterIsTeen(request),
+                                teenYearOptions: viewModel.teenAdultYearOptions,
+                                onAgeGroupChoice: { viewModel.setAgeGroupChoice($0, for: request) },
+                                onTeenAdultYearMonthChange: { viewModel.setTeenAdultYearMonth($0, for: request) },
+                                onTeenCorrectionReasonChange: { viewModel.setTeenCorrectionReason($0, for: request) },
+                                onTeenCorrectionAcknowledgedChange: {
+                                    viewModel.setTeenCorrectionAcknowledged($0, for: request)
+                                },
+                                onTeenCorrectionGuardianAffirmedChange: {
+                                    viewModel.setTeenCorrectionGuardianAffirmed($0, for: request)
                                 }
                             )
                             .listRowBackground(Color.Theme.cardBackground)
@@ -141,6 +153,18 @@ struct PendingApprovalRow: View {
     let onCorrectionGuardianAffirmedChange: (Bool) -> Void
     let onApprove: () async -> Bool
     let onDecline: () async -> Bool
+    /// SRS L125 v2: "Is this member a child, a teen, or an adult?" — the answers offered
+    /// (never a teen or adult requester's present group), decided by the view model.
+    var offeredChoices: [MemberAgeGroupChoice] = MemberAgeGroupChoice.allCases
+    var requesterIsTeen: Bool = false
+    var teenYearOptions: [Int] = TeenAdultYearMonthOptions.yearOptions(
+        currentYear: Calendar.current.component(.year, from: .now)
+    )
+    var onAgeGroupChoice: (MemberAgeGroupChoice?) -> Void = { _ in }
+    var onTeenAdultYearMonthChange: (Int?) -> Void = { _ in }
+    var onTeenCorrectionReasonChange: (TeenStatusCorrectionReason?) -> Void = { _ in }
+    var onTeenCorrectionAcknowledgedChange: (Bool) -> Void = { _ in }
+    var onTeenCorrectionGuardianAffirmedChange: (Bool) -> Void = { _ in }
     @State private var resolvedUser: AppUser?
     /// The radio mark of the yes/no tiles: 20 pt at the default text size, growing with the text.
     @ScaledMetric(relativeTo: .subheadline) private var choiceGlyphSize: CGFloat = 20
@@ -344,35 +368,19 @@ struct PendingApprovalRow: View {
         )
     }
 
-    /// FR-1: the child toggle and its consent block. FR-25: when the target is already
-    /// flagged — or could not be read at all — the toggle is replaced by a required
-    /// yes/no choice, because the server refuses a silent approval.
+    /// FR-1 / SRS L125 v2: "Is this member a child, a teen, or an adult?" and the block the
+    /// answer opens. FR-25: when the target is already flagged — or could not be read at
+    /// all — the notice says so and an answer is required, because the server refuses a
+    /// silent approval. A Wayfinder requester gets the same: their notice, and an answer
+    /// before Approve (owner 2026-12-23). Only an adult requester's answer is optional: no
+    /// answer keeps them an adult.
     @ViewBuilder
     private var childDeclarationSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if childTargetState.requiresExplicitDeclaration {
+            if !ChildApprovalPolicy.isAnswerOptional(state: childTargetState, requesterIsTeen: requesterIsTeen) {
                 stickyNotice
-                explicitChoicePicker
-            } else {
-                Toggle(isOn: Binding(
-                    get: { childDraft.isChild == true },
-                    set: { onIsChildChange($0) }
-                )) {
-                    Text("family.child.toggle_title".localized)
-                        .font(.system(.subheadline, design: .rounded))
-                        .foregroundStyle(Color.Theme.primaryBlue)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .tint(Color.Theme.primaryBlue)
-                .disabled(isDisabled)
-                .accessibilityLabel("family.child.toggle_title".localized)
-                .accessibilityValue(
-                    childDraft.isChild == true
-                        ? "family.child.a11y.checked".localized
-                        : "family.child.a11y.unchecked".localized
-                )
-                .accessibilityHint("family.child.toggle_hint".localized)
             }
+            explicitChoicePicker
 
             if ChildApprovalPolicy.showsConsentBlock(draft: childDraft) {
                 FamilyChildConsentBlock(
@@ -398,6 +406,35 @@ struct PendingApprovalRow: View {
                 )
                 .disabled(isDisabled)
             }
+
+            // SRS L125 v2: "A teen" asks when they turn 18.
+            if ChildApprovalPolicy.showsTeenMonthPicker(
+                state: childTargetState,
+                requesterIsTeen: requesterIsTeen,
+                draft: childDraft
+            ) {
+                TeenAdultMonthPicker(
+                    yearMonth: childDraft.teenAdultYearMonth,
+                    yearOptions: teenYearOptions,
+                    onChange: onTeenAdultYearMonthChange
+                )
+                .disabled(isDisabled)
+            }
+
+            // SRS L125 v2: a teen set as an adult carries a reason and both boxes.
+            if ChildApprovalPolicy.showsTeenCorrectionBlock(
+                state: childTargetState,
+                requesterIsTeen: requesterIsTeen,
+                draft: childDraft
+            ) {
+                FamilyTeenCorrectionBlock(
+                    draft: childDraft.teenCorrection,
+                    onReasonChange: onTeenCorrectionReasonChange,
+                    onStatusAcknowledgedChange: onTeenCorrectionAcknowledgedChange,
+                    onGuardianAffirmedChange: onTeenCorrectionGuardianAffirmedChange
+                )
+                .disabled(isDisabled)
+            }
         }
     }
 
@@ -407,14 +444,22 @@ struct PendingApprovalRow: View {
         // SRS L102: while a flagged target cannot be cleared here, the notice says what is
         // left (approve as a child, or decline) instead of asking for a yes/no.
         let isDeclaredOnly = isSticky && !ChildApprovalPolicy.allowsClearAtApproval
+        // SRS L125 v2 (owner 2026-12-23: "the same as a child"): a Wayfinder requester gets
+        // the same notice, in Wayfinder words, with the badge's icon.
+        let isWayfinder = ChildApprovalPolicy.requesterGroup(
+            state: childTargetState,
+            requesterIsTeen: requesterIsTeen
+        ) == .teen
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: isSticky ? "figure.child" : "questionmark.circle")
+            Image(systemName: isWayfinder ? "figure.walk" : isSticky ? "figure.child" : "questionmark.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .accessibleDecorative()
             VStack(alignment: .leading, spacing: 4) {
                 Text(
-                    (isDeclaredOnly
+                    (isWayfinder
+                        ? "family.teen.sticky_notice_title"
+                        : isDeclaredOnly
                         ? "family.child.declared_notice_title"
                         : isSticky
                         ? "family.child.sticky_notice_title"
@@ -424,7 +469,9 @@ struct PendingApprovalRow: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 Text(
-                    (isDeclaredOnly
+                    (isWayfinder
+                        ? "family.teen.sticky_notice_body"
+                        : isDeclaredOnly
                         ? "family.child.declared_notice_body"
                         : isSticky
                         ? "family.child.sticky_notice_body"
@@ -456,35 +503,46 @@ struct PendingApprovalRow: View {
     /// never rests on colour alone. The labels are bold at subheadline size (large text for
     /// contrast purposes): white on the chosen fill and the theme blue on the card both clear
     /// 3:1 in light and dark, as does the unchosen tile's full-strength border.
+    ///
+    /// SRS L125 v2: three answers ("A child", "A Wayfinder", "An adult"), one tile each, the
+    /// same tile; an adult requester is not offered "An adult", and only their answer is
+    /// optional (tapping the chosen tile again clears it; the caption says what no answer
+    /// does). A Wayfinder requester's "A Wayfinder" keeps their group.
     private var explicitChoicePicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("family.child.choice_label".localized)
+        let isOptional = ChildApprovalPolicy.isAnswerOptional(state: childTargetState, requesterIsTeen: requesterIsTeen)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("family.age_group.choice_label".localized)
                 .font(.system(.footnote, design: .rounded))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.Theme.primaryBlue)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if isOptional {
+                Text("family.age_group.choice_optional".localized)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color.Theme.softBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             VStack(spacing: 8) {
-                choiceTile(isChildAnswer: true)
-                choiceTile(isChildAnswer: false)
+                ForEach(offeredChoices) { choice in
+                    choiceTile(choice, isOptional: isOptional)
+                }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("family.child.choice_label".localized)
+            .accessibilityLabel("family.age_group.choice_label".localized)
         }
     }
 
-    private func choiceTile(isChildAnswer: Bool) -> some View {
-        let isSelected = childDraft.isChild == isChildAnswer
-        // SRS L102: "No, 13 or older" stays on screen for a flagged target but cannot be
+    private func choiceTile(_ choice: MemberAgeGroupChoice, isOptional: Bool) -> some View {
+        let isSelected = childDraft.selectedChoice(state: childTargetState) == choice
+        // SRS L102: "A teen" and "An adult" stay on screen for a flagged target but cannot be
         // chosen while `ChildApprovalPolicy.allowsClearAtApproval` is off. Disabled, so
         // VoiceOver reads it as dimmed; greyed, and the notice above says why.
-        let isLocked = !isChildAnswer
-            && !ChildApprovalPolicy.canChooseNotChild(state: childTargetState)
-        let title = (isChildAnswer
-            ? "family.child.choice_is_child"
-            : "family.child.choice_not_child").localized
+        let isLocked = !ChildApprovalPolicy.canChoose(choice, state: childTargetState)
+        let title = choice.localizedTitle
         return Button {
-            onIsChildChange(isChildAnswer)
+            onAgeGroupChoice(isSelected && isOptional ? nil : choice)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
@@ -519,7 +577,9 @@ struct PendingApprovalRow: View {
                 ? "family.child.a11y.checked".localized
                 : "family.child.a11y.unchecked".localized
         )
-        .accessibilityHint(isLocked ? "" : "family.child.choice_hint".localized)
+        .accessibilityHint(
+            isLocked ? "" : (isOptional ? "family.age_group.choice_optional_hint" : "family.child.choice_hint").localized
+        )
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         // Last, after the accessibility modifiers: `.accessibilityElement(children: .ignore)`
         // builds a new element, and a `.disabled` before it is not exposed (no "dimmed").
@@ -890,4 +950,85 @@ struct PendingApprovalRow: View {
         )
     }
     .preferredColorScheme(.dark)
+}
+
+#Preview("Approval row — adult requester set as a teen (SRS L125 v2)") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-t1", familyId: "fam", userId: "t1", requestedBy: "t1", method: .code),
+            childTargetState: .notChild,
+            childDraft: ChildApprovalDraft(isChild: false, nonChildGroup: .teen),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true },
+            offeredChoices: [.child, .teen]
+        )
+    }
+}
+
+#Preview("Approval row — teen requester set as an adult, dark, large text") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-t2", familyId: "fam", userId: "t2", requestedBy: "t2", method: .code),
+            childTargetState: .notChild,
+            childDraft: ChildApprovalDraft(
+                isChild: false,
+                nonChildGroup: .adult,
+                teenCorrection: TeenCorrectionDraft(reason: .teenTurned18)
+            ),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true },
+            offeredChoices: [.child, .adult],
+            requesterIsTeen: true
+        )
+    }
+    .preferredColorScheme(.dark)
+    .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+#Preview("Approval row — child requester, three answers") {
+    List {
+        PendingApprovalRow(
+            request: PendingJoinRequest(requestId: "req-t3", familyId: "fam", userId: "t3", requestedBy: "t3", method: .code),
+            childTargetState: .alreadyChild,
+            childDraft: .initial(for: .alreadyChild),
+            canApprove: false,
+            expectedAgeOutYearOptions: Array(2026...2039),
+            isApproveBusy: false,
+            isDeclineBusy: false,
+            isDisabled: false,
+            onIsChildChange: { _ in },
+            onConsentAcknowledgedChange: { _ in },
+            onGuardianAffirmedChange: { _ in },
+            onExpectedAgeOutYearMonthChange: { _ in },
+            onCorrectionReasonChange: { _ in },
+            onCorrectionAcknowledgedChange: { _ in },
+            onCorrectionGuardianAffirmedChange: { _ in },
+            onApprove: { true },
+            onDecline: { true }
+        )
+    }
 }

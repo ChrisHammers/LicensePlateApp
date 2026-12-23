@@ -55,7 +55,7 @@ export async function canAddMemberToFamily(
     (newRole === "scout" || newRole === "sergeant") &&
     counts.scoutsSergeants >= 4
   ) {
-    return { canAdd: false, reason: "Maximum 4 scouts/sergeants combined" };
+    return { canAdd: false, reason: "Maximum 4 scouts/wayfinders combined" };
   }
 
   if (newRole === "retired_general" && counts.retiredGenerals >= 4) {

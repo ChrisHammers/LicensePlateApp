@@ -45,6 +45,16 @@ class FamilySettingsViewModel: ObservableObject {
     @Published var childConsentDraft = ChildConsentDraft()
     /// Correction dialog (FR-5): the two enumerated reasons, nothing else.
     @Published var childCorrectionTarget: FamilyChildMemberTarget?
+    /// SRS L125 v2: `members/{uid}.isTeen` mirror (child wins), same source as the child one.
+    @Published private(set) var teenMemberIds: Set<String> = []
+    /// SRS L125 v2: "Set as a teen" sheet: for a child also the correction's reason.
+    @Published var teenSetTarget: FamilyChildMemberTarget?
+    @Published var teenSetReason: ChildStatusCorrectionReason?
+    @Published var teenSetAdultYearMonth: Int?
+    /// SRS L125 v2: a teen's "Set as an adult" dialog (the two teen reasons).
+    @Published var teenAdultTarget: FamilyChildMemberTarget?
+    /// SRS L125 v2: "Saved. It applies when %@ next opens the app." after a teen or adult change.
+    @Published var ageGroupSavedMessage: String?
     /// FR-30 final confirmation — the second deliberate step after the §312.6(a)(2)
     /// removal choice (FR-63(a)); the only state the irreversible delete fires from.
     @Published var childDeletionFinalTarget: FamilyChildMemberTarget?
@@ -90,10 +100,12 @@ class FamilySettingsViewModel: ObservableObject {
     private let childStatusService: FamilyChildStatusManaging
     private let analytics: AnalyticsLogging
     private let currentYearProvider: () -> Int
+    private let currentYearMonthProvider: () -> Int
     private let userRepository: UserRepository
     private let unsyncedPlayQueue: UnsyncedPlayQueueAccess
     private var authService: FirebaseAuthService
     private var childProjectionObservation: AnyCancellable?
+    private var teenProjectionObservation: AnyCancellable?
     private var consentPendingObservation: AnyCancellable?
     private(set) var familyId: String = ""
     private var lastSavedFamilyName: String = ""
@@ -108,6 +120,7 @@ class FamilySettingsViewModel: ObservableObject {
         childStatusService: FamilyChildStatusManaging? = nil,
         analytics: AnalyticsLogging = AnalyticsService.shared,
         currentYearProvider: @escaping () -> Int = { Calendar.current.component(.year, from: .now) },
+        currentYearMonthProvider: @escaping () -> Int = { TeenDeclarationPolicy.currentYearMonth() },
         userRepository: UserRepository = .shared,
         unsyncedPlayQueue: UnsyncedPlayQueueAccess? = nil
     ) {
@@ -116,6 +129,7 @@ class FamilySettingsViewModel: ObservableObject {
         self.childStatusService = childStatusService ?? familyRepository
         self.analytics = analytics
         self.currentYearProvider = currentYearProvider
+        self.currentYearMonthProvider = currentYearMonthProvider
         self.userRepository = userRepository
         self.unsyncedPlayQueue = unsyncedPlayQueue ?? .live
     }
@@ -133,6 +147,7 @@ class FamilySettingsViewModel: ObservableObject {
         family = familyRepository.getFamily(familyId: familyId)
         members = familyRepository.getMembers(familyId: familyId)
         childMemberIds = familyRepository.childMemberIds(familyId: familyId)
+        teenMemberIds = familyRepository.teenMemberIds[familyId] ?? []
         consentPendingMemberIds = familyRepository.memberConsentPendingUserIds[familyId] ?? []
         observeChildProjection(familyId: familyId)
 
@@ -193,6 +208,12 @@ class FamilySettingsViewModel: ObservableObject {
                 guard let self else { return }
                 self.childMemberIds = Set((flagsByFamily[familyId] ?? [:]).filter { $0.value }.keys)
                 self.publishRefreshedMembers(self.familyRepository.getMembers(familyId: familyId))
+            }
+        teenProjectionObservation?.cancel()
+        teenProjectionObservation = familyRepository.$teenMemberIds
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] teenByFamily in
+                self?.teenMemberIds = teenByFamily[familyId] ?? []
             }
         consentPendingObservation?.cancel()
         consentPendingObservation = familyRepository.$memberConsentPendingUserIds
@@ -257,6 +278,15 @@ class FamilySettingsViewModel: ObservableObject {
 
     func isChildMember(memberId: String) -> Bool {
         childMemberIds.contains(memberId)
+    }
+
+    /// SRS L125 v2: the "Teen" badge (never for a member marked as a child: child wins).
+    func isTeenMember(memberId: String) -> Bool {
+        !isChildMember(memberId: memberId) && teenMemberIds.contains(memberId)
+    }
+
+    func memberAgeGroup(memberId: String) -> FamilyMemberAgeGroup {
+        .of(isChild: isChildMember(memberId: memberId), isTeen: teenMemberIds.contains(memberId))
     }
 
     /// SRS L110: the age line to show in a text about this member; `nil` names both numbers.
@@ -420,6 +450,103 @@ class FamilySettingsViewModel: ObservableObject {
                 )
                 analytics.log(.familyChildStatusCorrected(reason: reason.rawValue))
                 isSavingChildStatus = false
+                // SRS L125 v2: a child's "Set as an adult" is this correction.
+                ageGroupSavedMessage = "family.age_group.saved".localized(target.displayName)
+                refreshMembers()
+            } catch {
+                isSavingChildStatus = false
+                presentReconcilingMembershipLoss(error, memberId: target.memberUserId)
+            }
+        }
+    }
+
+    // MARK: - SRS L125 v2: "Set as a teen" / "Set as an adult"
+
+    /// From the UTC month the server checks against, so no year offered is refused.
+    var teenAdultYearOptions: [Int] {
+        TeenAdultYearMonthOptions.yearOptions(currentYear: currentYearMonthProvider() / 100)
+    }
+
+    /// The sheet's member is a child now: "Set as a teen" is the child correction, so the
+    /// reason is asked too.
+    var teenSetTargetIsChild: Bool {
+        teenSetTarget.map { isChildMember(memberId: $0.memberUserId) } ?? false
+    }
+
+    func beginSetAsTeen(_ target: FamilyChildMemberTarget) {
+        guard canManageChildStatus(memberId: target.memberUserId),
+              memberAgeGroup(memberId: target.memberUserId) != .teen else { return }
+        teenSetReason = nil
+        teenSetAdultYearMonth = nil
+        teenSetTarget = target
+    }
+
+    func cancelSetAsTeen() {
+        teenSetTarget = nil
+        teenSetReason = nil
+        teenSetAdultYearMonth = nil
+    }
+
+    var canConfirmSetAsTeen: Bool {
+        guard teenSetTarget != nil else { return false }
+        if teenSetTargetIsChild, teenSetReason == nil { return false }
+        return TeenAdultYearMonthOptions.isValid(teenSetAdultYearMonth, currentYearMonth: currentYearMonthProvider())
+    }
+
+    func confirmSetAsTeen() {
+        guard let target = teenSetTarget, canConfirmSetAsTeen, let month = teenSetAdultYearMonth else { return }
+        guard requireOnline() else { return }
+        guard !isSavingChildStatus else { return }
+        let change: FamilyAgeGroupChange
+        if teenSetTargetIsChild, let reason = teenSetReason {
+            change = .childToTeen(reason: reason, adultYearMonth: month)
+        } else {
+            change = .setTeen(adultYearMonth: month)
+        }
+        cancelSetAsTeen()
+        saveAgeGroupChange(change, target: target)
+    }
+
+    /// "Set as an adult": a child's is today's correction (its dialog); a teen's asks one
+    /// of the two teen reasons.
+    func beginSetAsAdult(_ target: FamilyChildMemberTarget) {
+        switch memberAgeGroup(memberId: target.memberUserId) {
+        case .child: beginCorrectChildStatus(target)
+        case .teen:
+            guard canManageChildStatus(memberId: target.memberUserId) else { return }
+            teenAdultTarget = target
+        case .adult: return
+        }
+    }
+
+    func cancelTeenToAdult() {
+        teenAdultTarget = nil
+    }
+
+    func applyTeenToAdult(reason: TeenStatusCorrectionReason) {
+        guard let target = teenAdultTarget else { return }
+        teenAdultTarget = nil
+        guard requireOnline() else { return }
+        guard !isSavingChildStatus else { return }
+        saveAgeGroupChange(.teenToAdult(reason: reason), target: target)
+    }
+
+    private func saveAgeGroupChange(_ change: FamilyAgeGroupChange, target: FamilyChildMemberTarget) {
+        isSavingChildStatus = true
+        errorMessage = nil
+        Task {
+            do {
+                try await childStatusService.setAgeGroup(
+                    familyId: familyId,
+                    memberUserId: target.memberUserId,
+                    change: change
+                )
+                if case let .childToTeen(reason, _) = change {
+                    // The child correction, with the same event as today's.
+                    analytics.log(.familyChildStatusCorrected(reason: reason.rawValue))
+                }
+                isSavingChildStatus = false
+                ageGroupSavedMessage = "family.age_group.saved".localized(target.displayName)
                 refreshMembers()
             } catch {
                 isSavingChildStatus = false
@@ -611,6 +738,7 @@ class FamilySettingsViewModel: ObservableObject {
     private func refreshMembers() {
         members = familyRepository.getMembers(familyId: familyId)
         childMemberIds = familyRepository.childMemberIds(familyId: familyId)
+        teenMemberIds = familyRepository.teenMemberIds[familyId] ?? teenMemberIds
     }
 
     private func requireOnline() -> Bool {

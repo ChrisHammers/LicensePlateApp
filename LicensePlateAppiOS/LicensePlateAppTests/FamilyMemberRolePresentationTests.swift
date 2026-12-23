@@ -71,7 +71,7 @@ struct FamilyMemberRolePresentationTests {
         )
 
         #expect(scout.roleText == "Scout".localized)
-        #expect(sergeant.roleText == "Sergeant".localized)
+        #expect(sergeant.roleText == "Wayfinder".localized)
         #expect(retired.roleText == "Retired General".localized)
         #expect(scout.showsCreatorBadge == false)
         #expect(sergeant.showsCreatorBadge == false)

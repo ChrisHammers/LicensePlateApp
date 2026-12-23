@@ -58,6 +58,21 @@ final class MockFamilyChildStatusService: FamilyChildStatusManaging {
         if let setChildStatusError { throw setChildStatusError }
     }
 
+    /// SRS L125 v2: "Set as a teen" / a teen's "Set as an adult".
+    struct SetAgeGroupCall: Equatable {
+        var familyId: String
+        var memberUserId: String
+        var change: FamilyAgeGroupChange
+    }
+
+    private(set) var setAgeGroupCalls: [SetAgeGroupCall] = []
+    var setAgeGroupError: Error?
+
+    func setAgeGroup(familyId: String, memberUserId: String, change: FamilyAgeGroupChange) async throws {
+        setAgeGroupCalls.append(SetAgeGroupCall(familyId: familyId, memberUserId: memberUserId, change: change))
+        if let setAgeGroupError { throw setAgeGroupError }
+    }
+
     func requestChildDataDeletion(familyId: String, childUserId: String) async throws {
         deletionCalls.append(DeletionCall(familyId: familyId, childUserId: childUserId))
         if let deletionError { throw deletionError }

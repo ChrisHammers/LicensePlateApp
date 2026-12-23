@@ -58,12 +58,14 @@ describe("consent event types", () => {
 });
 
 describe("F-21 version counters (slice 2, landed 2026-11-17)", () => {
-  it("pins every consent version label to 2026-12-20", () => {
+  it("pins every consent version label to the day its text last changed", () => {
     // 2026-12-20 (the owner's rule): every label is the plain date of the day its text last
     // changed; the policy wording pass of that day changed all of these texts.
     expect(CONSENT_TEXT_VERSION).toBe("2026-12-20");
     expect(CONSENT_NOTICE_TEXT_VERSION).toBe("2026-12-20");
-    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-12-20");
+    // 2026-12-23 (written 2026-12-22, landed the next day): the Privacy Policy gained the sentences on players under 18 (SRS L125): the month,
+    // who may change it and who can see it.
+    expect(CONSENT_POLICY_VERSIONS.privacyPolicy).toBe("2026-12-23");
     expect(CONSENT_POLICY_VERSIONS.termsOfService).toBe("2026-12-20");
     // The guardian sentence did not change that day; its label takes the same date on the
     // owner's word ("the current version is what all of them should be changed to").

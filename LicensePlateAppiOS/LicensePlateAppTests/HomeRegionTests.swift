@@ -447,7 +447,9 @@ struct HomeRegionWiringPinTests {
         let settings = try Self.source("Views/Family/FamilySettings.swift")
         #expect(Self.count("ageLine: viewModel.memberAgeLine(memberId: member.userId)", in: settings) == 1)
         #expect(Self.count("viewModel.memberAgeLine(memberId: $0.memberUserId)", in: settings) == 1)
-        #expect(Self.count("viewModel.memberAgeLine(memberId: target.memberUserId)", in: settings) == 2)
+        // Three: the "Mark as a child" sheet's subject and its consent block, and (SRS L125 v2)
+        // the "Set as a Wayfinder" sheet, whose "They turned %d" reason names a child member's line.
+        #expect(Self.count("viewModel.memberAgeLine(memberId: target.memberUserId)", in: settings) == 3)
 
         let model = try Self.source("ViewModels/FamilySettingsViewModel.swift")
         #expect(model.contains("for userId in userIds where self.canManageChildStatus(memberId: userId) {"))
@@ -472,7 +474,7 @@ struct HomeRegionWiringPinTests {
         let auth = try Self.source("Services/FirebaseAuthService.swift")
         #expect(Self.count("store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry", in: auth) == 4)
         #expect(Self.count(
-            "store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry)",
+            "store.recordAnswer(answerToCarry, ageOutYearMonth: ageOutMarkerToCarry, homeRegionId: homeRegionToCarry",
             in: auth
         ) == 4)
         #expect(Self.count("let homeRegionToCarry = store.homeRegionId", in: auth) == 3)

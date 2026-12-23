@@ -427,6 +427,34 @@ describe("setFamilyMemberChildStatusFlow", () => {
     expect(consentRequestRows(db)).toHaveLength(1);
   });
 
+  // SRS L125: a child's account never holds the month the player turns 18.
+  it("set-true deletes the member's private/age record and leaves everyone else's", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+    db.seed("users/kid/private/age", { adultYearMonth: 203105 });
+    db.seed("users/cap/private/age", { adultYearMonth: 203001 });
+
+    await setFamilyMemberChildStatusFlow(asFirestore(db), baseInput, stubDeps([]));
+
+    expect(db.store.get("users/kid")!.isChildAccount).toBe(true);
+    expect(db.store.has("users/kid/private/age")).toBe(false);
+    expect(db.store.get("users/kid/private/contact")).toBeDefined();
+    expect(db.store.get("users/cap/private/age")).toEqual({ adultYearMonth: 203001 });
+  });
+
+  it("set-true for a member with no private/age record still sets the flag", async () => {
+    const db = new FakeFirestore();
+    seedFamily(db);
+    db.seed("users/parent/private/contact", { email: "parent@example.com" });
+
+    const result = await setFamilyMemberChildStatusFlow(asFirestore(db), baseInput, stubDeps([]));
+
+    expect(result.isChildAccount).toBe(true);
+    expect(db.store.get("users/kid")!.isChildAccount).toBe(true);
+    expect(db.store.has("users/kid/private/age")).toBe(false);
+  });
+
   it("a mail-less captain is refused BEFORE any mutation", async () => {
     const db = new FakeFirestore();
     seedFamily(db);
@@ -539,6 +567,40 @@ describe("declareChildRegistrationFlow (FR-27 server half)", () => {
     });
     expect(second.alreadyDeclared).toBe(true);
     expect(auditRowsOfType(db, "AUDIT_CHILD_REGISTRATION_DECLARED")).toHaveLength(1);
+  });
+
+  // SRS L125: a child's account never holds the month the player turns 18.
+  it("deletes the player's private/age record and leaves everyone else's", async () => {
+    const db = new FakeFirestore();
+    db.seed("users/teen", { userName: "Teeny" });
+    db.seed("users/teen/private/age", { adultYearMonth: 203105 });
+    db.seed("users/teen/private/contact", { email: "teen@example.com" });
+    db.seed("users/other/private/age", { adultYearMonth: 203001 });
+
+    const result = await declareChildRegistrationFlow(asFirestore(db), {
+      userId: "teen",
+      clientMetadata: null,
+    });
+
+    expect(result.alreadyDeclared).toBe(false);
+    expect(db.store.get("users/teen")!.isChildAccount).toBe(true);
+    expect(db.store.has("users/teen/private/age")).toBe(false);
+    expect(db.store.get("users/teen/private/contact")).toBeDefined();
+    expect(db.store.get("users/other/private/age")).toEqual({ adultYearMonth: 203001 });
+  });
+
+  it("a declaration with no private/age record still succeeds", async () => {
+    const db = new FakeFirestore();
+    db.seed("users/guest", { userName: "Guesty" });
+
+    const result = await declareChildRegistrationFlow(asFirestore(db), {
+      userId: "guest",
+      clientMetadata: null,
+    });
+
+    expect(result).toEqual({ success: true, isChildAccount: true, alreadyDeclared: false });
+    expect(db.store.get("users/guest")!.isChildAccount).toBe(true);
+    expect(db.store.has("users/guest/private/age")).toBe(false);
   });
 });
 

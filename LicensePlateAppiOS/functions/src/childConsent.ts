@@ -16,13 +16,16 @@ import type * as admin from "firebase-admin";
 import { stageAuditLog, writeAuditLogTo } from "./audit";
 import type { ClientMetadata } from "./clientMetadata";
 import {
+  AUDIT_AGE_GROUP_CHANGED,
   AUDIT_CHILD_REGISTRATION_DECLARED,
   AUDIT_PARENTAL_CONSENT_CORRECTED,
   AUDIT_PARENTAL_CONSENT_REVOKED,
+  buildAgeGroupChangedMetadata,
   buildChildRegistrationDeclaredMetadata,
   buildConsentCorrectedMetadata,
   buildConsentRevokedMetadata,
   consentMetadataPiiViolations,
+  type AgeGroupChangedMetadataInput,
   type ChildConsentRevocationReason,
   type ConsentCorrectedMetadataInput,
 } from "./childAccountCore";
@@ -180,6 +183,32 @@ export async function writeChildRegistrationDeclared(
         ageOutYearMonth: input.ageOutYearMonth,
       })
     ),
+    clientMetadata: input.clientMetadata,
+  });
+}
+
+/**
+ * SRS L125: stages the change-log row of a change to or from the teen group into the caller's
+ * batch, so it lands only with the change it describes (owner 2026-12-05). Uid-only, checked
+ * here like the consent rows; never the month. `actorId` is the deciding manager, or the
+ * player for their own answer.
+ */
+export function stageAgeGroupChanged(
+  db: Firestore,
+  writer: {
+    set(ref: admin.firestore.DocumentReference, data: Record<string, unknown>): unknown;
+  },
+  input: AgeGroupChangedMetadataInput & {
+    actorId: string;
+    clientMetadata: ClientMetadata | null;
+  }
+): void {
+  stageAuditLog(db, writer, {
+    eventType: AUDIT_AGE_GROUP_CHANGED,
+    actorId: input.actorId,
+    subjectType: "user",
+    subjectId: input.memberUserId,
+    metadata: assertUidOnly(buildAgeGroupChangedMetadata(input)),
     clientMetadata: input.clientMetadata,
   });
 }

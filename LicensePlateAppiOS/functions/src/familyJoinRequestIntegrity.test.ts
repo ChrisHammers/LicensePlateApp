@@ -244,6 +244,20 @@ describe("countCorroboratingAdults", () => {
     ).toBe(1);
   });
 
+  it("does not count a teen as a corroborating adult (SRS L125)", async () => {
+    db.seed("families/fam1/members/captain", { role: "creator" });
+    db.seed("families/fam1/members/joiner", { role: "scout" });
+    db.seed("families/fam1/members/teen", { role: "captain", isTeen: true });
+    db.seed("families/fam1/members/formerteen", { role: "scout", isTeen: false });
+    expect(
+      await countCorroboratingAdults(db as never, {
+        familyId: "fam1",
+        approverUserId: "captain",
+        targetUserId: "joiner",
+      })
+    ).toBe(1);
+  });
+
   it("returns zero for the self-made-captain family (creator is the approver)", async () => {
     db.seed("families/fam1/members/captain", { role: "creator" });
     expect(

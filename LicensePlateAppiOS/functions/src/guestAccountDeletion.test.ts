@@ -110,6 +110,7 @@ function seedGuest(): void {
   const s = db();
   s.seed(`users/${GUEST}`, { userName: "GuestRider", lastDateLoggedIn: 1 });
   s.seed(`users/${GUEST}/private/fcm`, { token: "push-token" });
+  s.seed(`users/${GUEST}/private/age`, { adultYearMonth: 203105 }); // SRS L125
   s.seed(`user_progression/${GUEST}`, { totalXp: 120 });
   s.seed(`user_progression/${GUEST}/xp_grants/g1`, { xp: 10 });
   s.seed(`user_achievements/${GUEST}`, { count: 1 });
@@ -315,6 +316,7 @@ describe("deleteGuestAccount — full cascade for an anonymous guest", () => {
     for (const path of [
       `users/${GUEST}`,
       `users/${GUEST}/private/fcm`,
+      `users/${GUEST}/private/age`,
       `user_progression/${GUEST}`,
       `user_progression/${GUEST}/xp_grants/g1`,
       `user_achievements/${GUEST}`,

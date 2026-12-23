@@ -277,7 +277,7 @@ struct AgeGateView: View {
 
 /// Preview only: Apple "says" the person is younger than the line.
 private struct PreviewAppleSaysYounger: AppleAgeChecking {
-    func isYoungerThan(_ ageLine: Int) async -> Bool? { true }
+    func ageBand(consentAge: Int, adultAge: Int) async -> AppleAgeBand? { .youngerThanConsentAge }
 }
 
 #Preview("Age gate — birth date check") {

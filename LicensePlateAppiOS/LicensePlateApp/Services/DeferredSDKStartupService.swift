@@ -98,7 +98,8 @@ enum DeferredSDKStartupPolicy {
         isFirebaseConfigured: Bool,
         hasPurchasesAPIKey: Bool,
         isUnconsentedChild: Bool = false,
-        isConsentedChildAnalyticsScopeGranted: Bool = false
+        isConsentedChildAnalyticsScopeGranted: Bool = false,
+        teenRules: TeenRules? = nil
     ) -> DeferredSDKStartupPlan {
         // FR-74(b) (F-30): a 13+ answer inside the under-13 deterrence window is "held at
         // the `.ratchetedAnonymous` equivalent — no ads, no analytics, no location, no
@@ -130,7 +131,7 @@ enum DeferredSDKStartupPolicy {
                     || (posture == .childDirected
                         && !isUnconsentedChild
                         && isConsentedChildAnalyticsScopeGranted)
-            ),
+            ) && TeenSwitchReads.analyticsAllowed(teenRules), // SRS L125: off for every teen
             // FR-34: a child session never reaches a purchase flow, so RevenueCat is
             // never handed a child identity at all — the strictest reading of "start
             // with the appropriate posture" for an SDK whose only purpose is purchasing.
@@ -141,7 +142,8 @@ enum DeferredSDKStartupPolicy {
             // `.confirmedNonChild` and nothing else. Same shape as `startsPurchases`
             // (which FR-57 also reduces to that one posture); expressed through the
             // canonical FR-19 projection so there is one definition of ad-eligibility.
-            startsAds: posture.isAdDisplayEligible
+            // SRS L125: not for a teen whose place says no ads (New York).
+            startsAds: posture.isAdDisplayEligible && TeenSwitchReads.adsAllowed(teenRules)
         )
     }
 }
@@ -198,6 +200,10 @@ final class DeferredSDKStartupService {
         /// Called after `isMessagingEnabled` is already true, so the token guard lets it
         /// through. No-op default keeps existing constructions source-compatible.
         var refreshMessagingToken: () -> Void = {}
+        /// SRS L125: the teen rules for this session. The posture routine has just stored
+        /// them (`currentTeenRules`), so this run and the routine agree. Default nil (not a
+        /// teen) keeps existing constructions as they are.
+        var teenRules: () -> TeenRules? = { nil }
 
         @MainActor static func live() -> Dependencies {
             Dependencies(
@@ -230,7 +236,8 @@ final class DeferredSDKStartupService {
                 startAds: { AdMobService.shared.startIfNeeded(posture: $0) },
                 refreshMessagingToken: {
                     Task { await FirebaseMessagingService.shared.refreshAndPersistTokenIfPossible() }
-                }
+                },
+                teenRules: { ChildSessionPostureCoordinator.shared.currentTeenRules }
             )
         }
     }
@@ -324,7 +331,8 @@ final class DeferredSDKStartupService {
                 isFirebaseConfigured: isFirebaseConfigured,
                 hasPurchasesAPIKey: deps.hasPurchasesAPIKey(),
                 isUnconsentedChild: deps.isUnconsentedChild(),
-                isConsentedChildAnalyticsScopeGranted: deps.isConsentedChildAnalyticsScopeGranted()
+                isConsentedChildAnalyticsScopeGranted: deps.isConsentedChildAnalyticsScopeGranted(),
+                teenRules: deps.teenRules()
             ),
             posture: posture
         )

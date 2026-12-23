@@ -3183,3 +3183,120 @@ describe("users: a child is not findable outside the child's family", () => {
     await assertSucceeds(getDoc(doc(anonymous("kidPlain"), "users/kidPlain")));
   });
 });
+
+// ---------------------------------------------------------------------------
+// SRS L125 — users/{uid}/private/age is the teen record (adultYearMonth, YYYYMM, the month the
+// player turns 18, plus who set it). The teen group is set the way a child is set (owner
+// 2026-12-22): only the server writes it, so no client creates or updates it, whoever the
+// owner is. Owner-only read: nobody else, not family and not other registered players. The
+// owner may delete it only once its month has passed; a delete of a missing record is allowed.
+// ---------------------------------------------------------------------------
+
+describe("L125: users/{uid}/private/age is server-written, owner-read, deleted by the owner once passed", () => {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const thisMonth = year * 100 + now.getUTCMonth() + 1;
+  const lastMonth = now.getUTCMonth() === 0 ? (year - 1) * 100 + 12 : thisMonth - 1;
+  const future = (year + 3) * 100 + 5;
+  const record = (adultYearMonth: number) => ({
+    adultYearMonth,
+    setBy: "self",
+    source: "age_screen",
+  });
+  const agePath = (uid: string) => `users/${uid}/private/age`;
+
+  beforeEach(async () => {
+    await seed({
+      "users/teen": { userName: "Teen125", isRegistered: true, activeFamilyId: "fam125" },
+      "users/teen/private/age": record(future),
+      "users/famParent": { userName: "Parent125", isRegistered: true, activeFamilyId: "fam125" },
+      "families/fam125": { name: "Fam", creatorId: "famParent", status: "active" },
+      "families/fam125/members/famParent": { role: "creator" },
+      "families/fam125/members/teen": { role: "member", isTeen: true },
+      "users/peer": { userName: "Peer125", isRegistered: true },
+      "users/famkid": { userName: "FamKid125", isChildAccount: true, activeFamilyId: "fam125" },
+      "families/fam125/members/famkid": { role: "member", isChild: true },
+      "users/guest": { userName: "Guest125", isRegistered: false },
+      "users/passed": { userName: "Passed125", isRegistered: true },
+      "users/passed/private/age": record(lastMonth),
+      "users/current": { userName: "Current125", isRegistered: true },
+      "users/current/private/age": record(thisMonth),
+      "users/odd": { userName: "Odd125", isRegistered: true },
+      "users/odd/private/age": { adultYearMonth: String(lastMonth) },
+    });
+  });
+
+  it("the owner reads it", async () => {
+    await assertSucceeds(getDoc(doc(registered("teen"), agePath("teen"))));
+    await assertSucceeds(getDoc(doc(registered("passed"), agePath("passed"))));
+  });
+
+  it("no client creates it: a registered adult, an anonymous guest, a player with no users record, a child", async () => {
+    await assertFails(setDoc(doc(registered("peer"), agePath("peer")), record(future)));
+    await assertFails(setDoc(doc(anonymous("guest"), agePath("guest")), record(future)));
+    await assertFails(
+      setDoc(doc(anonymous("docless125"), agePath("docless125")), record(future))
+    );
+    await assertFails(setDoc(doc(anonymous("famkid"), agePath("famkid")), record(future)));
+    // Even the bare one-field shape the earlier held build allowed.
+    await assertFails(setDoc(doc(registered("peer"), agePath("peer")), { adultYearMonth: future }));
+  });
+
+  it("no client updates it, in either direction, not even its owner", async () => {
+    const ref = doc(registered("teen"), agePath("teen"));
+    await assertFails(updateDoc(ref, { adultYearMonth: future + 100 }));
+    await assertFails(updateDoc(ref, { adultYearMonth: future - 100 }));
+    await assertFails(setDoc(ref, record(future + 200)));
+    await assertFails(setDoc(ref, { extra: true }, { merge: true }));
+  });
+
+  it("the owner deletes it once its month has passed", async () => {
+    await assertSucceeds(deleteDoc(doc(registered("passed"), agePath("passed"))));
+  });
+
+  it("the owner cannot delete it while its month is this month or later", async () => {
+    await assertFails(deleteDoc(doc(registered("current"), agePath("current"))));
+    await assertFails(deleteDoc(doc(registered("teen"), agePath("teen"))));
+  });
+
+  it("a record without an integer month is not deleted by the client", async () => {
+    await assertFails(deleteDoc(doc(registered("odd"), agePath("odd"))));
+  });
+
+  it("a delete of a missing record is allowed (a repeated delete is not refused)", async () => {
+    await assertSucceeds(deleteDoc(doc(registered("peer"), agePath("peer"))));
+  });
+
+  it("another registered player cannot read, write or delete it", async () => {
+    const db = registered("peer");
+    await assertFails(getDoc(doc(db, agePath("teen"))));
+    await assertFails(getDoc(doc(db, agePath("passed"))));
+    await assertFails(setDoc(doc(db, agePath("teen")), record(future)));
+    await assertFails(deleteDoc(doc(db, agePath("passed"))));
+  });
+
+  it("a family member cannot read it (the family's creator, of a member)", async () => {
+    await assertFails(getDoc(doc(registered("famParent"), agePath("teen"))));
+    await assertFails(getDoc(doc(anonymous("famkid"), agePath("teen"))));
+    // Control: the same record is readable by its owner.
+    await assertSucceeds(getDoc(doc(registered("teen"), agePath("teen"))));
+  });
+
+  it("an unauthenticated caller cannot read, write or delete it", async () => {
+    const db = testEnv.unauthenticatedContext().firestore() as unknown as Firestore;
+    await assertFails(getDoc(doc(db, agePath("teen"))));
+    await assertFails(setDoc(doc(db, agePath("peer")), record(future)));
+    await assertFails(deleteDoc(doc(db, agePath("passed"))));
+  });
+
+  it("the family's copy (members/{uid}.isTeen) stays server-written only", async () => {
+    await assertFails(
+      updateDoc(doc(registered("famParent"), "families/fam125/members/teen"), { isTeen: false })
+    );
+    await assertFails(
+      updateDoc(doc(registered("teen"), "families/fam125/members/teen"), { isTeen: false })
+    );
+    // Every member of the family reads the copy, as with the child projection.
+    await assertSucceeds(getDoc(doc(registered("famParent"), "families/fam125/members/teen")));
+  });
+});

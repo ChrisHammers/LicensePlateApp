@@ -63,6 +63,62 @@ export const TRIP_INVITE_FAMILY_ONLY_REASON = "trip_invite_family_only";
  */
 export const USER_NAME_TAKEN_REASON = "user_name_taken";
 
+// SRS L125 (owner 2026-12-22, "Teen should be similar to child, in terms of how it is set"):
+// the refusals of the teen group's three calls, `declareTeenRegistration`,
+// `setFamilyMemberChildStatus` (ageGroup) and `approveFamilyJoinRequest_CaptainStep`
+// (ageGroup). One reason per distinct refusal (the owner's rule of 2026-12-03).
+
+/**
+ * All three calls: the month the player turns 18 (`adultYearMonth`, YYYYMM) is missing, not a
+ * whole number with a month of 1 to 12, earlier than this month (UTC), or more than six years
+ * ahead.
+ */
+export const ADULT_YEAR_MONTH_INVALID_REASON = "adult_year_month_invalid";
+
+/** `declareTeenRegistration`: `source` is neither `age_screen` nor `apple`. */
+export const TEEN_SOURCE_INVALID_REASON = "teen_source_invalid";
+
+/** `setFamilyMemberChildStatus` and approval: `ageGroup` is neither `teen` nor `adult`. */
+export const AGE_GROUP_INVALID_REASON = "age_group_invalid";
+
+/**
+ * `setFamilyMemberChildStatus`: "Set as a teen" or "Set as an adult" (ageGroup without
+ * isChild) for a member marked as a child. A child is changed by the child correction
+ * (`isChild: false`, with ageGroup `teen` or `adult`).
+ */
+export const MEMBER_IS_CHILD_REASON = "member_is_child";
+
+/** `setFamilyMemberChildStatus`: "Set as an adult" (ageGroup `adult`) for a member who is not a teen. */
+export const MEMBER_NOT_TEEN_REASON = "member_not_teen";
+
+/**
+ * `setFamilyMemberChildStatus`: the child correction (`isChild: false`) for a member who is
+ * not marked as a child. It can no longer rewrite a teen or log a child-consent correction
+ * for someone who never was a child.
+ */
+export const MEMBER_NOT_CHILD_REASON = "member_not_child";
+
+/**
+ * `setFamilyMemberChildStatus`: "Set as an adult" for a teen, or "Set as a teen" with a month
+ * EARLIER than the stored one (the member becomes older), without a reason in
+ * `flag_set_in_error` / `teen_turned_18`.
+ */
+export const TEEN_CLEAR_REASON_REQUIRED_REASON = "teen_clear_reason_required";
+
+/**
+ * Approval: a teen requester set as an adult, or set as a teen with a month EARLIER than the
+ * stored one, without both acknowledgements (`consentAcknowledged`, `guardianAffirmed`) or
+ * without a reason in `flag_set_in_error` / `teen_turned_18`. The teen twin of
+ * `child_clear_evidence_required`.
+ */
+export const TEEN_CLEAR_EVIDENCE_REQUIRED_REASON = "teen_clear_evidence_required";
+
+/**
+ * Approval: a teen requester set as an adult (or given an earlier month) by a family that is
+ * too new (the 72-hour rule, `assertGuardianClearSeasoning`). The teen twin of `family_too_new_for_child_clear`.
+ */
+export const FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON = "family_too_new_for_teen_clear";
+
 /** Every reason this module defines, for parity checks against the app's table. */
 export const CALLABLE_REFUSAL_REASONS = [
   INVITE_NOT_PENDING_REASON,
@@ -76,4 +132,13 @@ export const CALLABLE_REFUSAL_REASONS = [
   TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
   TRIP_INVITE_FAMILY_ONLY_REASON,
   USER_NAME_TAKEN_REASON,
+  ADULT_YEAR_MONTH_INVALID_REASON,
+  TEEN_SOURCE_INVALID_REASON,
+  AGE_GROUP_INVALID_REASON,
+  MEMBER_IS_CHILD_REASON,
+  MEMBER_NOT_TEEN_REASON,
+  TEEN_CLEAR_REASON_REQUIRED_REASON,
+  TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
+  FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON,
+  MEMBER_NOT_CHILD_REASON,
 ] as const;

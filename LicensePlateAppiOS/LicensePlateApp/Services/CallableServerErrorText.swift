@@ -86,6 +86,29 @@ enum CallableServerErrorText {
         // redeemShareCode (family code): another player already has the redeemer's user name;
         // change it, then enter the code again (SRS L127, owner 2026-12-21).
         "user_name_taken": "callable.error.user_name_taken",
+        // SRS L125 v2 (owner 2026-12-22): the teen group's refusals, on declareTeenRegistration,
+        // setFamilyMemberChildStatus (ageGroup) and approveFamilyJoinRequest_CaptainStep
+        // (ageGroup). The family screens read them through `FamilyChildApprovalRejection`.
+        // All three calls: "When they turn 18" missing, passed, or more than six years ahead.
+        "adult_year_month_invalid": "callable.error.adult_year_month_invalid",
+        // declareTeenRegistration: a source other than age_screen / apple (never shown: the
+        // declaration fails silently and is dropped).
+        "teen_source_invalid": "callable.error.teen_source_invalid",
+        // Settings and approval: an ageGroup other than teen / adult.
+        "age_group_invalid": "callable.error.age_group_invalid",
+        // Settings: "Set as a teen" / "Set as an adult" for a member marked as a child now.
+        "member_is_child": "callable.error.member_is_child",
+        // Settings: "Set as an adult" for a member who is not a teen now.
+        "member_not_teen": "callable.error.member_not_teen",
+        // Settings: "Set as an adult" for a teen without a reason.
+        "teen_clear_reason_required": "callable.error.teen_clear_reason_required",
+        // Approval: a teen set as an adult without both boxes or a reason.
+        "teen_clear_evidence_required": "callable.error.teen_clear_evidence_required",
+        // Approval: a teen set as an adult by a family that is too new (the 72-hour rule).
+        "family_too_new_for_teen_clear": "callable.error.family_too_new_for_teen_clear",
+        // Settings or approval: the child correction sent for a member who is not a child
+        // (any more): the screen was out of date.
+        "member_not_child": "callable.error.member_not_child",
     ]
 
     /// The two reasons that predate the table keep their original condition on the code (and,

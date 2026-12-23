@@ -25,6 +25,7 @@ final class AdEligibilityService {
     private let remoteConfig: RemoteConfigValueProviding
     private let effectiveTierProvider: (AppUser) -> UserTier
     private let childPostureProvider: @MainActor () -> ChildSessionPosture
+    private let teenRulesProvider: @MainActor () -> TeenRules?
     private var loggedSignatures: Set<String> = []
 
     init(
@@ -32,11 +33,15 @@ final class AdEligibilityService {
         effectiveTierProvider: @escaping (AppUser) -> UserTier,
         childPostureProvider: @escaping @MainActor () -> ChildSessionPosture = {
             ChildSessionPostureCoordinator.shared.currentPosture
+        },
+        teenRulesProvider: @escaping @MainActor () -> TeenRules? = {
+            ChildSessionPostureCoordinator.shared.currentTeenRules
         }
     ) {
         self.remoteConfig = remoteConfig
         self.effectiveTierProvider = effectiveTierProvider
         self.childPostureProvider = childPostureProvider
+        self.teenRulesProvider = teenRulesProvider
     }
 
     func shouldShowAd(for surface: AdSurface, user: AppUser?) -> Bool {
@@ -48,6 +53,12 @@ final class AdEligibilityService {
         // child-true, cached-true, ratcheted-anonymous, or unresolved. One generic
         // reason for all held states — never a child-identifying one (SRS §12).
         guard childPostureProvider().isAdDisplayEligible else {
+            logEligibility(surface: surface, eligible: false, reason: "ads_policy_hold")
+            return false
+        }
+        // SRS L125: a teen whose place says no ads (New York) is held the same way, with the
+        // same generic reason (no new analytics value).
+        guard TeenSwitchReads.adsAllowed(teenRulesProvider()) else {
             logEligibility(surface: surface, eligible: false, reason: "ads_policy_hold")
             return false
         }

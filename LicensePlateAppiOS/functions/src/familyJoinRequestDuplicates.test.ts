@@ -641,11 +641,14 @@ describe("FR-86: the pending row identifies the requester", () => {
         "originCodeId",
         "originInviteId",
         "requestedBy",
+        // SRS L125: the requester's group for the approver, a yes/no only (never the month).
+        "requesterIsTeen",
         "status",
         "userId",
         "userName",
       ].sort()
     );
+    expect(row.requesterIsTeen).toBe(false);
   });
 
   it("re-stamps current values on the dedupe-refresh path", async () => {

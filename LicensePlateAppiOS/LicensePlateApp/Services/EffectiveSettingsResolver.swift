@@ -42,7 +42,11 @@ struct ChildLocationRestrictionSignal {
     static var live: ChildLocationRestrictionSignal {
         let coordinator = ChildSessionPostureCoordinator.shared
         return ChildLocationRestrictionSignal(
-            isRestricted: { coordinator.isLocationRestrictedForCurrentFlow },
+            // SRS L125: and a teen whose place says no precise location, as for a child.
+            isRestricted: {
+                coordinator.isLocationRestrictedForCurrentFlow
+                    || TeenLocationReads.forcesLocationOff(coordinator.currentTeenRules)
+            },
             changes: coordinator.objectWillChange.eraseToAnyPublisher()
         )
     }

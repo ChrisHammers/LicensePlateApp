@@ -52,6 +52,7 @@
 import * as functions from "firebase-functions/v1";
 import type * as admin from "firebase-admin";
 import { LIVE_JOIN_REQUEST_STATUSES } from "./consentRequestsCore";
+import { FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON } from "./callableRefusalReasons";
 
 type Firestore = admin.firestore.Firestore;
 
@@ -296,6 +297,14 @@ export async function findLivePendingJoinRequestsInOtherFamilies(
  */
 export const PENDING_REQUEST_IDENTITY_FIELDS = ["userName", "avatarId"] as const;
 
+/**
+ * SRS L125: the requester's group for the approver, a yes/no stamped beside the identity
+ * (never the month: the teen record is owner-only). Not an identity field, but it serves the
+ * same decision and goes with the identity when the row is decided
+ * (`pendingRequestIdentityRemoval`).
+ */
+export const PENDING_REQUESTER_IS_TEEN_FIELD = "requesterIsTeen";
+
 export type PendingRequestIdentity = Partial<
   Record<(typeof PENDING_REQUEST_IDENTITY_FIELDS)[number], string>
 >;
@@ -416,6 +425,15 @@ export const GUARDIAN_CLEAR_SEASONING_MESSAGE =
 export const FAMILY_TOO_NEW_FOR_CHILD_CLEAR_REASON = "family_too_new_for_child_clear";
 
 /**
+ * SRS L125 (owner 2026-12-22: "the 72 hour rule ... should be the same for both"): a teen
+ * requester set as an adult at approval passes the same rule; its refusal is worded for a
+ * teen and carries the teen twin reason (`callableRefusalReasons.ts`).
+ */
+export const GUARDIAN_TEEN_CLEAR_SEASONING_MESSAGE =
+  "This family is too new to change a member's teen status. Another adult in the family " +
+  "can approve instead, or try again once the family is older.";
+
+/**
  * Firestore `Timestamp` | `Date` | epoch millis -> millis. Anything else (notably a
  * `FieldValue.serverTimestamp()` sentinel that has not resolved yet) reads as unknown.
  */
@@ -473,6 +491,9 @@ export function evaluateGuardianClearSeasoning(
  * `isChild` on a member doc is the server-written projection (§7.2, FR-8 keeps it
  * client-unwritable), and a missing flag means adult (§4) — consistent with every other
  * child predicate in the codebase.
+ *
+ * SRS L125: a teen is not an adult here either (`isTeen`, the server-written copy of the
+ * teen record), for a child's clear and a teen's clear alike.
  */
 export async function countCorroboratingAdults(
   db: Firestore,
@@ -482,7 +503,8 @@ export async function countCorroboratingAdults(
   let count = 0;
   snapshot.forEach((doc) => {
     if (doc.id === input.approverUserId || doc.id === input.targetUserId) return;
-    if ((doc.data() as Record<string, unknown> | undefined)?.isChild === true) return;
+    const member = doc.data() as Record<string, unknown> | undefined;
+    if (member?.isChild === true || member?.isTeen === true) return;
     count += 1;
   });
   return count;
@@ -505,6 +527,8 @@ export async function assertGuardianClearSeasoning(
     requestData: Record<string, unknown> | undefined;
     /** Injectable for tests; used when the request has no readable `createdAt`. */
     nowMs?: number;
+    /** SRS L125: whose clear this is, for the refusal's wording and reason (default child). */
+    clearedGroup?: "child" | "teen";
   }
 ): Promise<void> {
   const [familySnapshot, otherAdultMemberCount] = await Promise.all([
@@ -524,6 +548,13 @@ export async function assertGuardianClearSeasoning(
   });
 
   if (!decision.ok) {
+    if (input.clearedGroup === "teen") {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        GUARDIAN_TEEN_CLEAR_SEASONING_MESSAGE,
+        { reason: FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON }
+      );
+    }
     throw new functions.https.HttpsError(
       "failed-precondition",
       GUARDIAN_CLEAR_SEASONING_MESSAGE,

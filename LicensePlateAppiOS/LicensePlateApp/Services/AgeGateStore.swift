@@ -51,6 +51,38 @@ enum AgeGateStoreKeys {
     /// (a `PlateRegion.id`, or `HomeRegion.elsewhereId`). It belongs to the answer it was
     /// given with: whatever ends the answer removes it.
     static let homeRegionId = "ageGate.homeRegionId"
+    /// SRS L125 (owner 2026-12-21): the month a teen turns adult, `(birthYear + adultAge) *
+    /// 100 + birthMonth`. Kept only with a `.teenAdult` answer; removed with the answer like
+    /// the home place.
+    static let adultYearMonth = "ageGate.adultYearMonth"
+    /// SRS L125 v2 (owner 2026-12-22): where the stored month came from, a
+    /// `TeenDeclarationSource` raw value ("apple" or "age_screen"). Removed with the month.
+    static let adultYearMonthSource = "ageGate.adultYearMonthSource"
+    /// SRS L125 v2: accounts made on this phone during a 13-to-17 answer whose
+    /// `declareTeenRegistration` has not landed yet, `uid → "YYYYMM|source"`. Kept across
+    /// sign-out like the child's pending set; removed when the call lands or is refused.
+    static let pendingTeenDeclarations = "ageGate.pendingTeenDeclarations"
+    /// SRS L125 v2: per account, `uid → answerKey` of the answer its server age group was
+    /// compared with (or that it was made on). The "marked as younger" notice is shown at
+    /// most once per answer and account.
+    static let teenComparedAnswerKeys = "ageGate.teenComparedAnswerKeys"
+    /// SRS L125 v2: every account the teen bind has run for (declared or not). It never runs
+    /// again for one of them: a parent's later change is never undone by re-declaring this
+    /// phone's old answer (the child's `declaredChildUserIds` guard, for the teen).
+    static let teenBoundUserIds = "ageGate.teenBoundUserIds"
+    /// SRS L125 v2: the server's month TAKEN for one signed-in account (absent with the uid
+    /// key present: no record, not a teen), and that account's uid. Kept apart from the
+    /// answer's own month, which is the only one carried and declared.
+    static let accountAdultYearMonth = "ageGate.accountAdultYearMonth"
+    static let accountAdultYearMonthUserId = "ageGate.accountAdultYearMonthUserId"
+}
+
+/// SRS L125 v2: where a teen's month came from, sent with `declareTeenRegistration`.
+enum TeenDeclarationSource: String, Equatable, Sendable {
+    /// Apple's age range at the age screen gave the month.
+    case apple
+    /// The month and year typed at the age screen.
+    case ageScreen = "age_screen"
 }
 
 /// UserDefaults-backed age-gate state (no SwiftData; follows `FirstSessionState` idiom).
@@ -116,6 +148,17 @@ final class AgeGateStore: ObservableObject {
         (birthYear + ageLine) * 100 + birthMonth
     }
 
+    /// SRS L125: the month a teen turns adult — `(birthYear + adultAge) * 100 + birthMonth`.
+    /// Like the age-out marker it gives the birth month and year back; that is why it is
+    /// kept only for a teen and only in an owner-only place on the server.
+    static func adultYearMonth(
+        forBirthMonth birthMonth: Int,
+        birthYear: Int,
+        adultAge: Int = TeenRulesPolicy.defaultAdultAge
+    ) -> Int {
+        (birthYear + adultAge) * 100 + birthMonth
+    }
+
     // MARK: - Read surface (consumed by F-7)
 
     var category: AgeGateCategory? {
@@ -146,6 +189,58 @@ final class AgeGateStore: ObservableObject {
     /// on it.
     var homeRegionId: String? {
         defaults.string(forKey: AgeGateStoreKeys.homeRegionId)
+    }
+
+    /// SRS L125: the month a teen turns adult from THIS phone's answer, or `nil` (an adult
+    /// answer, a child, no answer). SRS L125 v2: only this month is carried across a
+    /// sign-out and declared; the rules read `effectiveAdultYearMonth`.
+    var adultYearMonth: Int? {
+        let value = defaults.integer(forKey: AgeGateStoreKeys.adultYearMonth)
+        return value > 0 ? value : nil
+    }
+
+    /// SRS L125 v2: where the answer's month came from; nil without a month.
+    var adultYearMonthSource: TeenDeclarationSource? {
+        defaults.string(forKey: AgeGateStoreKeys.adultYearMonthSource).flatMap(TeenDeclarationSource.init(rawValue:))
+    }
+
+    /// SRS L125 v2: the server's month taken for `userId` this phone holds: `.some(nil)` =
+    /// the account has no record (not a teen); `nil` = nothing taken for that account.
+    func takenAdultYearMonth(forUserId userId: String?) -> Int?? {
+        guard let userId, !userId.isEmpty,
+              defaults.string(forKey: AgeGateStoreKeys.accountAdultYearMonthUserId) == userId else { return nil }
+        let value = defaults.integer(forKey: AgeGateStoreKeys.accountAdultYearMonth)
+        return .some(value > 0 ? value : nil)
+    }
+
+    /// SRS L125 v2: takes the server's month for the signed-in `userId` (nil: no record).
+    /// Never touches the answer's own month or its source.
+    func recordTakenAdultYearMonth(_ adultYearMonth: Int?, userId: String) {
+        guard !userId.isEmpty else { return }
+        defaults.set(userId, forKey: AgeGateStoreKeys.accountAdultYearMonthUserId)
+        if let adultYearMonth {
+            defaults.set(adultYearMonth, forKey: AgeGateStoreKeys.accountAdultYearMonth)
+        } else {
+            defaults.removeObject(forKey: AgeGateStoreKeys.accountAdultYearMonth)
+        }
+        revision += 1
+    }
+
+    /// SRS L125 v2: removes the server's month taken for an account (every sign-out, account
+    /// deletion and local purge).
+    func clearTakenAdultYearMonth() {
+        guard defaults.object(forKey: AgeGateStoreKeys.accountAdultYearMonthUserId) != nil
+            || defaults.object(forKey: AgeGateStoreKeys.accountAdultYearMonth) != nil else { return }
+        defaults.removeObject(forKey: AgeGateStoreKeys.accountAdultYearMonthUserId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.accountAdultYearMonth)
+        revision += 1
+    }
+
+    /// SRS L125 v2: the month the teen rules read for the signed-in account: the server's
+    /// month once taken for that account, else this phone's answer.
+    func effectiveAdultYearMonth(currentUserId: String?) -> Int? {
+        if let taken = takenAdultYearMonth(forUserId: currentUserId) { return taken }
+        return adultYearMonth
     }
 
     // MARK: - FR-74 retry deterrence (F-30)
@@ -275,10 +370,17 @@ final class AgeGateStore: ObservableObject {
     /// SRS L110: `homeRegionId` is the place chosen with this answer. A call without one
     /// keeps the stored place when the answer stays the same (e.g. FR-26's re-assert) and
     /// drops it when the answer changes, so a place never outlives the answer it came with.
+    ///
+    /// SRS L125: `adultYearMonth` is the month a teen turns adult. Kept only for a
+    /// `.teenAdult` answer; a child answer, or a `.teenAdult` answer without one (an adult),
+    /// removes it. SRS L125 v2: `adultYearMonthSource` is kept with it (default: the age
+    /// screen).
     func recordAnswer(
         _ newCategory: AgeGateCategory,
         ageOutYearMonth: Int? = nil,
         homeRegionId: String? = nil,
+        adultYearMonth: Int? = nil,
+        adultYearMonthSource: TeenDeclarationSource? = nil,
         at date: Date = .now
     ) {
         if category == .under13, newCategory == .teenAdult {
@@ -288,6 +390,16 @@ final class AgeGateStore: ObservableObject {
             defaults.set(homeRegionId, forKey: AgeGateStoreKeys.homeRegionId)
         } else if category != newCategory {
             defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
+        }
+        if newCategory == .teenAdult, let adultYearMonth {
+            defaults.set(adultYearMonth, forKey: AgeGateStoreKeys.adultYearMonth)
+            defaults.set(
+                (adultYearMonthSource ?? .ageScreen).rawValue,
+                forKey: AgeGateStoreKeys.adultYearMonthSource
+            )
+        } else {
+            defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonth)
+            defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonthSource)
         }
         defaults.set(newCategory.rawValue, forKey: AgeGateStoreKeys.category)
         defaults.set(date.timeIntervalSince1970, forKey: AgeGateStoreKeys.answeredAt)
@@ -302,6 +414,97 @@ final class AgeGateStore: ObservableObject {
             }
         }
         revision += 1
+    }
+
+    /// SRS L125: sets or removes the answer's month without touching the rest of the answer.
+    /// SRS L125 v2: used only to remove a month that has passed; the server's month goes to
+    /// `recordTakenAdultYearMonth`, never here. Does nothing for an under-13 answer.
+    func recordAdultYearMonth(_ adultYearMonth: Int?) {
+        guard category != .under13 else { return }
+        if let adultYearMonth {
+            defaults.set(adultYearMonth, forKey: AgeGateStoreKeys.adultYearMonth)
+        } else {
+            defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonth)
+        }
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonthSource)
+        revision += 1
+    }
+
+    // MARK: - SRS L125 v2: the player's own teen answer (`declareTeenRegistration`)
+
+    /// The current answer's key for the notice-once rule: its content (the group answered
+    /// and the answer's own month), so the same answer carried across a sign-out keeps its
+    /// key. nil without an answer.
+    var answerKey: String? {
+        guard let category else { return nil }
+        return "\(category.rawValue)|\(adultYearMonth.map(String.init) ?? "-")"
+    }
+
+    /// Accounts made on this phone during a 13-to-17 answer whose declaration has not landed.
+    var pendingTeenDeclarations: [String: TeenDeclaration] {
+        let raw = defaults.dictionary(forKey: AgeGateStoreKeys.pendingTeenDeclarations) as? [String: String] ?? [:]
+        return raw.compactMapValues(TeenDeclaration.init(storedValue:))
+    }
+
+    func pendingTeenDeclaration(forUserId userId: String?) -> TeenDeclaration? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return pendingTeenDeclarations[userId]
+    }
+
+    /// Called at the same synchronous bind points as `bindPendingDeclaration` (an account
+    /// this flow just made: the share-code guest, a new account with no server record,
+    /// create-account). Two things:
+    /// - the account was made on the current answer, so its server group is never compared
+    ///   with that answer (the notice is for an account the server already knew);
+    /// - a 13-to-17 answer whose month has not passed (`TeenDeclarationPolicy`) is bound to
+    ///   the account with its source, for `FirebaseAuthService.ensureFlowTeenDeclaration`.
+    func bindTeenDeclaration(toUserId userId: String, currentYearMonth: Int) {
+        guard !userId.isEmpty else { return }
+        // Once per account, ever: an account bound before is known to the server.
+        var bound = Set(defaults.stringArray(forKey: AgeGateStoreKeys.teenBoundUserIds) ?? [])
+        guard bound.insert(userId).inserted else { return }
+        defaults.set(Array(bound), forKey: AgeGateStoreKeys.teenBoundUserIds)
+        if let answerKey {
+            markTeenAnswerCompared(userId: userId, answerKey: answerKey)
+        }
+        guard let declaration = TeenDeclarationPolicy.declaration(
+            category: category,
+            adultYearMonth: adultYearMonth,
+            source: adultYearMonthSource,
+            currentYearMonth: currentYearMonth
+        ) else { return }
+        var raw = defaults.dictionary(forKey: AgeGateStoreKeys.pendingTeenDeclarations) as? [String: String] ?? [:]
+        guard raw[userId] == nil else { return }
+        raw[userId] = declaration.storedValue
+        defaults.set(raw, forKey: AgeGateStoreKeys.pendingTeenDeclarations)
+        revision += 1
+    }
+
+    /// The declaration landed, or the server refused it for good: nothing left to send.
+    func settleTeenDeclaration(userId: String) {
+        var raw = defaults.dictionary(forKey: AgeGateStoreKeys.pendingTeenDeclarations) as? [String: String] ?? [:]
+        guard raw.removeValue(forKey: userId) != nil else { return }
+        defaults.set(raw, forKey: AgeGateStoreKeys.pendingTeenDeclarations)
+        revision += 1
+    }
+
+    /// SRS L125 v2: this answer was already compared with `userId`'s server group (the
+    /// notice was shown, or was not needed), or the account was made on it.
+    func hasComparedTeenAnswer(userId: String, answerKey: String) -> Bool {
+        teenComparedAnswerKeys[userId] == answerKey
+    }
+
+    /// Marks it compared, for that account only: once no notice is needed, or once the
+    /// notice is on screen.
+    func markTeenAnswerCompared(userId: String, answerKey: String) {
+        guard !userId.isEmpty else { return }
+        var keys = teenComparedAnswerKeys
+        keys[userId] = answerKey
+        defaults.set(keys, forKey: AgeGateStoreKeys.teenComparedAnswerKeys)
+    }
+
+    private var teenComparedAnswerKeys: [String: String] {
+        defaults.dictionary(forKey: AgeGateStoreKeys.teenComparedAnswerKeys) as? [String: String] ?? [:]
     }
 
     /// Binds the epoch's under-13 answer to a uid the flow just created or upgraded.
@@ -387,6 +590,8 @@ final class AgeGateStore: ObservableObject {
         defaults.removeObject(forKey: AgeGateStoreKeys.answeredAt)
         defaults.removeObject(forKey: AgeGateStoreKeys.pendingChildDeclaration)
         defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonth)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonthSource)
         revision += 1
     }
 
@@ -504,8 +709,10 @@ final class AgeGateStore: ObservableObject {
         guard !userId.isEmpty else { return }
         // SRS L110: the place stored here was chosen by whoever answered the age screen on
         // this phone, not by the child whose account is adopted. That child's record keeps
-        // the place their own answer gave it.
+        // the place their own answer gave it. SRS L125: the same for the teen month.
         defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonth)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonthSource)
         let plan = DeviceTransferAdoptionPolicy.adoption(
             currentCategory: category,
             isIdentityDetached: isIdentityDetached(userId),
@@ -586,6 +793,10 @@ final class AgeGateStore: ObservableObject {
         defaults.removeObject(forKey: AgeGateStoreKeys.answeredAt)
         defaults.removeObject(forKey: AgeGateStoreKeys.pendingChildDeclaration)
         defaults.removeObject(forKey: AgeGateStoreKeys.homeRegionId)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonth)
+        defaults.removeObject(forKey: AgeGateStoreKeys.adultYearMonthSource)
+        // SRS L125 v2: the server's month taken for the ending account goes with it.
+        clearTakenAdultYearMonth()
         if let deadline = AgeGateRetryCooldownPolicy.cooldownDeadline(
             clearedCategory: endedCategory,
             existingDeadline: under13CooldownUntil,

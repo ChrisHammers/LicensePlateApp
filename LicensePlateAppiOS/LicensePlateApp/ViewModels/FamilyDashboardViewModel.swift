@@ -24,6 +24,9 @@ class FamilyDashboardViewModel: ObservableObject {
     /// COPPA F-8 (FR-20): read-only mirror of the repository's member-doc `isChild`
     /// projection, so dashboard rows render a badge without deriving anything.
     @Published private(set) var childMemberIds: Set<String> = []
+    /// SRS L125 v2: the same mirror for the repository's `members/{uid}.isTeen` projection
+    /// (child wins), set and cleared at the same moments as `childMemberIds`.
+    @Published private(set) var teenMemberIds: Set<String> = []
     @Published var isLoading = false
     @Published var errorMessage: String?
     
@@ -183,6 +186,13 @@ class FamilyDashboardViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        familyRepository.$teenMemberIds
+            .sink { [weak self] teenByFamily in
+                guard let self, let familyId = self.family?.familyId else { return }
+                self.teenMemberIds = teenByFamily[familyId] ?? []
+            }
+            .store(in: &cancellables)
+
         // E1c: a role change (promotion / demotion) arrives with the roster. `$members`
         // publishes on willSet, so the NEW roster is passed in rather than read back.
         $members
@@ -218,6 +228,7 @@ class FamilyDashboardViewModel: ObservableObject {
                         self?.family = nil
                         self?.members = []
                         self?.childMemberIds = []
+                        self?.teenMemberIds = []
                         self?.pendingRequests = []
                         self?.outgoingPendingInvites = []
                         self?.activeShareCode = nil
@@ -365,6 +376,7 @@ class FamilyDashboardViewModel: ObservableObject {
                     self.family = nil
                     self.members = []
                     self.childMemberIds = []
+                    self.teenMemberIds = []
                     self.pendingRequests = []
                     self.outgoingPendingInvites = []
                     self.activeShareCode = nil
@@ -398,6 +410,7 @@ class FamilyDashboardViewModel: ObservableObject {
                             self.family = nil
                             self.members = []
                             self.childMemberIds = []
+                            self.teenMemberIds = []
                             self.pendingRequests = []
                             self.outgoingPendingInvites = []
                             self.activeShareCode = nil
@@ -443,6 +456,7 @@ class FamilyDashboardViewModel: ObservableObject {
                         self.members = membersWithUsers
                         self.pendingRequests = pendingWithUsers
                         self.childMemberIds = self.familyRepository.childMemberIds(familyId: activeFamilyId)
+                        self.teenMemberIds = self.familyRepository.teenMemberIds[activeFamilyId] ?? []
                         self.awaitingApprovalInvite = nil
                         self.isLoading = false
                         
@@ -462,6 +476,7 @@ class FamilyDashboardViewModel: ObservableObject {
                         self.family = nil
                         self.members = []
                         self.childMemberIds = []
+                        self.teenMemberIds = []
                         self.pendingRequests = []
                         self.outgoingPendingInvites = []
                         self.activeShareCode = nil
@@ -488,6 +503,7 @@ class FamilyDashboardViewModel: ObservableObject {
                         self.family = nil
                         self.members = []
                         self.childMemberIds = []
+                        self.teenMemberIds = []
                         self.pendingRequests = []
                         self.outgoingPendingInvites = []
                         self.activeShareCode = nil
@@ -550,12 +566,18 @@ class FamilyDashboardViewModel: ObservableObject {
         publishRefreshedMembers(familyRepository.getMembers(familyId: familyId))
         pendingRequests = canManageFamily ? familyRepository.getPendingRequests(familyId: familyId) : []
         childMemberIds = familyRepository.childMemberIds(familyId: familyId)
+        teenMemberIds = familyRepository.teenMemberIds[familyId] ?? []
         refreshOutgoingPendingInvites(familyId: familyId)
     }
 
     /// FR-20 render projection for member rows.
     func isChildMember(memberId: String) -> Bool {
         childMemberIds.contains(memberId)
+    }
+
+    /// SRS L125 v2: the "Teen" badge (never for a member marked as a child: child wins).
+    func isTeenMember(memberId: String) -> Bool {
+        !isChildMember(memberId: memberId) && teenMemberIds.contains(memberId)
     }
 
     /// FR-86 render projection for pending rows (device pass 2026-08-17).

@@ -205,7 +205,7 @@ struct OnboardingPermissionsView: View {
                 UIApplication.shared.open(url)
             }
         case .notDetermined:
-            locationManager.requestAuthorization()
+            locationManager.requestAuthorization(askedByPlayer: true) // SRS L125: the player's own tap
         case .denied, .restricted:
             // Cannot re-show popup once denied — must open Settings
             if let url = URL(string: UIApplication.openSettingsURLString) {

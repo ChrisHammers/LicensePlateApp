@@ -40,6 +40,7 @@ export {
 export {
   setFamilyMemberChildStatus,
   declareChildRegistration,
+  declareTeenRegistration,
   requestChildDataDeletion,
   getParentalConsentStatus,
   getChildDataInventory,

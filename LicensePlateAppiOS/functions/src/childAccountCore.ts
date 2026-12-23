@@ -19,6 +19,12 @@ import {
   CONSENT_SCOPES_INVALID_MESSAGE,
   CONSENT_TEXT_OUTDATED_MESSAGE,
 } from "./consentNoticeStrings";
+import {
+  ADULT_YEAR_MONTH_INVALID_REASON,
+  AGE_GROUP_INVALID_REASON,
+  TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
+  TEEN_CLEAR_REASON_REQUIRED_REASON,
+} from "./callableRefusalReasons";
 
 // ---------------------------------------------------------------------------
 // Consent-record constants (§11.1) — event types MUST match the retention
@@ -32,6 +38,14 @@ export const AUDIT_PARENTAL_CONSENT_REVOKED = "AUDIT_PARENTAL_CONSENT_REVOKED";
 export const AUDIT_CHILD_REGISTRATION_DECLARED = "AUDIT_CHILD_REGISTRATION_DECLARED";
 /** L41: the email_plus follow-up notice was sent or given up (ids only; admissionRequestRetention.ts). */
 export const AUDIT_PARENTAL_CONSENT_PLUS_NOTICE = "AUDIT_PARENTAL_CONSENT_PLUS_NOTICE";
+/**
+ * SRS L125: a change of a player's age group to or from "teen" made by a decision (the
+ * player's own answer or Apple's at the age screen, a creator or a captain). Uid-only
+ * (`buildAgeGroupChangedMetadata`), never the month. NOT a consent record: not in
+ * CHILD_CONSENT_EVENT_TYPES (so not in the parent's consent history) and not
+ * retention-exempt (a general audit row, purged after AUDIT_LOG_RETENTION_MONTHS).
+ */
+export const AUDIT_AGE_GROUP_CHANGED = "age_group_changed";
 
 export const CHILD_CONSENT_EVENT_TYPES: readonly string[] = [
   AUDIT_CHILD_REGISTRATION_DECLARED,
@@ -99,7 +113,7 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
   // (MANUAL_DUTIES.md F13).
   // 2026-12-20: the exception ended. The policy wording pass changed section 12 and other
   // sections that day and the label is that date (the owner's rule above).
-  privacyPolicy: "2026-12-20",
+  privacyPolicy: "2026-12-23",
 };
 
 /**
@@ -114,7 +128,7 @@ export const CONSENT_POLICY_VERSIONS: Readonly<Record<string, string>> = {
 export const TERMS_OF_SERVICE_TEXT_HASH =
   "1b1e080e5029efbe61fbf42958094dbd931b87731edaa99699203cf1f82f37f3";
 export const PRIVACY_POLICY_TEXT_HASH =
-  "7c98ee2da9b769d12386970f4d784e856049fb49ed6fa4804ecd79d257b75ba0";
+  "0477842b7d762446baaea92cf3f12c3ff3cbf0a4d61d64559fe552c7a47fa2b9";
 
 /**
  * SHA-256 hex digest of the app-shown consent text that CONSENT_TEXT_VERSION covers
@@ -469,6 +483,144 @@ export function isChildWithActiveFamilyUserData(
 }
 
 // ---------------------------------------------------------------------------
+// SRS L125 — the teen group, set the way a child is set (owner 2026-12-22)
+//
+// child = `users/{uid}.isChildAccount == true`; teen = `users/{uid}/private/age` holds an
+// integer `adultYearMonth` (YYYYMM, the month the player turns 18) that is this month (UTC)
+// or later; adult = neither. Child always wins. The record is written by the server only
+// (`declareTeenRegistration`, `setFamilyMemberChildStatus`, the join approval); the owner may
+// delete it once its month has passed (`firestore.rules`). The family's copy is
+// `families/{id}/members/{uid}.isTeen`, server-written, never the month.
+// ---------------------------------------------------------------------------
+
+export type AgeGroup = "child" | "teen" | "adult";
+
+/** What a parent may send as `ageGroup` (a child is set with `isChild`). */
+export const PARENT_AGE_GROUPS: readonly string[] = ["teen", "adult"];
+
+/** Where the player's own teen answer came from (`declareTeenRegistration`). */
+export const TEEN_DECLARATION_SOURCES: readonly string[] = ["age_screen", "apple"];
+
+/** The only reasons a parent may set a teen as an adult (the teen twin of the child list). */
+export const TEEN_STATUS_CORRECTION_REASONS: readonly string[] = [
+  "flag_set_in_error",
+  "teen_turned_18",
+];
+
+/**
+ * How far ahead the month the player turns 18 may lie: a player of 13 turns 18 within five
+ * years; one more year of room.
+ */
+const MAX_ADULT_YEARS_AHEAD = 6;
+
+/** This month as YYYYMM, in UTC. */
+export function utcYearMonth(now: Date): number {
+  return now.getUTCFullYear() * 100 + now.getUTCMonth() + 1;
+}
+
+/**
+ * A month the player turns 18 that may be stored: a whole number YYYYMM with a month of 1 to
+ * 12, not earlier than this month (UTC), and a year at most MAX_ADULT_YEARS_AHEAD ahead.
+ */
+export function isValidAdultYearMonth(value: unknown, now: Date): value is number {
+  if (typeof value !== "number" || !Number.isInteger(value)) return false;
+  const month = value % 100;
+  const year = Math.floor(value / 100);
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    value >= utcYearMonth(now) &&
+    year <= now.getUTCFullYear() + MAX_ADULT_YEARS_AHEAD
+  );
+}
+
+/** The stored month of a teen record, or null when the record is missing or has none. */
+export function storedAdultYearMonth(
+  ageRecord: Record<string, unknown> | undefined | null
+): number | null {
+  const value = ageRecord?.adultYearMonth;
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+/** A teen record whose month is this month (UTC) or later. A passed month is an adult. */
+export function isCurrentTeenRecord(
+  ageRecord: Record<string, unknown> | undefined | null,
+  now: Date
+): boolean {
+  const stored = storedAdultYearMonth(ageRecord);
+  return stored !== null && stored >= utcYearMonth(now);
+}
+
+/** The player's group from `users/{uid}` and `users/{uid}/private/age`. Child always wins. */
+export function ageGroupOf(input: {
+  userData: Record<string, unknown> | undefined | null;
+  ageRecord: Record<string, unknown> | undefined | null;
+  now: Date;
+}): AgeGroup {
+  if (isChildAccountUserData(input.userData)) return "child";
+  return isCurrentTeenRecord(input.ageRecord, input.now) ? "teen" : "adult";
+}
+
+/** The record a parent's decision writes (family settings or the join approval). */
+export function buildParentTeenRecord(input: {
+  adultYearMonth: number;
+  setByRole: string;
+  setAt: unknown;
+}): Record<string, unknown> {
+  return {
+    adultYearMonth: input.adultYearMonth,
+    setBy: "parent",
+    setByRole: input.setByRole,
+    setAt: input.setAt,
+  };
+}
+
+/** The record the player's own answer writes (`declareTeenRegistration`). */
+export function buildSelfTeenRecord(input: {
+  adultYearMonth: number;
+  source: string;
+  setAt: unknown;
+}): Record<string, unknown> {
+  return {
+    adultYearMonth: input.adultYearMonth,
+    setBy: "self",
+    source: input.source,
+    setAt: input.setAt,
+  };
+}
+
+/** `setBy` on the change-log row for a manager's decision. */
+export function ageGroupSetByForRole(actorRole: string): "creator" | "captain" {
+  return actorRole === "creator" ? "creator" : "captain";
+}
+
+/**
+ * When a decision writes an AUDIT_AGE_GROUP_CHANGED row: a move to or from the teen group.
+ * Child-to-adult and adult-to-child keep their consent rows (CORRECTED, DECLARED, GRANTED)
+ * and get no second row. A passed month is time, not a decision, and is never logged.
+ */
+export function changesTeenGroup(fromGroup: AgeGroup, toGroup: AgeGroup): boolean {
+  return fromGroup !== toGroup && (fromGroup === "teen" || toGroup === "teen");
+}
+
+/**
+ * A "Set as a teen" on a member who is already a teen, with another month. An EARLIER month
+ * makes the member older: it is a clear toward older and follows the teen-clear rules (a
+ * reason; at approval also both acknowledgements and the 72-hour rule). A later month is the
+ * protective direction. Both write a change-log row that names the direction, never the month.
+ */
+export type TeenMonthChange = "month_earlier" | "month_later";
+
+export function teenMonthChange(
+  fromGroup: AgeGroup,
+  storedMonth: number | null,
+  newMonth: number
+): TeenMonthChange | undefined {
+  if (fromGroup !== "teen" || storedMonth === null || newMonth === storedMonth) return undefined;
+  return newMonth < storedMonth ? "month_earlier" : "month_later";
+}
+
+// ---------------------------------------------------------------------------
 // Rejection messages (FR-13/14/15/24/38)
 // ---------------------------------------------------------------------------
 
@@ -618,12 +770,44 @@ export type SetChildStatusDecision =
       consentScopes: ConsentScopeId[];
       consentTextVersion: string;
     }
-  | { kind: "clear"; correctionReason: string };
+  // SRS L125: the child correction may also set the teen group (`ageGroup: "teen"`).
+  | { kind: "clear"; correctionReason: string; teenAdultYearMonth?: number }
+  // SRS L125: `isChild` absent. The flow refuses a child target for both (`member_is_child`)
+  // and a target that is not a teen for `clear_teen` (`member_not_teen`). `set_teen` carries
+  // the reason when a valid one was sent: the flow requires it when the month is earlier than
+  // the stored one (`teenMonthChange`; refused with `teen_clear_reason_required`).
+  | { kind: "set_teen"; adultYearMonth: number; correctionReason?: string }
+  | { kind: "clear_teen"; correctionReason: string };
+
+function invalidAdultYearMonth(): ChildStatusRejection {
+  return reject(
+    "invalid-argument",
+    "adultYearMonth must be YYYYMM, this month or later and at most six years ahead",
+    { reason: ADULT_YEAR_MONTH_INVALID_REASON }
+  );
+}
+
+function invalidAgeGroup(): ChildStatusRejection {
+  return reject("invalid-argument", "ageGroup must be teen or adult", {
+    reason: AGE_GROUP_INVALID_REASON,
+  });
+}
+
+function isAbsent(value: unknown): boolean {
+  return value === undefined || value === null;
+}
 
 /**
  * FR-2 gate for `setFamilyMemberChildStatus`: manager-only, no self-targets, no creator
  * targets; set-true is a consent capture and requires both acknowledgments (FR-31);
  * clear requires an enumerated correction reason (withdrawal is never expressed here).
+ *
+ * SRS L125 adds `ageGroup` ("teen" | "adult") and `adultYearMonth`, under the same role
+ * checks. `isChild: true` ignores both (as before). `isChild: false` (the child correction)
+ * with `ageGroup: "teen"` also sets the teen group. `isChild` absent: `ageGroup: "teen"` sets
+ * the teen group (no reason: the protective direction; but an earlier month for a teen needs
+ * one, checked by the flow against the stored month), `ageGroup: "adult"` sets a teen as an
+ * adult and requires a reason in TEEN_STATUS_CORRECTION_REASONS.
  */
 export function validateSetChildStatusInput(input: {
   actorRole: string | undefined;
@@ -639,6 +823,11 @@ export function validateSetChildStatusInput(input: {
   consentScopes?: unknown;
   consentTextVersion?: unknown;
   nowYear: number;
+  /** SRS L125. */
+  ageGroup?: unknown;
+  adultYearMonth?: unknown;
+  /** SRS L125: the clock for `adultYearMonth` (defaults to now). */
+  now?: Date;
 }): SetChildStatusDecision {
   if (!input.actorRole || !CHILD_STATUS_MANAGER_ROLES.includes(input.actorRole)) {
     return reject("permission-denied", "Only Captains can manage child status");
@@ -651,6 +840,39 @@ export function validateSetChildStatusInput(input: {
       "failed-precondition",
       "The family creator cannot be marked as a child"
     );
+  }
+  const now = input.now ?? new Date();
+  // SRS L125: `isChild` absent with an `ageGroup` is a teen or adult decision.
+  if (isAbsent(input.isChild) && !isAbsent(input.ageGroup)) {
+    if (input.ageGroup === "teen") {
+      if (!isValidAdultYearMonth(input.adultYearMonth, now)) {
+        return invalidAdultYearMonth();
+      }
+      return typeof input.correctionReason === "string" &&
+        TEEN_STATUS_CORRECTION_REASONS.includes(input.correctionReason)
+        ? {
+            kind: "set_teen",
+            adultYearMonth: input.adultYearMonth,
+            correctionReason: input.correctionReason,
+          }
+        : { kind: "set_teen", adultYearMonth: input.adultYearMonth };
+    }
+    if (input.ageGroup === "adult") {
+      if (
+        typeof input.correctionReason !== "string" ||
+        !TEEN_STATUS_CORRECTION_REASONS.includes(input.correctionReason)
+      ) {
+        return reject(
+          "invalid-argument",
+          `Setting a teen as an adult requires correctionReason in [${TEEN_STATUS_CORRECTION_REASONS.join(
+            ", "
+          )}]`,
+          { reason: TEEN_CLEAR_REASON_REQUIRED_REASON }
+        );
+      }
+      return { kind: "clear_teen", correctionReason: input.correctionReason };
+    }
+    return invalidAgeGroup();
   }
   if (typeof input.isChild !== "boolean") {
     return reject("invalid-argument", "isChild must be true or false");
@@ -706,7 +928,22 @@ export function validateSetChildStatusInput(input: {
       )}]`
     );
   }
-  return { kind: "clear", correctionReason: input.correctionReason };
+  // SRS L125: the child correction may name the group the member moves to. Absent or
+  // "adult" is the correction as before.
+  if (isAbsent(input.ageGroup) || input.ageGroup === "adult") {
+    return { kind: "clear", correctionReason: input.correctionReason };
+  }
+  if (input.ageGroup !== "teen") {
+    return invalidAgeGroup();
+  }
+  if (!isValidAdultYearMonth(input.adultYearMonth, now)) {
+    return invalidAdultYearMonth();
+  }
+  return {
+    kind: "clear",
+    correctionReason: input.correctionReason,
+    teenAdultYearMonth: input.adultYearMonth,
+  };
 }
 
 export type ApprovalChildDecision =
@@ -718,7 +955,96 @@ export type ApprovalChildDecision =
       consentScopes: ConsentScopeId[];
       consentTextVersion: string;
     }
-  | { kind: "clear_new_guardian"; correctionReason: string };
+  // SRS L125: a child set as a teen also carries the month the teen record gets.
+  | { kind: "clear_new_guardian"; correctionReason: string; teenAdultYearMonth?: number }
+  // SRS L125: a requester who is not a child set as a teen (protective; no acknowledgements).
+  // `correctionReason` is present only for a teen given an EARLIER month than the stored one:
+  // a clear toward older, so the caller pairs it with `assertGuardianClearSeasoning`.
+  | { kind: "set_teen"; adultYearMonth: number; correctionReason?: string }
+  // SRS L125: a teen requester set as an adult. The caller pairs it with
+  // `assertGuardianClearSeasoning`, exactly as for `clear_new_guardian`.
+  | { kind: "clear_teen"; correctionReason: string };
+
+/**
+ * SRS L125: the evidence a teen's clear toward older carries at approval, the same a child's
+ * clear carries (FR-66(b)), in the same order: both acknowledgements, then a reason.
+ */
+function teenClearEvidence(
+  input: { consentAcknowledged: unknown; guardianAffirmed: unknown; correctionReason: unknown },
+  action: string
+): ChildStatusRejection | { kind: "ok"; correctionReason: string } {
+  if (input.consentAcknowledged !== true || input.guardianAffirmed !== true) {
+    return reject(
+      "failed-precondition",
+      `${action} on approval requires consentAcknowledged and guardianAffirmed`,
+      { reason: TEEN_CLEAR_EVIDENCE_REQUIRED_REASON }
+    );
+  }
+  if (
+    typeof input.correctionReason !== "string" ||
+    !TEEN_STATUS_CORRECTION_REASONS.includes(input.correctionReason)
+  ) {
+    return reject(
+      "invalid-argument",
+      `${action} requires correctionReason in [${TEEN_STATUS_CORRECTION_REASONS.join(", ")}]`,
+      { reason: TEEN_CLEAR_EVIDENCE_REQUIRED_REASON }
+    );
+  }
+  return { kind: "ok", correctionReason: input.correctionReason };
+}
+
+/**
+ * SRS L125: the teen half of the approval decision, for a requester who is not a child.
+ * No `ageGroup` (or "adult" for a requester who is not a teen) changes nothing. A teen given
+ * an earlier month than the stored one (`targetAdultYearMonth`) is a clear toward older.
+ */
+function evaluateApprovalTeenDeclaration(input: {
+  ageGroup: unknown;
+  adultYearMonth: unknown;
+  consentAcknowledged: unknown;
+  guardianAffirmed: unknown;
+  correctionReason: unknown;
+  targetIsTeen: boolean;
+  targetAdultYearMonth: number | null;
+  now: Date;
+}): ApprovalChildDecision {
+  if (isAbsent(input.ageGroup)) {
+    return { kind: "none" };
+  }
+  if (input.ageGroup === "teen") {
+    if (!isValidAdultYearMonth(input.adultYearMonth, input.now)) {
+      return invalidAdultYearMonth();
+    }
+    const change = teenMonthChange(
+      input.targetIsTeen ? "teen" : "adult",
+      input.targetAdultYearMonth,
+      input.adultYearMonth
+    );
+    if (change !== "month_earlier") {
+      return { kind: "set_teen", adultYearMonth: input.adultYearMonth };
+    }
+    const evidence = teenClearEvidence(input, "Giving a teen an earlier month");
+    if (evidence.kind === "reject") {
+      return evidence;
+    }
+    return {
+      kind: "set_teen",
+      adultYearMonth: input.adultYearMonth,
+      correctionReason: evidence.correctionReason,
+    };
+  }
+  if (input.ageGroup !== "adult") {
+    return invalidAgeGroup();
+  }
+  if (!input.targetIsTeen) {
+    return { kind: "none" };
+  }
+  const evidence = teenClearEvidence(input, "Setting a teen as an adult");
+  if (evidence.kind === "reject") {
+    return evidence;
+  }
+  return { kind: "clear_teen", correctionReason: evidence.correctionReason };
+}
 
 /**
  * FR-1 / FR-25 gate for `approveFamilyJoinRequest_CaptainStep`:
@@ -748,8 +1074,30 @@ export function evaluateApprovalChildDeclaration(input: {
   consentTextVersion?: unknown;
   targetIsChildAccount: boolean;
   nowYear: number;
+  /**
+   * SRS L125: "teen" | "adult" (ignored on `isChild: true`), the month for "teen", whether the
+   * requester holds a current teen record and its stored month, and the clock for the month
+   * (defaults to now).
+   */
+  ageGroup?: unknown;
+  adultYearMonth?: unknown;
+  targetIsTeen?: boolean;
+  targetAdultYearMonth?: number | null;
+  now?: Date;
 }): ApprovalChildDecision {
   const { payloadIsChild } = input;
+  const now = input.now ?? new Date();
+  const teenDecision = (): ApprovalChildDecision =>
+    evaluateApprovalTeenDeclaration({
+      ageGroup: input.ageGroup,
+      adultYearMonth: input.adultYearMonth,
+      consentAcknowledged: input.consentAcknowledged,
+      guardianAffirmed: input.guardianAffirmed,
+      correctionReason: input.correctionReason,
+      targetIsTeen: input.targetIsTeen === true,
+      targetAdultYearMonth: input.targetAdultYearMonth ?? null,
+      now,
+    });
 
   if (payloadIsChild === undefined || payloadIsChild === null) {
     if (input.targetIsChildAccount) {
@@ -758,7 +1106,7 @@ export function evaluateApprovalChildDeclaration(input: {
         "This member is marked as a child; approval must explicitly declare isChild"
       );
     }
-    return { kind: "none" };
+    return teenDecision();
   }
 
   if (typeof payloadIsChild !== "boolean") {
@@ -792,7 +1140,7 @@ export function evaluateApprovalChildDeclaration(input: {
   }
 
   if (!input.targetIsChildAccount) {
-    return { kind: "none" };
+    return teenDecision();
   }
 
   // FR-66(b): the new-guardian clear is a consent-affecting decision, so it carries the same
@@ -817,7 +1165,21 @@ export function evaluateApprovalChildDeclaration(input: {
       { reason: CHILD_CLEAR_EVIDENCE_REQUIRED_REASON }
     );
   }
-  return { kind: "clear_new_guardian", correctionReason: input.correctionReason };
+  // SRS L125: the cleared child may be set as a teen. Absent or "adult" is the clear as before.
+  if (isAbsent(input.ageGroup) || input.ageGroup === "adult") {
+    return { kind: "clear_new_guardian", correctionReason: input.correctionReason };
+  }
+  if (input.ageGroup !== "teen") {
+    return invalidAgeGroup();
+  }
+  if (!isValidAdultYearMonth(input.adultYearMonth, now)) {
+    return invalidAdultYearMonth();
+  }
+  return {
+    kind: "clear_new_guardian",
+    correctionReason: input.correctionReason,
+    teenAdultYearMonth: input.adultYearMonth,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1076,4 +1438,36 @@ export function buildChildRegistrationDeclaredMetadata(input: {
     metadata.ageOutYearMonth = input.ageOutYearMonth;
   }
   return metadata;
+}
+
+/**
+ * SRS L125: the change-log row of a change to or from the teen group. Built from these keys
+ * only, so the month the player turns 18 (and any name) cannot reach the row; the writer
+ * runs `consentMetadataPiiViolations` over it as well.
+ */
+export interface AgeGroupChangedMetadataInput {
+  memberUserId: string;
+  familyId?: string;
+  fromGroup: AgeGroup;
+  toGroup: AgeGroup;
+  setBy: "self" | "creator" | "captain";
+  source: "age_screen" | "apple" | "family_settings" | "join_approval";
+  reason?: string;
+  /** A teen given another month (fromGroup and toGroup both "teen"): the direction only. */
+  change?: TeenMonthChange;
+}
+
+export function buildAgeGroupChangedMetadata(
+  input: AgeGroupChangedMetadataInput
+): Record<string, unknown> {
+  return pruneUndefined({
+    memberUserId: input.memberUserId,
+    familyId: input.familyId,
+    fromGroup: input.fromGroup,
+    toGroup: input.toGroup,
+    setBy: input.setBy,
+    source: input.source,
+    reason: input.reason,
+    change: input.change,
+  });
 }

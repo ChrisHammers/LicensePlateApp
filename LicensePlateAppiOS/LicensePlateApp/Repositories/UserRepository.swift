@@ -434,6 +434,42 @@ class UserRepository: ObservableObject {
         _ = try await fn.call(payload.addingClientMetadata())
     }
 
+    /// SRS L125 v2 (owner 2026-12-22): the teen twin of `declareChildRegistration`, sent once
+    /// for an account made on this phone during a 13-to-17 answer
+    /// (`FirebaseAuthService.ensureFlowTeenDeclaration`). Protective only: the server keeps a
+    /// stored record (first one wins) and leaves a child alone; its reply says which.
+    func declareTeenRegistration(_ declaration: TeenDeclaration) async throws -> TeenDeclarationPolicy.Reply {
+        try await AppCheckReadiness.ensureCallablePrerequisites()
+        let fn = Functions.functions().httpsCallable("declareTeenRegistration")
+        let payload: [String: Any] = [
+            "adultYearMonth": declaration.adultYearMonth,
+            "source": declaration.source.rawValue,
+        ]
+        let result = try await fn.call(payload.addingClientMetadata())
+        guard let reply = Self.parseTeenDeclarationReply(result.data) else {
+            throw UnreadableTeenDeclarationReply()
+        }
+        return reply
+    }
+
+    /// An unreadable `declareTeenRegistration` reply: handled like a failed send (the
+    /// declaration stays pending; the answer's month stays in force).
+    struct UnreadableTeenDeclarationReply: Error {}
+
+    /// Pure. nil when the reply cannot be read: no known group, or a teen with no month.
+    nonisolated static func parseTeenDeclarationReply(_ data: Any?) -> TeenDeclarationPolicy.Reply? {
+        guard let dict = data as? [String: Any],
+              let group = (dict["group"] as? String).flatMap(TeenDeclarationPolicy.Reply.Group.init(rawValue:))
+        else { return nil }
+        let month = (dict["adultYearMonth"] as? NSNumber)?.intValue
+        if group == .teen, month == nil { return nil }
+        return TeenDeclarationPolicy.Reply(
+            group: group,
+            adultYearMonth: group == .teen ? month : nil,
+            alreadyDeclared: dict["alreadyDeclared"] as? Bool ?? false
+        )
+    }
+
     // MARK: - User Search
 
     /// Combined search via `searchUsers` Cloud Function (public DTO only).
@@ -789,6 +825,44 @@ class UserRepository: ObservableObject {
             "fcmToken": FieldValue.delete(),
             "fcmTokenUpdatedAt": FieldValue.delete()
         ])
+    }
+
+    // MARK: - The month a teen turns adult (owner-only)
+
+    /// SRS L125: `users/{uid}/private/age`, one int field. Never on `users/{uid}`: every
+    /// registered player can read that record, and the month gives the birth month and year
+    /// away. The account-deletion sweep of `users/{uid}/private/*` covers it.
+    private func privateAgeRef(userId: String) -> DocumentReference {
+        db.collection("users").document(userId).collection("private").document("age")
+    }
+
+    /// Uids whose age record this process already asked to delete (a child session runs
+    /// the posture routine many times; one delete is enough).
+    private var adultYearMonthDeletedUserIds: Set<String> = []
+
+    /// The server's month, or nil when the record is absent or holds no month. Throws when
+    /// the read fails or is skipped, so a caller never mistakes "unknown" for "none".
+    /// SRS L125 v2: read from the server, never the cache (a parent's change must arrive).
+    func fetchAdultYearMonth(userId: String) async throws -> Int? {
+        guard cloudAccess.allows(.own, key: userId, place: "private_age") else { throw NoSignInRequestSkipped() }
+        let snapshot = try await privateAgeRef(userId: userId).getDocument(source: .server)
+        guard let value = snapshot.data()?["adultYearMonth"] as? Int, value > 0 else { return nil }
+        return value
+    }
+
+    /// SRS L125 v2: the only write the phone makes to the record. The rules allow the owner
+    /// to delete it once its month has passed (and refuse create and update).
+    /// Best effort, once per uid per process: a missing record or a refusal is ignored.
+    func deleteAdultYearMonthOnce(userId: String) {
+        guard !userId.isEmpty, !adultYearMonthDeletedUserIds.contains(userId) else { return }
+        adultYearMonthDeletedUserIds.insert(userId)
+        privateAgeRef(userId: userId).delete { error in
+            #if DEBUG
+            if let error {
+                print("UserRepository.deleteAdultYearMonthOnce failed: \(error.localizedDescription)")
+            }
+            #endif
+        }
     }
 
     // MARK: - Notification preferences (Firestore-only; server gates FCM)

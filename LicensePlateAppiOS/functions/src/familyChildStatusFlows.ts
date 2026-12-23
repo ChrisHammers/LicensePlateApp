@@ -26,18 +26,40 @@ import {
   CHILD_CONSENT_EVENT_TYPES,
   CHILD_STATUS_MANAGER_ROLES,
   CONSENT_SCOPE_IDS,
+  TEEN_DECLARATION_SOURCES,
+  TEEN_STATUS_CORRECTION_REASONS,
+  ageGroupOf,
+  ageGroupSetByForRole,
+  buildParentTeenRecord,
   buildScopeVector,
+  buildSelfTeenRecord,
+  changesTeenGroup,
   isChildAccountUserData,
+  isCurrentTeenRecord,
+  isValidAdultYearMonth,
   sanitizedChildLinkedPlatforms,
+  storedAdultYearMonth,
+  teenMonthChange,
   validateSetChildStatusInput,
+  type AgeGroup,
   type ChildStatusRejection,
   type ConsentScopeId,
   type ConsentScopeState,
+  type TeenMonthChange,
 } from "./childAccountCore";
 import {
+  stageAgeGroupChanged,
   writeChildConsentCorrected,
   writeChildRegistrationDeclared,
 } from "./childConsent";
+import {
+  ADULT_YEAR_MONTH_INVALID_REASON,
+  MEMBER_IS_CHILD_REASON,
+  MEMBER_NOT_CHILD_REASON,
+  MEMBER_NOT_TEEN_REASON,
+  TEEN_CLEAR_REASON_REQUIRED_REASON,
+  TEEN_SOURCE_INVALID_REASON,
+} from "./callableRefusalReasons";
 import { exitFamilyMembershipInOneWrite } from "./familyClosing";
 import {
   createMemberFlagConsentRequest,
@@ -176,6 +198,21 @@ export async function applyChildProtectionsAfterFlagSet(
   expiredInviteCount: number;
   tripSweep: ChildTripInvariantSweepResult;
 }> {
+  // SRS L125: a child's account never holds the month the player turns 18. Every flag-set
+  // path passes here; the guardian's confirmation of a join sets the flag without the two
+  // earlier deletes. First and best effort, so it neither fails the flag or the
+  // confirmation nor is skipped when a later protection fails.
+  try {
+    await db
+      .collection("users")
+      .doc(input.childUserId)
+      .collection("private")
+      .doc("age")
+      .delete();
+  } catch (error) {
+    console.error("SRS L125: deleting private/age after the child flag failed (non-fatal)", error);
+  }
+
   const hints = await searchIndexHintsForUser(db, input.childUserId, input.childUserData);
   await deps.clearSearchIndexes(input.childUserId, hints);
 
@@ -196,11 +233,27 @@ export async function applyChildProtectionsAfterFlagSet(
 export interface SetChildStatusResult {
   success: true;
   isChildAccount: boolean;
+  /** SRS L125: the member's group once this call is done. */
+  ageGroup: AgeGroup;
   removedFriendEdgeCount?: number;
+}
+
+/** SRS L125: a teen or adult decision asked for a member marked as a child. */
+function memberIsChildError(): functions.https.HttpsError {
+  return new functions.https.HttpsError(
+    "failed-precondition",
+    "This member is marked as a child; change their age group with the child correction",
+    { reason: MEMBER_IS_CHILD_REASON }
+  );
 }
 
 /**
  * FR-2 / FR-4 / FR-5: manager sets or corrects an existing member's child status.
+ *
+ * SRS L125: the same call sets the teen group (`ageGroup`, `adultYearMonth`); see
+ * `validateSetChildStatusInput` for the shapes. The teen record
+ * (`users/{uid}/private/age`), the family's copy (`members/{uid}.isTeen`) and the change-log
+ * row land in one batch. No consent e-mail and no consent record for a teen.
  */
 export async function setFamilyMemberChildStatusFlow(
   db: Firestore,
@@ -218,11 +271,17 @@ export async function setFamilyMemberChildStatusFlow(
     consentTextVersion?: unknown;
     /** F-21 slice 6: the captain's app language for the guardian's notices (lenient: anything but es / fr is en). */
     noticeLanguage?: unknown;
+    /** SRS L125: "teen" | "adult", and the month the member turns 18 for "teen". */
+    ageGroup?: unknown;
+    adultYearMonth?: unknown;
     clientMetadata: ClientMetadata | null;
+    /** SRS L125: the clock (tests); defaults to now. */
+    now?: Date;
   },
   deps: ChildStatusFlowDeps = defaultDeps
 ): Promise<SetChildStatusResult> {
   const { actorId, familyId, targetUserId, clientMetadata } = input;
+  const now = input.now ?? new Date();
 
   const actorRole = await loadManagerRole(db, familyId, actorId);
 
@@ -245,7 +304,10 @@ export async function setFamilyMemberChildStatusFlow(
     expectedAgeOutYearMonth: input.expectedAgeOutYearMonth,
     consentScopes: input.consentScopes,
     consentTextVersion: input.consentTextVersion,
-    nowYear: new Date().getUTCFullYear(),
+    nowYear: now.getUTCFullYear(),
+    ageGroup: input.ageGroup,
+    adultYearMonth: input.adultYearMonth,
+    now,
   });
   if (decision.kind === "reject") {
     throwRejection(decision);
@@ -257,6 +319,94 @@ export async function setFamilyMemberChildStatusFlow(
     throw new functions.https.HttpsError("not-found", "User not found");
   }
   const targetUserData = targetUserDoc.data() ?? {};
+
+  // SRS L125: the member's group before this call, for the teen decisions and the change log.
+  const ageRef = targetUserRef.collection("private").doc("age");
+  const ageDoc = await ageRef.get();
+  const fromGroup = ageGroupOf({ userData: targetUserData, ageRecord: ageDoc.data(), now });
+  const stageTeenChange = (
+    batch: admin.firestore.WriteBatch,
+    toGroup: AgeGroup,
+    reason?: string,
+    change?: TeenMonthChange
+  ): void => {
+    if (!changesTeenGroup(fromGroup, toGroup) && change === undefined) return;
+    stageAgeGroupChanged(db, batch, {
+      actorId,
+      memberUserId: targetUserId,
+      familyId,
+      fromGroup,
+      toGroup,
+      setBy: ageGroupSetByForRole(actorRole),
+      source: "family_settings",
+      reason,
+      change,
+      clientMetadata,
+    });
+  };
+
+  if (decision.kind === "set_teen" || decision.kind === "clear_teen") {
+    // A child is changed by the child correction (isChild: false), never by these two.
+    if (fromGroup === "child") {
+      throw memberIsChildError();
+    }
+    const teenBatch = db.batch();
+    if (decision.kind === "set_teen") {
+      // A teen given an EARLIER month becomes older: a clear toward older, so it needs a
+      // reason, as "Set as an adult" does. A later month is the protective direction.
+      const change = teenMonthChange(
+        fromGroup,
+        storedAdultYearMonth(ageDoc.data()),
+        decision.adultYearMonth
+      );
+      if (change === "month_earlier" && decision.correctionReason === undefined) {
+        throw new functions.https.HttpsError(
+          "invalid-argument",
+          `Giving a teen an earlier month requires correctionReason in [${TEEN_STATUS_CORRECTION_REASONS.join(
+            ", "
+          )}]`,
+          { reason: TEEN_CLEAR_REASON_REQUIRED_REASON }
+        );
+      }
+      teenBatch.set(
+        ageRef,
+        buildParentTeenRecord({
+          adultYearMonth: decision.adultYearMonth,
+          setByRole: actorRole,
+          setAt: admin.firestore.FieldValue.serverTimestamp(),
+        })
+      );
+      teenBatch.update(targetMemberRef, {
+        isTeen: true,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      stageTeenChange(
+        teenBatch,
+        "teen",
+        change === "month_earlier" ? decision.correctionReason : undefined,
+        change
+      );
+      await teenBatch.commit();
+      return { success: true, isChildAccount: false, ageGroup: "teen" };
+    }
+    // "Set as an adult": the member holds a teen record (its month may have passed), or the
+    // family's copy still says teen (the phone deleted a passed record; the copy is fixed here).
+    if (!ageDoc.exists && targetMemberDoc.data()?.isTeen !== true) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        "This member is not marked as a teen",
+        { reason: MEMBER_NOT_TEEN_REASON }
+      );
+    }
+    teenBatch.delete(ageRef);
+    teenBatch.update(targetMemberRef, {
+      isTeen: false,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    stageTeenChange(teenBatch, "adult", decision.correctionReason);
+    await teenBatch.commit();
+    return { success: true, isChildAccount: false, ageGroup: "adult" };
+  }
 
   if (decision.kind === "set") {
     // Owner ruling 2026-08-28: manager_set no longer grants consent inline (the bypass
@@ -284,11 +434,18 @@ export async function setFamilyMemberChildStatusFlow(
     batch.update(targetUserRef, userUpdate);
     batch.update(targetMemberRef, {
       isChild: true,
+      // SRS L125: a child is never a teen (the record goes just below).
+      isTeen: false,
       // The client's awaiting badge reads this projection; the confirmation
       // transaction (or the expiry removal) clears it.
       consentPending: true,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
+    // SRS L125: a child's account never holds the month the player turns 18
+    // (users/{uid}/private/age). In the same batch as the flag; deleting a missing
+    // document succeeds, so this can never stop the flag.
+    batch.delete(ageRef);
+    stageTeenChange(batch, "child");
     await batch.commit();
 
     // Non-atomic follow-ons (idempotent; syncer exclusion is the backstop — FR-4).
@@ -320,18 +477,46 @@ export async function setFamilyMemberChildStatusFlow(
     return {
       success: true,
       isChildAccount: true,
+      ageGroup: "child",
       removedFriendEdgeCount: cleanup.removedFriendEdgeCount,
     };
   }
 
   // Correction (FR-5): clear both fields; search indexes rebuild via the normal
   // profile-sync triggers reacting to the users/{uid} write.
+  // SRS L125: with ageGroup "teen" the same batch writes the teen record and the copy.
+  // Only for a member marked as a child (the account's flag or the family's copy), so this
+  // arm can never rewrite a teen or log a consent correction for someone who was no child.
+  if (fromGroup !== "child" && targetMemberDoc.data()?.isChild !== true) {
+    throw new functions.https.HttpsError(
+      "failed-precondition",
+      "This member is not marked as a child",
+      { reason: MEMBER_NOT_CHILD_REASON }
+    );
+  }
   const batch = db.batch();
   batch.update(targetUserRef, { isChildAccount: false });
-  batch.update(targetMemberRef, {
+  const memberUpdate: Record<string, unknown> = {
     isChild: false,
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  };
+  let toGroup: AgeGroup;
+  if (decision.teenAdultYearMonth !== undefined) {
+    batch.set(
+      ageRef,
+      buildParentTeenRecord({
+        adultYearMonth: decision.teenAdultYearMonth,
+        setByRole: actorRole,
+        setAt: admin.firestore.FieldValue.serverTimestamp(),
+      })
+    );
+    memberUpdate.isTeen = true;
+    toGroup = "teen";
+  } else {
+    toGroup = isCurrentTeenRecord(ageDoc.data(), now) ? "teen" : "adult";
+  }
+  batch.update(targetMemberRef, memberUpdate);
+  stageTeenChange(batch, toGroup, decision.correctionReason);
   await batch.commit();
 
   await writeChildConsentCorrected(db, {
@@ -344,7 +529,7 @@ export async function setFamilyMemberChildStatusFlow(
     clientMetadata,
   });
 
-  return { success: true, isChildAccount: false };
+  return { success: true, isChildAccount: false, ageGroup: toGroup };
 }
 
 export interface DeclareChildRegistrationResult {
@@ -405,7 +590,13 @@ export async function declareChildRegistrationFlow(
   if (typeof input.ageOutYearMonth === "number") {
     declaration.ageOutYearMonth = input.ageOutYearMonth;
   }
-  await userRef.set(declaration, { merge: true });
+  // SRS L125: a child's account never holds the month the player turns 18
+  // (users/{uid}/private/age). In the same batch as the flag; deleting a missing
+  // document succeeds, so this can never stop the declaration.
+  const declarationBatch = db.batch();
+  declarationBatch.set(userRef, declaration, { merge: true });
+  declarationBatch.delete(userRef.collection("private").doc("age"));
+  await declarationBatch.commit();
 
   // SRS L121 (2 B): a declaration is made before any parent has agreed, and this row is
   // kept without limit, so the phone's device details are not stored on it. The phone still
@@ -417,6 +608,110 @@ export async function declareChildRegistrationFlow(
   });
 
   return { success: true, isChildAccount: true, alreadyDeclared: false };
+}
+
+export interface DeclareTeenRegistrationResult {
+  success: true;
+  group: "child" | "teen";
+  /** The stored month (the first one sent wins); absent for a child. */
+  adultYearMonth?: number;
+  alreadyDeclared: boolean;
+}
+
+/**
+ * SRS L125: the player's own 13-to-17 answer (or Apple's answer at the age screen), sent once
+ * for an account made on this phone, the teen twin of `declareChildRegistrationFlow`.
+ * Protective direction only: it can set the teen group, never clear it or a child flag.
+ *
+ * A child is left alone (child wins; no write). A stored record is kept (first capture wins;
+ * no write) and its month returned. Otherwise the month and source are checked and ONE
+ * transaction writes the record, the family's copy when the player is already a member, and
+ * the change-log row. The row keeps no device details: the actor is a player under 18.
+ */
+export async function declareTeenRegistrationFlow(
+  db: Firestore,
+  input: {
+    userId: string;
+    adultYearMonth: unknown;
+    source: unknown;
+    clientMetadata: ClientMetadata | null;
+    /** The clock (tests); defaults to now. */
+    now?: Date;
+  }
+): Promise<DeclareTeenRegistrationResult> {
+  const now = input.now ?? new Date();
+  const userRef = db.collection("users").doc(input.userId);
+  const ageRef = userRef.collection("private").doc("age");
+
+  return db.runTransaction(async (transaction): Promise<DeclareTeenRegistrationResult> => {
+    const userDoc = await transaction.get(userRef);
+    const ageDoc = await transaction.get(ageRef);
+    const userData = userDoc.data();
+
+    if (isChildAccountUserData(userData)) {
+      return { success: true, group: "child", alreadyDeclared: true };
+    }
+    const stored = storedAdultYearMonth(ageDoc.data());
+    if (stored !== null) {
+      return { success: true, group: "teen", adultYearMonth: stored, alreadyDeclared: true };
+    }
+
+    if (!isValidAdultYearMonth(input.adultYearMonth, now)) {
+      throw new functions.https.HttpsError(
+        "invalid-argument",
+        "adultYearMonth must be YYYYMM, this month or later and at most six years ahead",
+        { reason: ADULT_YEAR_MONTH_INVALID_REASON }
+      );
+    }
+    const adultYearMonth = input.adultYearMonth;
+    const source = input.source;
+    if (typeof source !== "string" || !TEEN_DECLARATION_SOURCES.includes(source)) {
+      throw new functions.https.HttpsError(
+        "invalid-argument",
+        "source must be age_screen or apple",
+        { reason: TEEN_SOURCE_INVALID_REASON }
+      );
+    }
+
+    // The family's copy, when the player is already a member of their active family.
+    const activeFamilyId = userData?.activeFamilyId;
+    let familyId: string | undefined;
+    let memberRef: admin.firestore.DocumentReference | undefined;
+    if (typeof activeFamilyId === "string" && activeFamilyId.length > 0) {
+      const candidate = db.collection(`families/${activeFamilyId}/members`).doc(input.userId);
+      if ((await transaction.get(candidate)).exists) {
+        memberRef = candidate;
+        familyId = activeFamilyId;
+      }
+    }
+
+    transaction.set(
+      ageRef,
+      buildSelfTeenRecord({
+        adultYearMonth,
+        source,
+        setAt: admin.firestore.FieldValue.serverTimestamp(),
+      })
+    );
+    if (memberRef) {
+      transaction.update(memberRef, {
+        isTeen: true,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    }
+    stageAgeGroupChanged(db, transaction, {
+      actorId: input.userId,
+      memberUserId: input.userId,
+      familyId,
+      fromGroup: "adult",
+      toGroup: "teen",
+      setBy: "self",
+      source: source as "age_screen" | "apple",
+      clientMetadata: null,
+    });
+
+    return { success: true, group: "teen", adultYearMonth, alreadyDeclared: false };
+  });
 }
 
 export interface RequestChildDataDeletionResult {

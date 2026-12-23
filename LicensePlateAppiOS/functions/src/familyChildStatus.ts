@@ -8,6 +8,8 @@
  *    auto-account path declares from an anonymous uid before any profile write exists,
  *    so requiring a registered account would defeat the age gate. Protective-direction
  *    only (can never clear the flag), so the weaker gate is safe.
+ *  - `declareTeenRegistration`      — `assertAuthenticated` ONLY, for the same reason as the
+ *    child's declaration; protective only (SRS L125).
  *  - `requestChildDataDeletion`     — `assertRegisteredAccount` + creator/captain role (FR-30)
  *  - `getParentalConsentStatus`     — `assertRegisteredAccount` + creator/captain role (FR-29)
  */
@@ -25,6 +27,7 @@ import {
 import { currentRevenueCatApiKey } from "./accountDeletion";
 import {
   declareChildRegistrationFlow,
+  declareTeenRegistrationFlow,
   getParentalConsentStatusFlow,
   requestChildDataDeletionFlow,
   setFamilyMemberChildStatusFlow,
@@ -61,6 +64,9 @@ export const setFamilyMemberChildStatus = enforcedCallable(async (data, context)
     consentScopes: data?.consentScopes,
     consentTextVersion: data?.consentTextVersion,
     noticeLanguage: data?.noticeLanguage,
+    // SRS L125: "Set as a teen" / "Set as an adult", and the child correction to a teen.
+    ageGroup: data?.ageGroup,
+    adultYearMonth: data?.adultYearMonth,
     clientMetadata,
   });
 });
@@ -86,6 +92,25 @@ export const declareChildRegistration = enforcedCallable(async (data, context) =
     userId,
     clientMetadata,
     ageOutYearMonth,
+  });
+});
+
+/**
+ * SRS L125: the age screen's 13-to-17 answer (the player's own, or Apple's), for an account
+ * made on this phone. The teen twin of `declareChildRegistration`: the same options and App
+ * Check, and `assertAuthenticated` only, because the guest auto-account path declares from
+ * an anonymous uid. Protective direction only (it can never clear a group), so the weaker
+ * gate is safe. Request `{ adultYearMonth, source: "age_screen" | "apple", clientMetadata }`.
+ */
+export const declareTeenRegistration = enforcedCallable(async (data, context) => {
+  const userId = assertAuthenticated(context);
+  const clientMetadata = normalizeClientMetadata(data?.clientMetadata);
+
+  return declareTeenRegistrationFlow(admin.firestore(), {
+    userId,
+    adultYearMonth: data?.adultYearMonth,
+    source: data?.source,
+    clientMetadata,
   });
 });
 

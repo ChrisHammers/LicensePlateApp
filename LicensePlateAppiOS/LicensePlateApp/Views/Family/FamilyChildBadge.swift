@@ -12,10 +12,29 @@ import SwiftUI
 
 struct FamilyChildBadge: View {
     var body: some View {
+        FamilyAgeGroupBadge(systemImage: "figure.child", title: "family.child.badge".localized)
+    }
+}
+
+/// SRS L125 v2 (owner 2026-12-22): "Teen" beside "Child", from the server-written
+/// `members/{uid}.isTeen`. Same look and the same rule: icon and text, hidden from
+/// VoiceOver (the row says "Wayfinder account" in its own label, as it says
+/// "Child account" for a child).
+struct FamilyTeenBadge: View {
+    var body: some View {
+        FamilyAgeGroupBadge(systemImage: "figure.walk", title: "family.teen.badge".localized)
+    }
+}
+
+private struct FamilyAgeGroupBadge: View {
+    let systemImage: String
+    let title: String
+
+    var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "figure.child")
+            Image(systemName: systemImage)
                 .font(.system(size: 11, weight: .semibold))
-            Text("family.child.badge".localized)
+            Text(title)
                 .font(.system(.caption2, design: .rounded))
                 .fontWeight(.semibold)
         }
@@ -51,6 +70,13 @@ struct FamilyChildBadge: View {
             FamilyCreatorBadge()
             FamilyChildBadge()
         }
+        HStack {
+            Text("Jo")
+                .font(.system(.body, design: .rounded))
+                .foregroundStyle(Color.Theme.primaryBlue)
+            Spacer()
+            FamilyTeenBadge()
+        }
     }
 }
 
@@ -62,6 +88,13 @@ struct FamilyChildBadge: View {
                 .foregroundStyle(Color.Theme.primaryBlue)
             Spacer()
             FamilyChildBadge()
+        }
+        HStack {
+            Text("Jo")
+                .font(.system(.body, design: .rounded))
+                .foregroundStyle(Color.Theme.primaryBlue)
+            Spacer()
+            FamilyTeenBadge()
         }
     }
     .preferredColorScheme(.dark)

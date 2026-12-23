@@ -137,6 +137,13 @@ final class LocalUserDataPurgeService {
         // SRS L108: the phone copy of the account's New Trip/Game Defaults goes back to the app's
         // standard values (before `resetInMemoryServices`, whose AppPrefsStore reset reads it).
         UserDefaultsNewTripDefaultsStore(defaults: defaults).resetAccountDefaultsToFactory()
+        // SRS L125 (owner 2026-12-22): the three location switches in Privacy & Permissions go
+        // back to the app's starting value too, for every player. The ending session cannot
+        // store a teen's "off" again: both callers clear the age answer right after this purge,
+        // with no wait in between, before the next posture pass.
+        LocationSettingsBootstrap.removeStoredValues(in: defaults)
+        // SRS L125 v2: and the server's teen month taken for the account.
+        AgeGateStore.shared.clearTakenAdultYearMonth()
     }
 
     // MARK: - Memory

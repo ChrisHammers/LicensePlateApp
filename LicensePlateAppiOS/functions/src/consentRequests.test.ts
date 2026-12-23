@@ -80,7 +80,7 @@ vi.mock("firebase-admin", async () => {
   return { default: { firestore, auth, messaging }, firestore, auth, messaging };
 });
 
-import type { FakeFirestore } from "./testSupport/fakeFirestore";
+import { FakeDocumentRef, type FakeFirestore } from "./testSupport/fakeFirestore";
 import { FOUNDER_CONSENT_FAILURES_COLLECTION } from "./founderAtConsentFailures";
 import {
   approveFamilyJoinRequest_CaptainStep,
@@ -3559,5 +3559,60 @@ describe("L96: a child gets Founder at consent while the programme runs", () => 
       expect(db().store.get("users/kid")?.entitlementTags).toEqual(CONSENT_ONLY);
       expect(shapes[0]).toEqual(shapes[1]);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SRS L125: the guardian's confirmation of a join can make an account a child that was not
+// marked before (the captain approves with isChild: true). The child's account never holds
+// the month the player turns 18, so the follow-ups delete users/{uid}/private/age, best effort.
+// ---------------------------------------------------------------------------
+
+describe("L125: the guardian's confirmation removes the child's private/age record", () => {
+  /** An account that is not marked as a child but carries the age-out marker and the record. */
+  function seedUnmarkedKidWithAgeRecord(): void {
+    db().seed("users/kid", {
+      userName: "Speedy",
+      avatarId: "scout_otter",
+      ageOutYearMonth: 203703,
+    });
+    db().seed("users/kid/private/age", { adultYearMonth: 203105 });
+    db().seed("users/captain/private/age", { adultYearMonth: 203001 });
+  }
+
+  it("an account that held the record becomes a child by the confirmation and has no record afterwards", async () => {
+    seedUnmarkedKidWithAgeRecord();
+    const { familyId } = await childAwaiting();
+    expect(db().store.has("users/kid/private/age")).toBe(true);
+
+    const outcome = await confirmGuardianConsent(db(), { familyId, childUserId: "kid" });
+
+    expect(outcome.committed).toBe(true);
+    expect(db().store.get("users/kid")?.isChildAccount).toBe(true);
+    expect(db().store.has("users/kid/private/age")).toBe(false);
+    expect(db().store.get("users/captain/private/age")).toEqual({ adultYearMonth: 203001 });
+  });
+
+  it("a failing delete does not fail the confirmation", async () => {
+    seedUnmarkedKidWithAgeRecord();
+    const { familyId } = await childAwaiting();
+    const originalDelete = FakeDocumentRef.prototype.delete;
+    const spy = vi
+      .spyOn(FakeDocumentRef.prototype, "delete")
+      .mockImplementation(async function (this: FakeDocumentRef) {
+        if (this.path === "users/kid/private/age") throw new Error("simulated delete failure");
+        return originalDelete.call(this);
+      });
+    try {
+      const outcome = await confirmGuardianConsent(db(), { familyId, childUserId: "kid" });
+
+      expect(outcome.committed).toBe(true);
+      expect(db().store.get("users/kid")?.isChildAccount).toBe(true);
+      expect(db().store.get("users/kid")?.activeFamilyId).toBe(familyId);
+      expect(db().store.get(`families/${familyId}/members/kid`)?.isChild).toBe(true);
+      expect(spy.mock.contexts.some((ref) => (ref as FakeDocumentRef).path === "users/kid/private/age")).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -28,6 +28,15 @@ import { FakeDocumentSnapshot, type FakeFirestore } from "./testSupport/fakeFire
 import { createFamily, respondToFamilyInvite_UserStep } from "./family";
 import { cancelTripInvite, respondToTripInvite } from "./tripInvites";
 import {
+  ADULT_YEAR_MONTH_INVALID_REASON,
+  AGE_GROUP_INVALID_REASON,
+  FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON,
+  MEMBER_IS_CHILD_REASON,
+  MEMBER_NOT_CHILD_REASON,
+  MEMBER_NOT_TEEN_REASON,
+  TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
+  TEEN_CLEAR_REASON_REQUIRED_REASON,
+  TEEN_SOURCE_INVALID_REASON,
   ALREADY_FRIENDS_REASON,
   ALREADY_IN_FAMILY_REASON,
   CALLABLE_REFUSAL_REASONS,
@@ -88,8 +97,25 @@ describe("the reason list", () => {
         TRIP_INVITE_ALREADY_PARTICIPANT_REASON,
         TRIP_INVITE_FAMILY_ONLY_REASON,
         USER_NAME_TAKEN_REASON,
+        // SRS L125: the teen group's refusals (pinned against the calls in teenAgeGroup.test.ts).
+        ADULT_YEAR_MONTH_INVALID_REASON,
+        TEEN_SOURCE_INVALID_REASON,
+        AGE_GROUP_INVALID_REASON,
+        MEMBER_IS_CHILD_REASON,
+        MEMBER_NOT_TEEN_REASON,
+        TEEN_CLEAR_REASON_REQUIRED_REASON,
+        TEEN_CLEAR_EVIDENCE_REQUIRED_REASON,
+        FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON,
+        MEMBER_NOT_CHILD_REASON,
       ].sort()
     );
+  });
+
+  it("the teen twins are not the child reasons", () => {
+    expect(TEEN_CLEAR_EVIDENCE_REQUIRED_REASON).toBe("teen_clear_evidence_required");
+    expect(TEEN_CLEAR_EVIDENCE_REQUIRED_REASON).not.toBe("child_clear_evidence_required");
+    expect(FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON).toBe("family_too_new_for_teen_clear");
+    expect(FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON).not.toBe("family_too_new_for_child_clear");
   });
 
   it("the send-path family-only reason is not the accept path's", () => {

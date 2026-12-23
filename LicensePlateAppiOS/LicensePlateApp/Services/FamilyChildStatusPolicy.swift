@@ -167,11 +167,30 @@ struct ChildCorrectionDraft: Equatable, Sendable {
 /// Per-request draft of the approval-time child declaration.
 struct ChildApprovalDraft: Equatable, Sendable {
     /// `nil` = the manager has not answered. For `.notChild` targets the UI seeds
-    /// `false` (the toggle is simply off); for sticky/unknown targets it stays `nil`
-    /// until the manager chooses.
+    /// `false` (no answer: the age group they have stays); for sticky/unknown targets it
+    /// stays `nil` until the manager chooses.
     var isChild: Bool?
     var consent = ChildConsentDraft()
     var correction = ChildCorrectionDraft()
+    /// SRS L125 v2: with `isChild == false`, the group chosen ("A teen" / "An adult"), or
+    /// nil: the seeded no-answer of a requester who is not a child, or today's "not a child"
+    /// (an adult) for a child requester.
+    var nonChildGroup: ApprovalNonChildGroup?
+    /// SRS L125 v2: "When they turn 18" (YYYYMM), asked with "A teen".
+    var teenAdultYearMonth: Int?
+    /// SRS L125 v2: a teen requester set as an adult: a reason and both boxes.
+    var teenCorrection = TeenCorrectionDraft()
+
+    /// The answer the three-choice card shows as chosen.
+    func selectedChoice(state: ChildApprovalTargetState) -> MemberAgeGroupChoice? {
+        switch isChild {
+        case .some(true): return .child
+        case .some(false):
+            if let nonChildGroup { return nonChildGroup == .teen ? .teen : .adult }
+            return state.requiresExplicitDeclaration ? .adult : nil
+        case .none: return nil
+        }
+    }
 
     static func initial(for state: ChildApprovalTargetState) -> ChildApprovalDraft {
         ChildApprovalDraft(isChild: state.requiresExplicitDeclaration ? nil : false)
@@ -214,17 +233,30 @@ enum ChildApprovalPolicy {
     /// `FamilyPendingApprovalsViewModel` re-resolves the row to `.alreadyChild` (SRS L102: on
     /// `details.reason` child_clear_evidence_required), which then shows the block on the second
     /// pass, or, while `allowsClearAtApproval` is off, leaves only "Yes, under 13" or Decline.
-    static func canApprove(state: ChildApprovalTargetState, draft: ChildApprovalDraft) -> Bool {
-        canApprove(state: state, draft: draft, allowsClearAtApproval: allowsClearAtApproval)
+    static func canApprove(
+        state: ChildApprovalTargetState,
+        draft: ChildApprovalDraft,
+        requesterIsTeen: Bool = false,
+        currentYearMonth: Int = TeenDeclarationPolicy.currentYearMonth()
+    ) -> Bool {
+        canApprove(
+            state: state,
+            draft: draft,
+            allowsClearAtApproval: allowsClearAtApproval,
+            requesterIsTeen: requesterIsTeen,
+            currentYearMonth: currentYearMonth
+        )
     }
 
     static func canApprove(
         state: ChildApprovalTargetState,
         draft: ChildApprovalDraft,
-        allowsClearAtApproval: Bool
+        allowsClearAtApproval: Bool,
+        requesterIsTeen: Bool = false,
+        currentYearMonth: Int = TeenDeclarationPolicy.currentYearMonth()
     ) -> Bool {
         guard let isChild = draft.isChild else {
-            return !state.requiresExplicitDeclaration
+            return isAnswerOptional(state: state, requesterIsTeen: requesterIsTeen)
         }
         if isChild {
             return draft.consent.isComplete
@@ -234,11 +266,89 @@ enum ChildApprovalPolicy {
         guard canChooseNotChild(state: state, allowsClearAtApproval: allowsClearAtApproval) else {
             return false
         }
-        return showsCorrectionBlock(
-            state: state,
-            draft: draft,
-            allowsClearAtApproval: allowsClearAtApproval
-        ) ? draft.correction.isComplete : true
+        if showsCorrectionBlock(state: state, draft: draft, allowsClearAtApproval: allowsClearAtApproval),
+           !draft.correction.isComplete {
+            return false
+        }
+        // SRS L125 v2 (owner 2026-12-23: "work the same as a child"): a Wayfinder
+        // requester's answer is required, as a child's is; the seeded "no answer" does not
+        // approve.
+        if requesterGroup(state: state, requesterIsTeen: requesterIsTeen) == .teen, draft.nonChildGroup == nil {
+            return false
+        }
+        // SRS L125 v2: "A teen" needs the month; a teen set as an adult needs its reason
+        // and both boxes.
+        if showsTeenMonthPicker(state: state, requesterIsTeen: requesterIsTeen, draft: draft),
+           !TeenAdultYearMonthOptions.isValid(draft.teenAdultYearMonth, currentYearMonth: currentYearMonth) {
+            return false
+        }
+        if showsTeenCorrectionBlock(state: state, requesterIsTeen: requesterIsTeen, draft: draft),
+           !draft.teenCorrection.isComplete {
+            return false
+        }
+        return true
+    }
+
+    // MARK: SRS L125 v2: "Is this member a child, a teen, or an adult?"
+
+    /// The requester's present group: the fresh child read (child wins), then the pending
+    /// row's `requesterIsTeen` (a teen also when the child flag could not be read: the
+    /// server keeps the teen group unless "An adult" carries the teen evidence). An
+    /// unreadable flag without the teen mark is `nil` (treated as a child: the answer is
+    /// required).
+    static func requesterGroup(state: ChildApprovalTargetState, requesterIsTeen: Bool) -> FamilyMemberAgeGroup? {
+        switch state {
+        case .alreadyChild: return .child
+        case .unknown: return requesterIsTeen ? .teen : nil
+        case .notChild: return requesterIsTeen ? .teen : .adult
+        }
+    }
+
+    /// The answers offered. A child, Wayfinder (owner 2026-12-23: "the same as a child") or
+    /// unreadable requester gets all three: their own group is the answer that keeps it (for
+    /// a Wayfinder, "A Wayfinder" sends no change and asks no month). An adult requester is
+    /// not offered "An adult": no answer keeps it. With `allowsClearAtApproval` off, a child
+    /// requester's "A teen" and "An adult" stay on screen but cannot be chosen: `canChoose`.
+    static func offeredChoices(state: ChildApprovalTargetState, requesterIsTeen: Bool) -> [MemberAgeGroupChoice] {
+        switch requesterGroup(state: state, requesterIsTeen: requesterIsTeen) {
+        case .adult: return [.child, .teen]
+        case .teen, .child, nil: return MemberAgeGroupChoice.allCases
+        }
+    }
+
+    /// Whether an offered answer may be chosen (SRS L102's switch, for a child requester).
+    static func canChoose(_ choice: MemberAgeGroupChoice, state: ChildApprovalTargetState) -> Bool {
+        choice == .child || canChooseNotChild(state: state)
+    }
+
+    /// Only an adult requester's answer is optional: no answer keeps them an adult. A
+    /// Wayfinder requester answers, as a child requester does (owner 2026-12-23: "the same
+    /// as a child"), and so does one whose child flag could not be read but whose pending row
+    /// says Wayfinder (the server marks only a requester who is not a child; if it refuses,
+    /// the row is read again).
+    static func isAnswerOptional(state: ChildApprovalTargetState, requesterIsTeen: Bool) -> Bool {
+        requesterGroup(state: state, requesterIsTeen: requesterIsTeen) == .adult
+    }
+
+    /// "When they turn 18" is asked with "A teen", except for a Wayfinder requester: for
+    /// them "A Wayfinder" keeps the group and the month the server holds.
+    static func showsTeenMonthPicker(
+        state: ChildApprovalTargetState,
+        requesterIsTeen: Bool,
+        draft: ChildApprovalDraft
+    ) -> Bool {
+        draft.isChild == false && draft.nonChildGroup == .teen
+            && requesterGroup(state: state, requesterIsTeen: requesterIsTeen) != .teen
+    }
+
+    /// A teen requester set as an adult: a reason and both boxes.
+    static func showsTeenCorrectionBlock(
+        state: ChildApprovalTargetState,
+        requesterIsTeen: Bool,
+        draft: ChildApprovalDraft
+    ) -> Bool {
+        requesterGroup(state: state, requesterIsTeen: requesterIsTeen) == .teen
+            && draft.isChild == false && draft.nonChildGroup == .adult
     }
 
     /// Whether the consent block is shown (the manager said "yes, a child").
@@ -261,6 +371,100 @@ enum ChildApprovalPolicy {
         allowsClearAtApproval: Bool
     ) -> Bool {
         allowsClearAtApproval && state == .alreadyChild && draft.isChild == false
+    }
+}
+
+// MARK: - SRS L125 v2: the teen group, set the way a child is set
+
+/// The three answers to "Is this member a child, a teen, or an adult?".
+enum MemberAgeGroupChoice: String, CaseIterable, Identifiable, Sendable {
+    case child, teen, adult
+
+    var id: String { rawValue }
+
+    var localizedTitle: String { "family.age_group.choice.\(rawValue)".localized }
+}
+
+/// The group sent as `ageGroup` (a child is set with `isChild`).
+enum ApprovalNonChildGroup: String, Equatable, Sendable {
+    case teen, adult
+}
+
+/// A family member's present group. The child flag wins over the teen copy.
+enum FamilyMemberAgeGroup: String, Equatable, Sendable {
+    case child, teen, adult
+
+    static func of(isChild: Bool, isTeen: Bool) -> FamilyMemberAgeGroup {
+        if isChild { return .child }
+        return isTeen ? .teen : .adult
+    }
+}
+
+/// The only reasons a parent may set a teen as an adult. Raw values match
+/// `TEEN_STATUS_CORRECTION_REASONS` in `childAccountCore.ts`.
+enum TeenStatusCorrectionReason: String, CaseIterable, Identifiable, Sendable {
+    case flagSetInError = "flag_set_in_error"
+    case teenTurned18 = "teen_turned_18"
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .flagSetInError: return "family.child.correction_reason.flag_set_in_error".localized
+        case .teenTurned18: return "family.teen.correction_reason.teen_turned_18".localized
+        }
+    }
+}
+
+/// A teen requester set as an adult on approval: the same evidence a child's clear carries.
+struct TeenCorrectionDraft: Equatable, Sendable {
+    var reason: TeenStatusCorrectionReason?
+    var statusAcknowledged: Bool = false
+    var guardianAffirmed: Bool = false
+
+    var isComplete: Bool {
+        reason != nil && statusAcknowledged && guardianAffirmed
+    }
+}
+
+/// "Set as a teen" and a teen's "Set as an adult" in the family settings. A child's "Set as
+/// an adult" is the child correction (`setChildStatus` with `isChild: false`); "Mark as a
+/// child" is the child consent (`isChild: true`).
+enum FamilyAgeGroupChange: Equatable, Sendable {
+    case childToTeen(reason: ChildStatusCorrectionReason, adultYearMonth: Int)
+    case setTeen(adultYearMonth: Int)
+    case teenToAdult(reason: TeenStatusCorrectionReason)
+}
+
+/// The age-group controls offered for a member, by present group, never offering it.
+enum FamilyAgeGroupControl: String, Equatable, Sendable {
+    case markAsChild, setAsTeen, setAsAdult
+}
+
+enum FamilyAgeGroupControlPolicy {
+    static func controls(for group: FamilyMemberAgeGroup) -> [FamilyAgeGroupControl] {
+        switch group {
+        case .child: return [.setAsTeen, .setAsAdult]
+        case .teen: return [.markAsChild, .setAsAdult]
+        case .adult: return [.markAsChild, .setAsTeen]
+        }
+    }
+}
+
+/// "When they turn 18": mirrors the server's `isValidAdultYearMonth` (a month of 1 to 12,
+/// this month or later, at most six years ahead by year).
+enum TeenAdultYearMonthOptions {
+    static let maxYearsAhead = 6
+
+    static func yearOptions(currentYear: Int) -> [Int] {
+        Array(currentYear...(currentYear + maxYearsAhead))
+    }
+
+    static func isValid(_ yearMonth: Int?, currentYearMonth: Int) -> Bool {
+        guard let yearMonth else { return false }
+        let month = yearMonth % 100
+        guard (1...12).contains(month) else { return false }
+        return yearMonth >= currentYearMonth && yearMonth / 100 <= currentYearMonth / 100 + maxYearsAhead
     }
 }
 
@@ -357,6 +561,30 @@ enum FamilyChildStatusPayload {
         ]
     }
 
+    /// SRS L125 v2: `setFamilyMemberChildStatus` with `ageGroup` — "Set as a teen" (for a
+    /// child: the child correction with the teen record) and "Set as an adult" for a teen.
+    static func ageGroupChange(
+        familyId: String,
+        memberUserId: String,
+        change: FamilyAgeGroupChange
+    ) -> [String: Any] {
+        var payload: [String: Any] = ["familyId": familyId, "memberId": memberUserId]
+        switch change {
+        case let .childToTeen(reason, adultYearMonth):
+            payload["isChild"] = false
+            payload["correctionReason"] = reason.rawValue
+            payload["ageGroup"] = ApprovalNonChildGroup.teen.rawValue
+            payload["adultYearMonth"] = adultYearMonth
+        case let .setTeen(adultYearMonth):
+            payload["ageGroup"] = ApprovalNonChildGroup.teen.rawValue
+            payload["adultYearMonth"] = adultYearMonth
+        case let .teenToAdult(reason):
+            payload["ageGroup"] = ApprovalNonChildGroup.adult.rawValue
+            payload["correctionReason"] = reason.rawValue
+        }
+        return payload
+    }
+
     /// `requestChildDataDeletion` (FR-30).
     static func requestChildDataDeletion(familyId: String, childUserId: String) -> [String: Any] {
         ["familyId": familyId, "childUserId": childUserId]
@@ -392,14 +620,29 @@ enum FamilyChildStatusPayload {
         }
         payload["isChild"] = isChild
         guard isChild else {
+            // SRS L125 v2: "A teen" names the group and the month, for any requester.
+            if declaration.nonChildGroup == .teen, let month = declaration.teenAdultYearMonth {
+                payload["ageGroup"] = ApprovalNonChildGroup.teen.rawValue
+                payload["adultYearMonth"] = month
+            }
             // FR-66(b): a clear now carries the same evidence a capture does. Sent only when
             // the manager actually completed the correction block — for an unflagged target
             // the server treats `isChild: false` as a plain approval and reads none of this.
-            guard declaration.correction.isComplete,
-                  let reason = declaration.correction.reason else { return payload }
-            payload["correctionReason"] = reason.rawValue
-            payload["consentAcknowledged"] = declaration.correction.statusAcknowledged
-            payload["guardianAffirmed"] = declaration.correction.guardianAffirmed
+            if declaration.correction.isComplete, let reason = declaration.correction.reason {
+                payload["correctionReason"] = reason.rawValue
+                payload["consentAcknowledged"] = declaration.correction.statusAcknowledged
+                payload["guardianAffirmed"] = declaration.correction.guardianAffirmed
+                return payload
+            }
+            // SRS L125 v2: a teen requester set as an adult carries the teen reason and the
+            // same two acknowledgements (the teen block is shown only for a teen requester).
+            if declaration.nonChildGroup == .adult, declaration.teenCorrection.isComplete,
+               let reason = declaration.teenCorrection.reason {
+                payload["ageGroup"] = ApprovalNonChildGroup.adult.rawValue
+                payload["correctionReason"] = reason.rawValue
+                payload["consentAcknowledged"] = declaration.teenCorrection.statusAcknowledged
+                payload["guardianAffirmed"] = declaration.teenCorrection.guardianAffirmed
+            }
             return payload
         }
         payload["consentAcknowledged"] = declaration.consent.consentAcknowledged
@@ -460,6 +703,9 @@ protocol FamilyChildStatusManaging: AnyObject {
         correctionReason: ChildStatusCorrectionReason?,
         expectedAgeOutYearMonth: Int?
     ) async throws
+
+    /// SRS L125 v2: "Set as a teen" / a teen's "Set as an adult".
+    func setAgeGroup(familyId: String, memberUserId: String, change: FamilyAgeGroupChange) async throws
 
     func requestChildDataDeletion(familyId: String, childUserId: String) async throws
 
@@ -540,6 +786,41 @@ enum FamilyChildApprovalRejection {
             return false
         }
         return details["reason"] as? String == childClearEvidenceRequiredReason
+    }
+
+    /// SRS L125 v2: the teen twins of the two approval refusals above
+    /// (`TEEN_CLEAR_EVIDENCE_REQUIRED_REASON`, `FAMILY_TOO_NEW_FOR_TEEN_CLEAR_REASON`).
+    static let teenClearEvidenceRequiredReason = "teen_clear_evidence_required"
+    static let familyTooNewForTeenClearReason = "family_too_new_for_teen_clear"
+
+    static func isFamilyTooNewForTeenClear(_ error: Error) -> Bool {
+        failedPreconditionReason(error) == familyTooNewForTeenClearReason
+    }
+
+    /// SRS L125 v2: the teen refusals the family screens can get. Their sentences live in
+    /// the app's one reason table (`CallableServerErrorText.reasonMessageKeys`, pinned to the
+    /// server's list by `CallableRefusalReasonParityTests`); one sentence per reason.
+    static let teenRefusalReasons: Set<String> = [
+        "adult_year_month_invalid",
+        "age_group_invalid",
+        "member_is_child",
+        "member_not_teen",
+        // The child correction ("Set as an adult" / "Set as a teen" for a child) sent for a
+        // member who is not a child any more.
+        "member_not_child",
+        "teen_clear_reason_required",
+        teenClearEvidenceRequiredReason,
+        familyTooNewForTeenClearReason,
+    ]
+
+    /// The sentence key for a teen refusal; nil for any other error (the callers' by-code
+    /// sentences apply).
+    static func teenRefusalMessageKey(_ error: Error) -> String? {
+        let nsError = error as NSError
+        guard nsError.domain == FunctionsErrorDomain,
+              let reason = CallableServerErrorText.reason(of: error),
+              teenRefusalReasons.contains(reason) else { return nil }
+        return CallableServerErrorText.reasonMessageKeys[reason]
     }
 
     static func isMissingExplicitChildDeclaration(_ error: Error) -> Bool {

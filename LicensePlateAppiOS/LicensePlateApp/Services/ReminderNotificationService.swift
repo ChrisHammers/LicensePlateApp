@@ -11,6 +11,12 @@ import UserNotifications
 protocol LocalNotificationScheduling {
     func add(_ request: UNNotificationRequest) async throws
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    /// SRS L125: the identifiers still pending, so reminders an earlier run scheduled can go.
+    func pendingNotificationRequests() async -> [UNNotificationRequest]
+}
+
+extension LocalNotificationScheduling {
+    func pendingNotificationRequests() async -> [UNNotificationRequest] { [] }
 }
 
 extension UNUserNotificationCenter: LocalNotificationScheduling {}
@@ -49,6 +55,10 @@ final class ReminderNotificationService {
         AnalyticsService.shared.log(.notificationEligibilityChecked(kind: eligibility.kind.rawValue, eligible: eligibility.isEligible))
         guard eligibility.isEligible else {
             AnalyticsService.shared.log(.reminderCancelled(sessionId: sessionId.uuidString, reason: eligibility.denialReason ?? "not_eligible"))
+            // SRS L125: a refused reminder also loses the one already pending (a teen's
+            // block begins after it was scheduled).
+            scheduler.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier(sessionId: sessionId)])
+            scheduledSessionIds.remove(sessionId)
             return
         }
 
@@ -89,6 +99,20 @@ final class ReminderNotificationService {
         }
         scheduledSessionIds.removeAll()
     }
+
+    /// SRS L125: every pending inactive-trip reminder goes, also one an earlier run of the
+    /// app scheduled (not in `scheduledSessionIds`).
+    func removeAllPendingReminders(reason: String) async {
+        cancelAllReminders(reason: reason)
+        let stale = await scheduler.pendingNotificationRequests()
+            .map(\.identifier)
+            .filter { $0.hasPrefix(Self.reminderIdentifierPrefix) }
+        if !stale.isEmpty {
+            scheduler.removePendingNotificationRequests(withIdentifiers: stale)
+        }
+    }
+
+    private static let reminderIdentifierPrefix = "inactive-trip-"
 
     private func reminderIdentifier(sessionId: UUID) -> String {
         "inactive-trip-\(sessionId.uuidString)"

@@ -7,17 +7,33 @@
 //  Apple is asked only on iOS 26.2 or later, and only where Apple says an age law applies
 //  to this person. Nothing Apple returns is stored, sent to a server or logged.
 //
+//  SRS L125 (owner 2026-12-21: "if apple says otherwise, we go with apple"): Apple is asked
+//  with three lines (the consent age of the home place, 16 and the adult age) and its answer
+//  is reduced to a band.
+//
 
 import DeclaredAgeRange
 import Foundation
 import UIKit
 
+/// SRS L125: what Apple says about the person, against the lines of their home place.
+enum AppleAgeBand: Equatable {
+    /// Younger than the consent age of the place.
+    case youngerThanConsentAge
+    /// At or above the consent age and younger than the adult age, with both ends of Apple's
+    /// range: the age screen compares the upper end with the pick and takes the cautious teen
+    /// month from the lower end.
+    case teen(lowerBound: Int, upperBound: Int)
+    /// The adult age or older.
+    case adult
+}
+
 /// Asks Apple about the person's age, for the age screen.
 protocol AppleAgeChecking {
-    /// `true`: an age law applies to this person and Apple says they are younger than
-    /// `ageLine`. `false`: Apple says they are not. `nil`: Apple gave no answer (an older
-    /// iOS, no age law applies here, the person declined, an error, no answer in time).
-    func isYoungerThan(_ ageLine: Int) async -> Bool?
+    /// The band Apple's range falls in, where an age law applies to this person. `nil`:
+    /// Apple gave no answer (an older iOS, no age law applies here, the person declined, an
+    /// error, no answer in time, or a range that spans a line).
+    func ageBand(consentAge: Int, adultAge: Int) async -> AppleAgeBand?
 }
 
 /// The real check. On an iOS older than 26.2 it answers `nil` without touching Apple's
@@ -28,7 +44,7 @@ struct AppleAgeRangeChecker: AppleAgeChecking {
     /// the age and the player's own answer decides.
     static let eligibilityTimeLimit: Duration = .seconds(5)
 
-    func isYoungerThan(_ ageLine: Int) async -> Bool? {
+    func ageBand(consentAge: Int, adultAge: Int) async -> AppleAgeBand? {
         guard #available(iOS 26.2, *) else { return nil }
         // Apple's framework does not exist for an iPad app running on Apple Vision Pro.
         if ProcessInfo.processInfo.isiOSAppOnVision { return nil }
@@ -38,18 +54,28 @@ struct AppleAgeRangeChecker: AppleAgeChecking {
         guard anAgeLawApplies == true else { return nil }
         // No limit here: Apple may show its own sheet, and the person takes the time they
         // need on it. That sheet always ends with an answer, a decline or an error.
-        return await DeclaredAgeRangeBridge.isYoungerThan(ageLine)
+        return await DeclaredAgeRangeBridge.ageBand(consentAge: consentAge, adultAge: adultAge)
     }
 }
 
 /// How Apple's age range is read against the app's age line.
 enum AppleAgeRangeReading {
-    /// Apple returns a range, either end of which may be missing. Younger: the range ends
-    /// below the line. Not younger: the range starts at the line or above. Anything else
-    /// (no ends, or a range that spans the line) is no answer.
-    static func isYounger(than ageLine: Int, lowerBound: Int?, upperBound: Int?) -> Bool? {
-        if let upperBound, upperBound < ageLine { return true }
-        if let lowerBound, lowerBound >= ageLine { return false }
+    /// SRS L125: the lines Apple is asked with, lowest first: the consent age, 16 and the
+    /// adult age (13, 16, 18; Quebec 14, 16, 18). A line that repeats is asked once.
+    static func ageGates(consentAge: Int, adultAge: Int) -> [Int] {
+        Array(Set([consentAge, 16, adultAge])).sorted()
+    }
+
+    /// Apple returns a range, either end of which may be missing; the upper end is the
+    /// oldest age in the range. Younger: the range ends below the consent age. Adult: it
+    /// starts at the adult age or above. Teen: it lies wholly between the two. Anything else
+    /// (no ends, or a range that spans the consent age or the adult age) is no answer.
+    static func band(consentAge: Int, adultAge: Int, lowerBound: Int?, upperBound: Int?) -> AppleAgeBand? {
+        if let upperBound, upperBound < consentAge { return .youngerThanConsentAge }
+        if let lowerBound, lowerBound >= adultAge { return .adult }
+        if let lowerBound, let upperBound, lowerBound >= consentAge, upperBound < adultAge {
+            return .teen(lowerBound: lowerBound, upperBound: upperBound)
+        }
         return nil
     }
 }
@@ -97,14 +123,22 @@ private enum DeclaredAgeRangeBridge {
         try? await AgeRangeService.shared.isEligibleForAgeFeatures
     }
 
-    static func isYoungerThan(_ ageLine: Int) async -> Bool? {
+    static func ageBand(consentAge: Int, adultAge: Int) async -> AppleAgeBand? {
         do {
             guard let presenter = topViewController() else { return nil }
-            let response = try await AgeRangeService.shared.requestAgeRange(ageGates: ageLine, in: presenter)
+            let gates = AppleAgeRangeReading.ageGates(consentAge: consentAge, adultAge: adultAge)
+            guard let first = gates.first else { return nil }
+            let response = try await AgeRangeService.shared.requestAgeRange(
+                ageGates: first,
+                gates.count > 1 ? gates[1] : nil,
+                gates.count > 2 ? gates[2] : nil,
+                in: presenter
+            )
             switch response {
             case .sharing(let range):
-                return AppleAgeRangeReading.isYounger(
-                    than: ageLine,
+                return AppleAgeRangeReading.band(
+                    consentAge: consentAge,
+                    adultAge: adultAge,
                     lowerBound: range.lowerBound,
                     upperBound: range.upperBound
                 )

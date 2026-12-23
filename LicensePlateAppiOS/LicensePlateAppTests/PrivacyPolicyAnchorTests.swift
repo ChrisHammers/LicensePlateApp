@@ -67,11 +67,11 @@ struct PrivacyPolicyAnchorTests {
         // 2026-12-11: section 9 gained the uses of crash reports and the install identifier
         // and how they are kept from other uses (SRS C13); the date moved with it.
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "en")
-            == "Last updated: December 20, 2026")
+            == "Last updated: December 23, 2026")
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "es")
-            == "Última actualización: 20 de diciembre de 2026")
+            == "Última actualización: 23 de diciembre de 2026")
         #expect(try ConsentTextBundles.value(for: PrivacyView.lastUpdatedKey, language: "fr")
-            == "Dernière mise à jour : 20 décembre 2026")
+            == "Dernière mise à jour : 23 décembre 2026")
     }
 
     /// The Terms print the same date as the website's Terms page: December 20, 2026.

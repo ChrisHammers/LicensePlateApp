@@ -284,7 +284,9 @@ struct QuickSoloStartView: View {
                     (
                         category: AgeGateStore.shared.category,
                         ageOutYearMonth: AgeGateStore.shared.ageOutYearMonth,
-                        homeRegionId: AgeGateStore.shared.homeRegionId
+                        homeRegionId: AgeGateStore.shared.homeRegionId,
+                        adultYearMonth: AgeGateStore.shared.adultYearMonth,
+                        adultYearMonthSource: AgeGateStore.shared.adultYearMonthSource
                     )
                 }
                 try? await authService.signOut()
@@ -294,7 +296,9 @@ struct QuickSoloStartView: View {
                         AgeGateStore.shared.recordAnswer(
                             category,
                             ageOutYearMonth: ageAnswer.ageOutYearMonth,
-                            homeRegionId: ageAnswer.homeRegionId
+                            homeRegionId: ageAnswer.homeRegionId,
+                            adultYearMonth: ageAnswer.adultYearMonth,
+                            adultYearMonthSource: ageAnswer.adultYearMonthSource
                         )
                     }
                 }

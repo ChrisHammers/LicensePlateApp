@@ -75,6 +75,7 @@ import {
   JOIN_REQUEST_PENDING_STATUS,
   PENDING_FAMILY_REQUEST_FIELD,
   PENDING_REQUEST_IDENTITY_FIELDS,
+  PENDING_REQUESTER_IS_TEEN_FIELD,
 } from "./familyJoinRequestIntegrity";
 
 type Firestore = admin.firestore.Firestore;
@@ -87,10 +88,16 @@ type Firestore = admin.firestore.Firestore;
  * `pending` / `awaiting_guardian` rows and `pending` invites — so every write that takes
  * a row or an invite out of those states spreads this into the same update. The uid and
  * the FR-66 lineage fields stay; only the display identity goes.
+ *
+ * SRS L125: the row's `requesterIsTeen` goes in the same update (data minimisation; it served
+ * only the decision). An invite never carries it; deleting a missing field changes nothing.
  */
 export function pendingRequestIdentityRemoval(): Record<string, admin.firestore.FieldValue> {
   return Object.fromEntries(
-    PENDING_REQUEST_IDENTITY_FIELDS.map((field) => [field, admin.firestore.FieldValue.delete()])
+    [...PENDING_REQUEST_IDENTITY_FIELDS, PENDING_REQUESTER_IS_TEEN_FIELD].map((field) => [
+      field,
+      admin.firestore.FieldValue.delete(),
+    ])
   );
 }
 
