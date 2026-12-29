@@ -279,10 +279,10 @@ private struct PopupDemo: View {
     var body: some View {
         VStack(spacing: 14) {
             Button("Rank Up") {
-                rewards.show(.rankUp(ProgressionCatalogProjection.rankLadder(from: .bundledDefault).ranks[6]))
+                rewards.show(.rankUp(ProgressionCatalogProjection.rankLadder(from: ProgressionCatalogLoader.loadBundled()).ranks[6]))
             }
             Button("Milestone") {
-                let achievements = ProgressionCatalogProjection.achievements(from: .bundledDefault)
+                let achievements = ProgressionCatalogProjection.achievements(from: ProgressionCatalogLoader.loadBundled())
                 if let coastToCoast = achievements.first(where: { $0.id == "coast_to_coast" }) {
                     rewards.show(.achievement(coastToCoast))
                 }
@@ -291,9 +291,9 @@ private struct PopupDemo: View {
                                                         detail: "New explorers license skin unlocked.".localized,
                                                         icon: "sparkles", rarity: .epic)) }
             Button("Queue all 3") {
-                let ladder = ProgressionCatalogProjection.rankLadder(from: .bundledDefault)
+                let ladder = ProgressionCatalogProjection.rankLadder(from: ProgressionCatalogLoader.loadBundled())
                 rewards.show(.rankUp(ladder.ranks[6]))
-                if let achievement = ProgressionCatalogProjection.achievements(from: .bundledDefault)
+                if let achievement = ProgressionCatalogProjection.achievements(from: ProgressionCatalogLoader.loadBundled())
                     .first(where: { $0.id == "coast_to_coast" }) {
                     rewards.show(.achievement(achievement))
                 }

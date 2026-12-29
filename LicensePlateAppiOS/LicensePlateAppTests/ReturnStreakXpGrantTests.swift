@@ -78,7 +78,7 @@ struct ReturnStreakXpGrantTests {
         let rows = try ledger.ledgerEvents(userId: "u1")
         #expect(rows.count == 1)
         #expect(rows[0].reasonCode == .returnStreakDaily)
-        #expect(rows[0].xpDelta == ProgressionCatalog.bundledDefault.xpToastGroup(id: "return_streak")?.xpReward)
+        #expect(rows[0].xpDelta == ProgressionCatalog.bundledFile.xpToastGroup(id: "return_streak")?.xpReward)
         #expect(rows[0].metadata?[XpLedgerMetadataKey.returnStreakDayCount] == "2")
 
         let duplicate = service.recordQualifyingFindIfNeeded(userId: "u1")

@@ -111,7 +111,7 @@ struct XpGainToastServiceTests {
     /// naming the plate its scope carries; a key with no plate falls back to the existing generic
     /// "XP earned" title rather than a raw "Discovered %@".
     @Test func mapperMapsABaseDiscoveryGrantToTheDiscoveryLineNamingThePlate() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let named = UserXpGrant(
             grantId: "remote-discovery",
             amount: 10,
@@ -143,7 +143,7 @@ struct XpGainToastServiceTests {
     }
 
     @Test func mapperIncludesAchievementRemoteGrant() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let grant = sampleGrant(
             grantId: "ach-grant",
             amount: 25,
@@ -156,7 +156,7 @@ struct XpGainToastServiceTests {
     }
 
     @Test func aggregatorCollapsesThreeDiscoveriesIntoOneLine() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let events = [
             XpGainToastIngestEvent(
                 sourceId: "ledger|1",
@@ -196,7 +196,7 @@ struct XpGainToastServiceTests {
     }
 
     @Test func aggregatorSummarizesAchievementsStreakAndDiscovery() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let events = [
             XpGainToastIngestEvent(
                 sourceId: "ledger|1",
@@ -404,7 +404,7 @@ struct XpGainToastServiceTests {
     /// Pins mapping that item 25 did not change but now relies on; it passes on the pre-item-25 code
     /// too, so it is not regression coverage for the item.
     @Test func serverDecidedCompletionGrantsMapToTheirOwnLines() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let expectedGroup: [(UserXpGrantReason, String, String)] = [
             (.competitiveFirstPlaceFinish, "competitive_place", "xp.toast.group.competitive_place.single"),
             (.competitiveSecondPlaceFinish, "competitive_place", "xp.toast.group.competitive_place.single"),
@@ -429,7 +429,7 @@ struct XpGainToastServiceTests {
     }
 
     @Test func rankBandBuilderComputesProgressSegments() {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let band = XpGainToastRankBandBuilder.build(
             totalXpBeforeBurst: 900,
             burstXpGained: 150,
@@ -443,7 +443,7 @@ struct XpGainToastServiceTests {
     }
 
     @Test func rankBandBuilderReturnsNilWhenRankProgressionDisabled() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         catalog.presentation.rankProgressionEnabled = false
         #expect(
             XpGainToastRankBandBuilder.build(
@@ -771,7 +771,7 @@ struct XpGainToastServiceTests {
         #expect(!XpGainToastEligibility.shouldToastRemoteGrant(legacy))
         #expect(XpGainToastSourceMapper.ingestEvent(
             from: legacy,
-            catalog: ProgressionCatalog.bundledDefault
+            catalog: ProgressionCatalog.bundledFile
         ) == nil)
     }
 

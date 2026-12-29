@@ -9,8 +9,14 @@ import Foundation
 
 enum ProgressionCatalogProjection {
 
+    /// Every active achievement, secret ones included (evaluation, celebration).
     static func achievements(from catalog: ProgressionCatalog) -> [Achievement] {
-        catalog.visibleAchievements.map { achievement(from: $0) }
+        catalog.activeAchievements.map { achievement(from: $0) }
+    }
+
+    /// For the list UI: a secret achievement appears only once it is earned.
+    static func listedAchievements(from catalog: ProgressionCatalog, earnedIds: Set<String>) -> [Achievement] {
+        catalog.listedAchievements(earnedIds: earnedIds).map { achievement(from: $0) }
     }
 
     static func achievement(from entry: ProgressionCatalogAchievement) -> Achievement {

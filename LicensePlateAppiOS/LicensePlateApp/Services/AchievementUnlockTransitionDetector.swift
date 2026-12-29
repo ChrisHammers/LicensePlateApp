@@ -63,7 +63,7 @@ enum AchievementProgressSnapshotBuilder {
             isFounder: entitlementService.entitlementState(for: user).hasTag("founder")
         )
         let computed = AchievementProgressResolver.statuses(
-            for: catalog.visibleAchievements,
+            for: catalog.activeAchievements,
             inputs: inputs
         )
         let mergedPersisted: [String: UserAchievementRecord]

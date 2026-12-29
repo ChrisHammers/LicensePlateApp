@@ -123,6 +123,6 @@ struct AchievementProgressSnapshotBuilderTests {
 }
 
 private final class FixedProgressionCatalogProvider: ProgressionCatalogProviding, @unchecked Sendable {
-    var current: ProgressionCatalog { .bundledDefault }
+    var current: ProgressionCatalog { .bundledFile }
     func refresh(presentationOverrideJSON: String?, xpToastOverrideJSON: String?) {}
 }

@@ -9,45 +9,185 @@ import Testing
 
 struct ProgressionCatalogTests {
 
-    @Test func fixtureDefaultEqualsBundledDefault() {
-        #expect(ProgressionCatalog.fixtureDefault == ProgressionCatalog.bundledDefault)
-    }
-
-    @Test func bundledDefaultRoundTripsThroughJSON() throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(ProgressionCatalog.bundledDefault)
-        let decoded = try #require(ProgressionCatalogLoader.decode(data))
-        #expect(decoded == ProgressionCatalog.bundledDefault)
-    }
-
-    @Test func loadBundledFromAppModuleBundle() {
-        let bundle = Bundle(for: RemoteConfigService.self)
-        let loaded = ProgressionCatalogLoader.loadBundled(bundle: bundle)
-        #expect(loaded == ProgressionCatalog.bundledDefault)
-    }
-
-    @Test func bundledCatalogMatchesShippedParityFixtures() throws {
-        let catalog = ProgressionCatalog.bundledDefault
-        #expect(catalog.achievements.count == ProgressionCatalogLegacyParity.achievementCount)
-        #expect(catalog.visibleAchievements.count == ProgressionCatalogLegacyParity.visibleAchievementCount)
-
-        for (id, expected) in ProgressionCatalogLegacyParity.achievementExpectations {
-            let entry = try #require(catalog.achievements.first { $0.id == id })
-            #expect(entry.goal == expected.goal)
-            #expect(entry.xpReward == expected.xpReward)
-            #expect(entry.icon == expected.icon)
-            #expect(entry.rarity.rawValue == expected.rarity)
-            #expect(entry.category.rawValue == expected.category)
+    /// The reason `decode` gives for refusing `data`; nil when it accepts it.
+    private func failureReason(_ data: Data) -> String? {
+        do {
+            _ = try ProgressionCatalogLoader.decode(data)
+            return nil
+        } catch {
+            return (error as? ProgressionCatalogLoadError)?.reason ?? "unexpected error: \(error)"
         }
-
-        let catalogThresholds = catalog.rankLadder.ranks.sorted(by: { $0.level < $1.level }).map(\.xpRequired)
-        #expect(catalogThresholds == ProgressionCatalogLegacyParity.rankXpThresholds)
-        #expect(catalog.rankLadder.ranks.count == ProgressionCatalogLegacyParity.rankCount)
     }
+
+    /// The shipped file as loose JSON, changed by `edit`, back to data.
+    private func shippedJSON(_ edit: (inout [String: Any]) -> Void) throws -> Data {
+        let url = try #require(Bundle(for: RemoteConfigService.self).url(
+            forResource: ProgressionCatalogLoader.bundledResourceName,
+            withExtension: ProgressionCatalogLoader.bundledResourceExtension
+        ))
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+        var root = try #require(object as? [String: Any])
+        edit(&root)
+        return try JSONSerialization.data(withJSONObject: root)
+    }
+
+    private func editFirstAchievement(_ key: String, _ value: Any) throws -> Data {
+        try shippedJSON { root in
+            var achievements = root["achievements"] as? [[String: Any]] ?? []
+            achievements[0][key] = value
+            root["achievements"] = achievements
+        }
+    }
+
+    // MARK: - The shipped file
+
+    @Test func bundledFileLoadsWithoutTheFallback() throws {
+        let catalog = try ProgressionCatalogLoader.loadBundledOrThrow(bundle: Bundle(for: RemoteConfigService.self))
+        #expect(!catalog.achievements.isEmpty)
+        #expect(catalog.rankLadder.ranks.count == 20)
+        #expect(catalog != ProgressionCatalog.bundledDefault)
+    }
+
+    @Test func bundledFileRoundTripsThroughJSON() throws {
+        let data = try JSONEncoder().encode(ProgressionCatalog.bundledFile)
+        #expect(try ProgressionCatalogLoader.decode(data) == ProgressionCatalog.bundledFile)
+    }
+
+    @Test func fallbackCatalogIsValid() {
+        #expect(ProgressionCatalogValidator.validate(.bundledDefault) == .valid)
+    }
+
+    @Test func everyCatalogTextExistsInAllThreeLanguages() throws {
+        let catalog = ProgressionCatalog.bundledFile
+        var keys: Set<String> = []
+        for achievement in catalog.achievements {
+            keys.formUnion([achievement.titleKey, achievement.detailKey])
+        }
+        for rank in catalog.rankLadder.ranks {
+            keys.insert(rank.titleKey)
+            keys.formUnion(rank.unlocks.map(\.titleKey))
+        }
+        for language in ConsentTextBundles.languages {
+            for key in keys.sorted() {
+                let value = try ConsentTextBundles.value(for: key, language: language)
+                #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(language) \(key)")
+            }
+        }
+    }
+
+    @Test func everyItemReferenceResolves() {
+        let catalog = ProgressionCatalog.bundledFile
+        var items: [ProgressionCatalogItemRef] = catalog.achievements.compactMap(\.item)
+        for rank in catalog.rankLadder.ranks {
+            items.append(contentsOf: rank.unlocks.compactMap(\.item))
+        }
+        #expect(!items.isEmpty)
+        for item in items {
+            #expect(ProgressionItemRegistry.exists(kind: item.kind, id: item.id), "\(item.kind.rawValue)/\(item.id)")
+        }
+    }
+
+    @Test func ladderIsConsecutiveAndStrictlyIncreasing() {
+        let ranks = ProgressionCatalog.bundledFile.rankLadder.ranks
+        #expect(ranks.map(\.level) == Array(1...ranks.count))
+        for (lower, higher) in zip(ranks, ranks.dropFirst()) {
+            #expect(lower.xpRequired < higher.xpRequired, "rank \(higher.level)")
+        }
+    }
+
+    // MARK: - A mistake is refused with its reason
+
+    @Test func decodeRejectsBrokenJSON() {
+        #expect(failureReason(Data("{ not json }".utf8)) == "decode_failed:")
+    }
+
+    @Test func decodeNamesAnUnknownEvaluator() throws {
+        let data = try editFirstAchievement("evaluator", "no_such_evaluator")
+        #expect(failureReason(data) == "decode_failed:achievements.0.evaluator")
+    }
+
+    @Test func decodeNamesAnUnknownUnlockKind() throws {
+        let data = try shippedJSON { root in
+            var ladder = root["rankLadder"] as? [String: Any] ?? [:]
+            var ranks = ladder["ranks"] as? [[String: Any]] ?? []
+            ranks[0]["unlocks"] = [["titleKey": "k", "icon": "star", "kind": "no_such_kind"]]
+            ladder["ranks"] = ranks
+            root["rankLadder"] = ladder
+        }
+        #expect(failureReason(data) == "decode_failed:rankLadder.ranks.0.unlocks.0.kind")
+    }
+
+    @Test func decodeNamesAnUnknownItemKind() throws {
+        let data = try editFirstAchievement("item", ["kind": "no_such_kind", "id": "carbon"])
+        #expect(failureReason(data) == "decode_failed:achievements.0.item.kind")
+    }
+
+    @Test func decodeRejectsAnItemIdThatDoesNotExist() throws {
+        let avatar = try editFirstAchievement("item", ["kind": "avatar", "id": "nope"])
+        #expect(failureReason(avatar) == "achievement_item_unknown:avatar/nope")
+        let style = try editFirstAchievement("item", ["kind": "license_style", "id": "nope"])
+        #expect(failureReason(style) == "achievement_item_unknown:license_style/nope")
+        let blank = try editFirstAchievement("item", ["kind": "ring", "id": " "])
+        #expect(failureReason(blank) == "achievement_item_id_empty")
+    }
+
+    @Test func validatorRejectsARankItemThatDoesNotExist() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.rankLadder.ranks[1].unlocks = [
+            ProgressionCatalogRankUnlock(
+                titleKey: "k", icon: "star", kind: .cosmetic,
+                item: ProgressionCatalogItemRef(kind: .licenseStyle, id: "nope")
+            )
+        ]
+        #expect(ProgressionCatalogValidator.validate(catalog)
+            == .invalid(reason: "rank_unlock_item_unknown:license_style/nope"))
+    }
+
+    @Test func validatorRejectsAnUnknownRegion() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.achievements[0].regionIds = ["us-ca", "us-zz"]
+        #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "achievement_region_unknown:us-zz"))
+        catalog.achievements[0].regionIds = ["us-ca"]
+        #expect(ProgressionCatalogValidator.validate(catalog) == .valid)
+    }
+
+    @Test func validatorRejectsEqualRankThresholds() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.rankLadder.ranks[4].xpRequired = catalog.rankLadder.ranks[3].xpRequired
+        #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "rank_xpRequired_not_increasing"))
+    }
+
+    @Test func validatorRejectsDuplicateRankLevels() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.rankLadder.ranks[4].level = catalog.rankLadder.ranks[3].level
+        #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "rank_duplicate_level"))
+    }
+
+    // MARK: - Hidden and secret
+
+    @Test func activeAchievementsExcludeHidden() {
+        let catalog = ProgressionCatalog.bundledFile
+        let activeIds = Set(catalog.activeAchievements.map(\.id))
+        #expect(activeIds == Set(catalog.achievements.filter { !$0.hidden }.map(\.id)))
+        #expect(!activeIds.contains("streak_5"))
+    }
+
+    @Test func secretAchievementIsEvaluatedButListedOnlyOnceEarned() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.achievements[0].secret = true
+        let id = catalog.achievements[0].id
+
+        #expect(catalog.activeAchievements.contains { $0.id == id })
+        #expect(ProgressionCatalogProjection.achievements(from: catalog).contains { $0.id == id })
+        #expect(!catalog.listedAchievements(earnedIds: []).contains { $0.id == id })
+        #expect(catalog.listedAchievements(earnedIds: [id]).contains { $0.id == id })
+        #expect(catalog.listedAchievements(earnedIds: []).count == catalog.activeAchievements.count - 1)
+    }
+
+    // MARK: - Other catalog rules
 
     @Test func deferredAchievementsAreHidden() throws {
-        let catalog = ProgressionCatalog.bundledDefault
+        let catalog = ProgressionCatalog.bundledFile
         let streak = try #require(catalog.achievements.first { $0.id == "streak_5" })
         let flawless = try #require(catalog.achievements.first { $0.id == "flawless" })
         #expect(streak.hidden)
@@ -57,13 +197,13 @@ struct ProgressionCatalogTests {
     }
 
     @Test func returnStreakToastGroupRequiresMinStreakTwo() throws {
-        let group = try #require(ProgressionCatalog.bundledDefault.xpToastGroup(id: "return_streak"))
+        let group = try #require(ProgressionCatalog.bundledFile.xpToastGroup(id: "return_streak"))
         #expect(group.xpReward == 15)
         #expect(group.minStreakForXpReward == 2)
     }
 
     @Test func validatorRejectsInvalidMinStreakForXpReward() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         if let index = catalog.xpToast.groups.firstIndex(where: { $0.id == "return_streak" }) {
             catalog.xpToast.groups[index].minStreakForXpReward = 0
         }
@@ -73,41 +213,32 @@ struct ProgressionCatalogTests {
         )
     }
 
-    @Test func visibleAchievementsExcludesHidden() {
-        let catalog = ProgressionCatalog.bundledDefault
-        let visibleIds = Set(catalog.visibleAchievements.map(\.id))
-        #expect(!visibleIds.contains("streak_5"))
-        #expect(!visibleIds.contains("flawless"))
-        #expect(visibleIds.contains("first_win"))
-        #expect(catalog.visibleAchievements.count == catalog.achievements.count - 2)
-    }
-
     @Test func validatorRejectsUnsupportedSchemaVersion() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         catalog.schemaVersion = 99
         #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "unsupported_schema_version"))
     }
 
     @Test func validatorRejectsDuplicateAchievementIds() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         catalog.achievements.append(catalog.achievements[0])
         #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "achievement_duplicate_id"))
     }
 
     @Test func validatorRejectsInvalidGoal() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         catalog.achievements[0].goal = 0
         #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "achievement_goal_out_of_range"))
     }
 
     @Test func validatorRejectsOversizedXpReward() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         catalog.achievements[0].xpReward = 10_001
         #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "achievement_xpReward_out_of_range"))
     }
 
     @Test func validatorRejectsDeferredEvaluatorWhenVisible() {
-        var catalog = ProgressionCatalog.bundledDefault
+        var catalog = ProgressionCatalog.bundledFile
         if let index = catalog.achievements.firstIndex(where: { $0.id == "streak_5" }) {
             catalog.achievements[index].hidden = false
         }
@@ -117,52 +248,39 @@ struct ProgressionCatalogTests {
         )
     }
 
-    @Test func validatorRejectsNonMonotonicRankThresholds() {
-        var catalog = ProgressionCatalog.bundledDefault
-        if let index = catalog.rankLadder.ranks.firstIndex(where: { $0.level == 4 }) {
-            catalog.rankLadder.ranks[index].xpRequired = 500
-        }
-        #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "rank_xpRequired_not_monotonic"))
-    }
-
     @Test func mergeUpdatesPresentationOnly() {
         let overrideJSON = """
         {"achievementsEnabled":false,"rankProgressionEnabled":true}
         """
         let merged = ProgressionCatalogLoader.merge(
-            bundled: .bundledDefault,
+            bundled: .bundledFile,
             presentationOverrideJSON: overrideJSON
         )
-        #expect(merged.achievements == ProgressionCatalog.bundledDefault.achievements)
-        #expect(merged.rankLadder == ProgressionCatalog.bundledDefault.rankLadder)
+        #expect(merged.achievements == ProgressionCatalog.bundledFile.achievements)
+        #expect(merged.rankLadder == ProgressionCatalog.bundledFile.rankLadder)
         #expect(merged.presentation.achievementsEnabled == false)
         #expect(merged.presentation.rankProgressionEnabled == true)
     }
 
     @Test func mergeIgnoresInvalidPresentationOverride() {
         let merged = ProgressionCatalogLoader.merge(
-            bundled: .bundledDefault,
+            bundled: .bundledFile,
             presentationOverrideJSON: "{ not json }"
         )
-        #expect(merged == ProgressionCatalog.bundledDefault)
+        #expect(merged == ProgressionCatalog.bundledFile)
     }
 
     @Test func mergeIgnoresEmptyOverride() {
         let merged = ProgressionCatalogLoader.merge(
-            bundled: .bundledDefault,
+            bundled: .bundledFile,
             presentationOverrideJSON: "   "
         )
-        #expect(merged == ProgressionCatalog.bundledDefault)
-    }
-
-    @Test func decodeRejectsInvalidJSON() {
-        let data = Data("{ not json }".utf8)
-        #expect(ProgressionCatalogLoader.decode(data) == nil)
+        #expect(merged == ProgressionCatalog.bundledFile)
     }
 
     @Test func providerReturnsBundledCatalog() {
         let provider = ProgressionCatalogProvider()
-        #expect(provider.current == ProgressionCatalog.bundledDefault)
+        #expect(provider.current == ProgressionCatalog.bundledFile)
     }
 
     @Test func providerRefreshIsIdempotentWithoutOverride() {
@@ -179,14 +297,14 @@ struct ProgressionCatalogTests {
         """)
         #expect(provider.current.presentation.achievementsEnabled == false)
         #expect(provider.current.presentation.rankProgressionEnabled == true)
-        #expect(provider.current.achievements == ProgressionCatalog.bundledDefault.achievements)
-        #expect(provider.current.rankLadder == ProgressionCatalog.bundledDefault.rankLadder)
+        #expect(provider.current.achievements == ProgressionCatalog.bundledFile.achievements)
+        #expect(provider.current.rankLadder == ProgressionCatalog.bundledFile.rankLadder)
     }
 
     @Test func providerRefreshIgnoresInvalidPresentationOverride() {
         let provider = ProgressionCatalogProvider()
         provider.refresh(presentationOverrideJSON: "{ not json }")
-        #expect(provider.current.presentation == ProgressionCatalog.bundledDefault.presentation)
+        #expect(provider.current.presentation == ProgressionCatalog.bundledFile.presentation)
     }
 
     @Test func mergeUpdatesXpToastOnly() {
@@ -194,26 +312,26 @@ struct ProgressionCatalogTests {
         {"burstDurationSeconds":6,"groups":[{"id":"discovery","displayOrder":10,"titleKeySingle":"custom.single","titleKeyMulti":"custom.multi","matchers":{"ledgerGrantKinds":["final_discovery_award"]}}]}
         """
         let merged = ProgressionCatalogLoader.merge(
-            bundled: .bundledDefault,
+            bundled: .bundledFile,
             presentationOverrideJSON: nil,
             xpToastOverrideJSON: overrideJSON
         )
         #expect(merged.xpToast.burstDurationSeconds == 6)
         #expect(merged.xpToast.groups.count == 1)
-        #expect(merged.achievements == ProgressionCatalog.bundledDefault.achievements)
+        #expect(merged.achievements == ProgressionCatalog.bundledFile.achievements)
     }
 
     @Test func mergeIgnoresInvalidXpToastOverride() {
         let merged = ProgressionCatalogLoader.merge(
-            bundled: .bundledDefault,
+            bundled: .bundledFile,
             presentationOverrideJSON: nil,
             xpToastOverrideJSON: "{ not json }"
         )
-        #expect(merged.xpToast == ProgressionCatalog.bundledDefault.xpToast)
+        #expect(merged.xpToast == ProgressionCatalog.bundledFile.xpToast)
     }
 
     @Test func validatorRejectsInvalidXpToastBurstDuration() {
-        var xpToast = ProgressionCatalog.bundledDefault.xpToast
+        var xpToast = ProgressionCatalog.bundledFile.xpToast
         xpToast.burstDurationSeconds = 0
         #expect(ProgressionCatalogValidator.validateXpToastOverride(xpToast) == .invalid(reason: "xp_toast_burst_duration_out_of_range"))
     }

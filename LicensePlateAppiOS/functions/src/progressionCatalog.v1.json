@@ -164,136 +164,141 @@
         "level": 1,
         "titleKey": "rank.rookie_rider.title",
         "xpRequired": 0,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.standard_license",
-            "icon": "creditcard.fill",
-            "kind": "cosmetic"
-          }
-        ]
+        "unlocks": []
       },
       {
         "level": 2,
         "titleKey": "rank.road_tripper.title",
-        "xpRequired": 1000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.custom_plate_name",
-            "icon": "textformat",
-            "kind": "feature"
-          }
-        ]
+        "xpRequired": 150,
+        "unlocks": []
       },
       {
         "level": 3,
-        "titleKey": "rank.navigator.title",
-        "xpRequired": 3000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.navigator_badge",
-            "icon": "location.north.circle.fill",
-            "kind": "badge"
-          }
-        ]
+        "titleKey": "rank.backseat_spotter.title",
+        "xpRequired": 400,
+        "unlocks": []
       },
       {
         "level": 4,
-        "titleKey": "rank.trailblazer.title",
-        "xpRequired": 7000,
+        "titleKey": "rank.navigator.title",
+        "xpRequired": 800,
+        "unlocks": []
+      },
+      {
+        "level": 5,
+        "titleKey": "rank.day_tripper.title",
+        "xpRequired": 1400,
         "unlocks": [
           {
             "titleKey": "rank.unlock.carbon_edition",
             "icon": "square.grid.3x3.fill",
-            "kind": "cosmetic"
-          }
-        ]
-      },
-      {
-        "level": 5,
-        "titleKey": "rank.pathfinder.title",
-        "xpRequired": 15000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.family_invites",
-            "icon": "person.3.fill",
-            "kind": "feature"
-          },
-          {
-            "titleKey": "rank.unlock.pathfinder_badge",
-            "icon": "rosette",
-            "kind": "badge"
+            "kind": "cosmetic",
+            "item": {
+              "kind": "license_style",
+              "id": "carbon"
+            }
           }
         ]
       },
       {
         "level": 6,
-        "titleKey": "rank.road_warrior.title",
-        "xpRequired": 30000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.gold_foil",
-            "icon": "sparkles",
-            "kind": "cosmetic"
-          }
-        ]
+        "titleKey": "rank.highway_scout.title",
+        "xpRequired": 2200,
+        "unlocks": []
       },
       {
         "level": 7,
-        "titleKey": "rank.highway_legend.title",
-        "xpRequired": 55000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.legend_title",
-            "icon": "text.badge.star",
-            "kind": "title"
-          },
-          {
-            "titleKey": "rank.unlock.legend_badge",
-            "icon": "medal.fill",
-            "kind": "badge"
-          }
-        ]
+        "titleKey": "rank.trailblazer.title",
+        "xpRequired": 3200,
+        "unlocks": []
       },
       {
         "level": 8,
-        "titleKey": "rank.route_master.title",
-        "xpRequired": 90000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.platinum_foil",
-            "icon": "diamond.fill",
-            "kind": "cosmetic"
-          }
-        ]
+        "titleKey": "rank.state_line_hopper.title",
+        "xpRequired": 4400,
+        "unlocks": []
       },
       {
         "level": 9,
+        "titleKey": "rank.mile_marker.title",
+        "xpRequired": 5800,
+        "unlocks": []
+      },
+      {
+        "level": 10,
+        "titleKey": "rank.pathfinder.title",
+        "xpRequired": 7400,
+        "unlocks": []
+      },
+      {
+        "level": 11,
+        "titleKey": "rank.overpass_explorer.title",
+        "xpRequired": 10000,
+        "unlocks": []
+      },
+      {
+        "level": 12,
+        "titleKey": "rank.road_warrior.title",
+        "xpRequired": 13500,
+        "unlocks": []
+      },
+      {
+        "level": 13,
+        "titleKey": "rank.turnpike_pro.title",
+        "xpRequired": 17500,
+        "unlocks": []
+      },
+      {
+        "level": 14,
+        "titleKey": "rank.cross_country_cruiser.title",
+        "xpRequired": 22000,
+        "unlocks": []
+      },
+      {
+        "level": 15,
+        "titleKey": "rank.route_master.title",
+        "xpRequired": 27500,
+        "unlocks": []
+      },
+      {
+        "level": 16,
+        "titleKey": "rank.atlas_ace.title",
+        "xpRequired": 34000,
+        "unlocks": []
+      },
+      {
+        "level": 17,
+        "titleKey": "rank.highway_legend.title",
+        "xpRequired": 41500,
+        "unlocks": []
+      },
+      {
+        "level": 18,
+        "titleKey": "rank.interstate_icon.title",
+        "xpRequired": 50000,
+        "unlocks": []
+      },
+      {
+        "level": 19,
         "titleKey": "rank.asphalt_royalty.title",
-        "xpRequired": 140000,
+        "xpRequired": 60000,
         "unlocks": [
           {
             "titleKey": "rank.unlock.midnight_drive",
             "icon": "moon.stars.fill",
-            "kind": "cosmetic"
+            "kind": "cosmetic",
+            "item": {
+              "kind": "license_style",
+              "id": "midnight"
+            }
           }
         ]
       },
       {
-        "level": 10,
+        "level": 20,
         "titleKey": "rank.grand_voyager.title",
-        "xpRequired": 220000,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.prestige_mode",
-            "icon": "infinity",
-            "kind": "feature"
-          },
-          {
-            "titleKey": "rank.unlock.founder_frame",
-            "icon": "crown.fill",
-            "kind": "cosmetic"
-          }
-        ]
+        "xpRequired": 72000,
+        "unlocks": []
       }
     ]
   },

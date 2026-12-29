@@ -1007,28 +1007,28 @@
 
 "rank.rookie_rider.title" = "Rookie Rider";
 "rank.road_tripper.title" = "Road Tripper";
+"rank.backseat_spotter.title" = "Backseat Spotter";
 "rank.navigator.title" = "Navigator";
+"rank.day_tripper.title" = "Day Tripper";
+"rank.highway_scout.title" = "Highway Scout";
 "rank.trailblazer.title" = "Trailblazer";
+"rank.state_line_hopper.title" = "State Line Hopper";
+"rank.mile_marker.title" = "Mile Marker";
 "rank.pathfinder.title" = "Pathfinder";
+"rank.overpass_explorer.title" = "Overpass Explorer";
 "rank.road_warrior.title" = "Road Warrior";
-"rank.highway_legend.title" = "Highway Legend";
+"rank.turnpike_pro.title" = "Turnpike Pro";
+"rank.cross_country_cruiser.title" = "Cross-Country Cruiser";
 "rank.route_master.title" = "Route Master";
+"rank.atlas_ace.title" = "Atlas Ace";
+"rank.highway_legend.title" = "Highway Legend";
+"rank.interstate_icon.title" = "Interstate Icon";
 "rank.asphalt_royalty.title" = "Asphalt Royalty";
 "rank.grand_voyager.title" = "Grand Voyager";
 
 "rank.unlock.standard_license" = "Standard License";
-"rank.unlock.custom_plate_name" = "Custom Plate Name";
-"rank.unlock.navigator_badge" = "Navigator Badge";
 "rank.unlock.carbon_edition" = "Carbon Edition";
-"rank.unlock.family_invites" = "Family Invites";
-"rank.unlock.pathfinder_badge" = "Pathfinder Badge";
-"rank.unlock.gold_foil" = "Gold Foil";
-"rank.unlock.legend_title" = "Legend Title";
-"rank.unlock.legend_badge" = "Legend Badge";
-"rank.unlock.platinum_foil" = "Platinum Foil";
 "rank.unlock.midnight_drive" = "Midnight Drive";
-"rank.unlock.prestige_mode" = "Prestige Mode";
-"rank.unlock.founder_frame" = "Founder Frame";
 
 "rank.progression.title" = "Rank progression";
 "rank.progression.rank_label" = "RANK %d";

@@ -254,7 +254,7 @@ struct RankNodeRow: View {
 #Preview("Ranks — Light") {
     NavigationStack {
         RankProgressionView(
-            ladder: ProgressionCatalogProjection.rankLadder(from: .bundledDefault),
+            ladder: ProgressionCatalogProjection.rankLadder(from: ProgressionCatalogLoader.loadBundled()),
             xp: UserDriversLicense.sample.xp
         )
     }
@@ -263,7 +263,7 @@ struct RankNodeRow: View {
 #Preview("Ranks — Dark") {
     NavigationStack {
         RankProgressionView(
-            ladder: ProgressionCatalogProjection.rankLadder(from: .bundledDefault),
+            ladder: ProgressionCatalogProjection.rankLadder(from: ProgressionCatalogLoader.loadBundled()),
             xp: 12_500
         )
         .preferredColorScheme(.dark)

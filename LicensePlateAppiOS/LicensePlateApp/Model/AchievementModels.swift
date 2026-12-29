@@ -96,12 +96,13 @@ struct Rank: Identifiable {
 
     var id: Int { level }
 
+    /// Five looks spread evenly over the 20 ranks, four ranks each.
     static func tier(_ level: Int) -> Int {
         switch level {
-        case ..<3:  return 0   // bronze
-        case ..<5:  return 1   // silver
-        case ..<7:  return 2   // gold
-        case ..<9:  return 3   // platinum
+        case ..<5:  return 0   // bronze
+        case ..<9:  return 1   // silver
+        case ..<13: return 2   // gold
+        case ..<17: return 3   // platinum
         default:    return 4   // diamond
         }
     }

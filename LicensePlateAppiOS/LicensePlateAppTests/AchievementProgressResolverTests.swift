@@ -9,7 +9,7 @@ import Testing
 
 struct AchievementProgressResolverTests {
 
-    private let catalog = ProgressionCatalog.bundledDefault
+    private let catalog = ProgressionCatalog.bundledFile
 
     private func entry(id: String) -> ProgressionCatalogAchievement {
         guard let achievement = catalog.achievements.first(where: { $0.id == id }) else {

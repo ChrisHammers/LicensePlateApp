@@ -142,15 +142,15 @@ struct ProgressionRewardsConfigTests {
     }
 
     @Test func projectedBandFillMatchesToastEarlyRankFiftyXp() {
-        let catalog = ProgressionCatalog.bundledDefault
-        // Rank span 0→1000: 50 pending ≈ 5%
+        let catalog = ProgressionCatalog.bundledFile
+        let firstSpan = catalog.rankLadder.ranks[1].xpRequired   // rank 1 starts at 0
         let fill = ProgressionRankBands.projectedBandFill(
             serverXp: 0,
             pendingXp: 50,
             catalog: catalog
         )
         #expect(fill.syncedFractionInCurrentBand == 0)
-        #expect(abs(fill.pendingFractionInCurrentBand - 0.05) < 0.0001)
+        #expect(abs(fill.pendingFractionInCurrentBand - 50.0 / Double(firstSpan)) < 0.0001)
         #expect(fill.pendingFractionInNextBand == 0)
         #expect(fill.pendingXpBeyondNextBand == 0)
         #expect(!fill.showsNextBandBar)
@@ -170,16 +170,17 @@ struct ProgressionRewardsConfigTests {
     }
 
     @Test func projectedBandFillMatchesToastCrossingOneRank() {
-        let catalog = ProgressionCatalog.bundledDefault
-        // 900 + 150 → after 1050 in 1000…3000 (toast segment-from-after)
+        let catalog = ProgressionCatalog.bundledFile
+        // 50 below rank 2, then 100 more: ends inside rank 2 (toast segment-from-after)
+        let before = catalog.rankLadder.ranks[1].xpRequired - 50
         let fill = ProgressionRankBands.projectedBandFill(
-            serverXp: 900,
-            pendingXp: 150,
+            serverXp: before,
+            pendingXp: 100,
             catalog: catalog
         )
         let toast = XpGainToastRankBandBuilder.build(
-            totalXpBeforeBurst: 900,
-            burstXpGained: 150,
+            totalXpBeforeBurst: before,
+            burstXpGained: 100,
             catalog: catalog
         )
         #expect(toast != nil)
@@ -196,16 +197,17 @@ struct ProgressionRewardsConfigTests {
     }
 
     @Test func projectedBandFillBeyondNextRank() {
-        let catalog = ProgressionCatalog.bundledDefault
-        // 0 + 3500 → past 3000 into third rank; beyond = 500
+        let catalog = ProgressionCatalog.bundledFile
+        // From 0 to 50 past the start of rank 3; beyond = 50
+        let pending = catalog.rankLadder.ranks[2].xpRequired + 50
         let fill = ProgressionRankBands.projectedBandFill(
             serverXp: 0,
-            pendingXp: 3500,
+            pendingXp: pending,
             catalog: catalog
         )
         let toast = XpGainToastRankBandBuilder.build(
             totalXpBeforeBurst: 0,
-            burstXpGained: 3500,
+            burstXpGained: pending,
             catalog: catalog
         )
         #expect(fill.syncedFractionInCurrentBand == toast?.progressBeforeBurst)
@@ -213,7 +215,7 @@ struct ProgressionRewardsConfigTests {
             abs(fill.pendingFractionInCurrentBand - ((toast?.progressAfterBurst ?? 0) - (toast?.progressBeforeBurst ?? 0)))
                 < 0.0001
         )
-        #expect(fill.pendingXpBeyondNextBand == 500)
+        #expect(fill.pendingXpBeyondNextBand == 50)
         #expect(fill.showsBeyondNextBandCaption)
         #expect(!fill.showsNextRankCaption)
         #expect(!fill.showsNextBandBar)
@@ -223,11 +225,6 @@ struct ProgressionRewardsConfigTests {
         let presentation = ProgressionPresentationRewards(visualBandSize: 100, xpPerRankLevel: 3_000)
         #expect(ProgressionRankBands.roomInCurrentBand(serverXp: 300, presentation: presentation) == 100)
         #expect(ProgressionRankBands.roomInCurrentBand(serverXp: 320, presentation: presentation) == 80)
-    }
-
-    @Test func rankLadderFromCatalogAtTenThousandXp() {
-        let ladder = ProgressionCatalogProjection.rankLadder(from: .bundledDefault)
-        #expect(ladder.currentRank(xp: 10_000).level == 4)
     }
 
     @Test func bundledAmountsMatchProductTable() {

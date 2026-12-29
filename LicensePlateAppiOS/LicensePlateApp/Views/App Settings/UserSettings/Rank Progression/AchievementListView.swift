@@ -269,12 +269,12 @@ struct AchievementRow: View {
 
 private enum AchievementListPreviewSupport {
     static var sampleAchievements: [Achievement] {
-        ProgressionCatalogProjection.achievements(from: .bundledDefault)
+        ProgressionCatalogProjection.achievements(from: ProgressionCatalogLoader.loadBundled())
     }
 
     static var sampleStatuses: [String: AchievementStatus] {
         AchievementProgressResolver.statuses(
-            for: ProgressionCatalog.bundledDefault.visibleAchievements,
+            for: ProgressionCatalogLoader.loadBundled().activeAchievements,
             inputs: AchievementProgressInputs(
                 progression: UserProgressionEffectiveTotals(
                     totalXp: 86_400,

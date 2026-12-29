@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import OSLog
 
 enum ProgressionCatalogValidationResult: Equatable, Sendable {
     case valid
@@ -89,6 +90,23 @@ enum ProgressionCatalogValidator {
                !achievement.hidden {
                 return "achievement_deferred_evaluator_must_be_hidden"
             }
+            if let regionIds = achievement.regionIds,
+               let unknown = regionIds.first(where: { id in !PlateRegion.all.contains { $0.id == id } }) {
+                return "achievement_region_unknown:\(unknown)"
+            }
+            if let item = achievement.item, let reason = validateItem(item) {
+                return "achievement_\(reason)"
+            }
+        }
+        return nil
+    }
+
+    private static func validateItem(_ item: ProgressionCatalogItemRef) -> String? {
+        if item.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "item_id_empty"
+        }
+        if !ProgressionItemRegistry.exists(kind: item.kind, id: item.id) {
+            return "item_unknown:\(item.kind.rawValue)/\(item.id)"
         }
         return nil
     }
@@ -112,8 +130,8 @@ enum ProgressionCatalogValidator {
             if rank.xpRequired < 0 {
                 return "rank_xpRequired_negative"
             }
-            if rank.xpRequired < previousThreshold {
-                return "rank_xpRequired_not_monotonic"
+            if rank.xpRequired <= previousThreshold {
+                return "rank_xpRequired_not_increasing"
             }
             previousThreshold = rank.xpRequired
 
@@ -123,6 +141,9 @@ enum ProgressionCatalogValidator {
                 }
                 if unlock.icon.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return "rank_unlock_icon_empty"
+                }
+                if let item = unlock.item, let reason = validateItem(item) {
+                    return "rank_unlock_\(reason)"
                 }
             }
         }
@@ -135,38 +156,71 @@ enum ProgressionCatalogValidator {
     }
 }
 
+/// Why a catalog could not be used, e.g. `decode_failed:achievements.3.evaluator` or a validator reason.
+struct ProgressionCatalogLoadError: Error {
+    let reason: String
+}
+
 enum ProgressionCatalogLoader {
 
     static let bundledResourceName = "ProgressionCatalog.v1"
     static let bundledResourceExtension = "json"
 
-    /// Loads and validates bundled JSON; falls back to `bundledDefault` on any failure.
+    private static let logger = Logger(subsystem: "com.HammersTech.LicensePlateApp", category: "ProgressionCatalog")
+
+    /// Loads and validates bundled JSON. On any failure logs the reason, stops a DEBUG build, and
+    /// in release falls back to the minimal `bundledDefault`.
     static func loadBundled(bundle: Bundle = .main) -> ProgressionCatalog {
+        do {
+            return try loadBundledOrThrow(bundle: bundle)
+        } catch {
+            let reason = (error as? ProgressionCatalogLoadError)?.reason ?? String(describing: error)
+            logger.error("bundled catalog rejected, using the minimal fallback: \(reason, privacy: .public)")
+            assertionFailure("Bundled progression catalog rejected: \(reason)")
+            return .bundledDefault
+        }
+    }
+
+    /// Loads and validates bundled JSON without the fallback.
+    static func loadBundledOrThrow(bundle: Bundle = .main) throws -> ProgressionCatalog {
         guard let url = bundle.url(
             forResource: bundledResourceName,
             withExtension: bundledResourceExtension
         ) else {
-            return .bundledDefault
+            throw ProgressionCatalogLoadError(reason: "file_missing")
         }
-        return load(from: url) ?? .bundledDefault
+        guard let data = try? Data(contentsOf: url) else {
+            throw ProgressionCatalogLoadError(reason: "file_unreadable")
+        }
+        return try decode(data)
     }
 
-    /// Decodes JSON from disk and validates; returns nil on failure.
-    static func load(from url: URL) -> ProgressionCatalog? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return decode(data)
-    }
-
-    /// Decodes JSON data and validates; returns nil on failure.
-    static func decode(_ data: Data) -> ProgressionCatalog? {
-        let decoder = JSONDecoder()
-        guard let catalog = try? decoder.decode(ProgressionCatalog.self, from: data) else {
-            return nil
+    /// Decodes JSON data and validates; throws `ProgressionCatalogLoadError`.
+    static func decode(_ data: Data) throws -> ProgressionCatalog {
+        let catalog: ProgressionCatalog
+        do {
+            catalog = try JSONDecoder().decode(ProgressionCatalog.self, from: data)
+        } catch {
+            throw ProgressionCatalogLoadError(reason: "decode_failed:\(decodingPath(of: error))")
         }
-        guard case .valid = ProgressionCatalogValidator.validate(catalog) else {
-            return nil
+        if case .invalid(let reason) = ProgressionCatalogValidator.validate(catalog) {
+            throw ProgressionCatalogLoadError(reason: reason)
         }
         return catalog
+    }
+
+    /// Where in the JSON decoding stopped, e.g. `rankLadder.ranks.4.unlocks.0.kind`; empty for the root.
+    private static func decodingPath(of error: Error) -> String {
+        let path: [CodingKey]
+        switch error as? DecodingError {
+        case .dataCorrupted(let context)?, .typeMismatch(_, let context)?, .valueNotFound(_, let context)?:
+            path = context.codingPath
+        case .keyNotFound(let key, let context)?:
+            path = context.codingPath + [key]
+        default:
+            path = []
+        }
+        return path.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
     }
 
     /// Merges optional presentation-only and xpToast Remote Config JSON into bundled catalog.

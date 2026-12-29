@@ -976,28 +976,28 @@
 
 "rank.rookie_rider.title" = "Débutant du volant";
 "rank.road_tripper.title" = "Routier";
+"rank.backseat_spotter.title" = "Guetteur du siège arrière";
 "rank.navigator.title" = "Navigateur";
+"rank.day_tripper.title" = "Excursionniste";
+"rank.highway_scout.title" = "Pisteur d'autoroute";
 "rank.trailblazer.title" = "Pionnier";
+"rank.state_line_hopper.title" = "Saute-frontières";
+"rank.mile_marker.title" = "Borne kilométrique";
 "rank.pathfinder.title" = "Éclaireur";
+"rank.overpass_explorer.title" = "Explorateur de viaducs";
 "rank.road_warrior.title" = "Guerrier de la route";
-"rank.highway_legend.title" = "Légende de l'autoroute";
+"rank.turnpike_pro.title" = "Pro de l'autoroute";
+"rank.cross_country_cruiser.title" = "Voyageur transcontinental";
 "rank.route_master.title" = "Maître des routes";
+"rank.atlas_ace.title" = "As de l'atlas";
+"rank.highway_legend.title" = "Légende de l'autoroute";
+"rank.interstate_icon.title" = "Icône des autoroutes";
 "rank.asphalt_royalty.title" = "Royauté de l'asphalte";
 "rank.grand_voyager.title" = "Grand voyageur";
 
 "rank.unlock.standard_license" = "Permis standard";
-"rank.unlock.custom_plate_name" = "Nom de plaque personnalisé";
-"rank.unlock.navigator_badge" = "Badge navigateur";
 "rank.unlock.carbon_edition" = "Édition carbone";
-"rank.unlock.family_invites" = "Invitations familiales";
-"rank.unlock.pathfinder_badge" = "Badge éclaireur";
-"rank.unlock.gold_foil" = "Pellicule dorée";
-"rank.unlock.legend_title" = "Titre de légende";
-"rank.unlock.legend_badge" = "Badge de légende";
-"rank.unlock.platinum_foil" = "Pellicule platine";
 "rank.unlock.midnight_drive" = "Conduite de minuit";
-"rank.unlock.prestige_mode" = "Mode prestige";
-"rank.unlock.founder_frame" = "Cadre fondateur";
 
 "rank.progression.title" = "Progression de rang";
 "rank.progression.rank_label" = "RANG %d";

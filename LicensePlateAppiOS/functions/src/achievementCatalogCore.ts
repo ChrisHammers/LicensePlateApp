@@ -12,17 +12,43 @@ export type AchievementEvaluator =
   | "flawless"
   | "founder";
 
+export type ProgressionCatalogItemKind =
+  | "avatar"
+  | "license_style"
+  | "badge"
+  | "background"
+  | "ring"
+  | "avatar_variant";
+
+export interface ProgressionCatalogItemRef {
+  kind: ProgressionCatalogItemKind;
+  id: string;
+}
+
 export interface AchievementCatalogEntry {
   id: string;
   goal: number;
   xpReward: number;
+  /** Switched off: never evaluated or synced. */
   hidden: boolean;
   evaluator: AchievementEvaluator;
+  /** Left out of the app's list until earned. Never filter on it here: it syncs like any other. */
+  secret?: boolean;
+  regionIds?: string[];
+  item?: ProgressionCatalogItemRef;
+}
+
+export interface RankCatalogEntry {
+  level: number;
+  titleKey: string;
+  xpRequired: number;
+  unlocks: { titleKey: string; icon: string; kind: string; item?: ProgressionCatalogItemRef }[];
 }
 
 export interface ProgressionCatalogJson {
   schemaVersion: number;
   achievements: AchievementCatalogEntry[];
+  rankLadder: { ranks: RankCatalogEntry[] };
 }
 
 const catalog = catalogJson as ProgressionCatalogJson;

@@ -118,7 +118,6 @@ final class AchievementProgressViewModel: ObservableObject {
         let catalog = catalogProvider.current
         achievementsEnabled = catalog.presentation.achievementsEnabled
         rankProgressionEnabled = catalog.presentation.rankProgressionEnabled
-        achievements = ProgressionCatalogProjection.achievements(from: catalog)
         rankLadder = ProgressionCatalogProjection.rankLadder(from: catalog)
         totalXp = max(0, xpProgressViewModel.displayedTotalXp)
 
@@ -135,13 +134,17 @@ final class AchievementProgressViewModel: ObservableObject {
             isFounder: entitlement.hasTag("founder")
         )
         let computed = AchievementProgressResolver.statuses(
-            for: catalog.visibleAchievements,
+            for: catalog.activeAchievements,
             inputs: inputs
         )
         statuses = AchievementProgressPersistence.applyPersistedRecords(
             statuses: computed,
             local: local,
             remote: remote
+        )
+        achievements = ProgressionCatalogProjection.listedAchievements(
+            from: catalog,
+            earnedIds: Set(statuses.filter { $0.value.isUnlocked }.keys)
         )
     }
 }

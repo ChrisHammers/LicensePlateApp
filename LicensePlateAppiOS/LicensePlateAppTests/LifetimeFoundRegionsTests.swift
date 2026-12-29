@@ -332,6 +332,6 @@ private struct BundledRewardsConfig: ProgressionRewardsConfigProviding {
 
 /// Test-only catalog provider pinned to bundled defaults.
 private final class PinnedProgressionCatalogProvider: ProgressionCatalogProviding, @unchecked Sendable {
-    var current: ProgressionCatalog { .bundledDefault }
+    var current: ProgressionCatalog { .bundledFile }
     func refresh(presentationOverrideJSON: String?, xpToastOverrideJSON: String?) {}
 }

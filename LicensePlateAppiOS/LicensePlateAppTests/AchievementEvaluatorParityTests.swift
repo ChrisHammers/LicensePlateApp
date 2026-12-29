@@ -53,9 +53,9 @@ struct AchievementEvaluatorParityTests {
     }()
 
     private func entry(id: String) -> ProgressionCatalogAchievement {
-        guard let achievement = ProgressionCatalog.bundledDefault.achievements.first(where: { $0.id == id }) else {
+        guard let achievement = ProgressionCatalog.bundledFile.achievements.first(where: { $0.id == id }) else {
             Issue.record("Missing achievement \(id)")
-            return ProgressionCatalog.bundledDefault.achievements[0]
+            return ProgressionCatalog.bundledFile.achievements[0]
         }
         return achievement
     }
@@ -110,10 +110,10 @@ struct AchievementEvaluatorParityTests {
         }
     }
 
-    @Test func coversAllVisibleAchievementIds() {
+    @Test func coversAllActiveAchievementIds() {
         let covered = Set(Self.fixture.cases.map(\.achievementId))
-        let visibleIds = ProgressionCatalog.bundledDefault.visibleAchievements.map(\.id)
-        for id in visibleIds {
+        let activeIds = ProgressionCatalog.bundledFile.activeAchievements.map(\.id)
+        for id in activeIds {
             #expect(covered.contains(id))
         }
     }
