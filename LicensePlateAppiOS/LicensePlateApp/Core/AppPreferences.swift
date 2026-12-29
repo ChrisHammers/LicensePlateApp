@@ -114,32 +114,35 @@ enum AppBackgroundStyle: String, CaseIterable, Sendable {
     case none
     case paths
     case characters
-    case bluePaths = "paths_blue"
 
     /// Shown before a player picks one, and when the picked one is not theirs.
     static let fallback: AppBackgroundStyle = .paths
-
-    /// Everyone has it. The others come only through a rank or an achievement that names them.
-    var isFree: Bool {
-        switch self {
-        case .none, .paths, .characters: return true
-        case .bluePaths: return false
-        }
-    }
 
     var localizedName: String {
         switch self {
         case .none: return "None".localized
         case .paths: return "Paths".localized
         case .characters: return "Characters".localized
-        case .bluePaths: return "background.paths_blue.name".localized
+        }
+    }
+
+    /// Nil draws the plain background color.
+    var imageName: ThemedImageName? {
+        switch self {
+        case .none:
+            return nil
+        case .paths:
+            return ThemedImageName(light: "background_app_basic_light", dark: "background_app_basic_dark")
+        case .characters:
+            return ThemedImageName(light: "background_app_cameo_light", dark: "background_app_cameo_dark")
         }
     }
 
     var itemRef: ProgressionCatalogItemRef { ProgressionCatalogItemRef(kind: .background, id: rawValue) }
 
+    /// Everyone has it, unless a rank or an achievement in the catalog gives it.
     func isOwned(grants: ProgressionItemGrants) -> Bool {
-        grants.owns(itemRef, unlockedByAccount: isFree)
+        grants.owns(itemRef, unlockedByAccount: grants.requirement(for: itemRef) == nil)
     }
 }
 
@@ -185,23 +188,9 @@ struct AppPreferences {
     
     /// Get the background image name based on style and color scheme
     static func backgroundImageName(style: AppBackgroundStyle, colorScheme: ColorScheme?) -> String? {
-        // Determine if we're in dark mode
-        let isDark: Bool
-        if let colorScheme = colorScheme {
-            isDark = colorScheme == .dark
-        } else {
-            // Use system color scheme
-            isDark = UITraitCollection.current.userInterfaceStyle == .dark
-        }
-        
-        switch style {
-        case .none:
-            return nil
-        case .paths, .bluePaths:
-            return isDark ? "background_app_basic_dark" : "background_app_basic_light"
-        case .characters:
-            return isDark ? "background_app_cameo_dark" : "background_app_cameo_light"
-        }
+        // Nil means the system's color scheme
+        let systemScheme: ColorScheme = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light
+        return style.imageName?.name(for: colorScheme ?? systemScheme)
     }
     
     /// Get the default map provider (Apple Maps)

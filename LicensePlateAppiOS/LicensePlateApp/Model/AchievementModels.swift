@@ -89,16 +89,14 @@ extension Achievement {
 
 // MARK: - Earned colors
 
-/// The colors of what a player earns. Crown, gold and royal purple are kept for paying customers
-/// (owner rule). White text on each is at least 4.5:1.
+/// The colors of milestones, rings and other earned things; ranks have their own (`Rank.accent`).
+/// White text on each is at least 4.5:1.
 enum EarnedPalette {
     static let green = Color(red: 0.16, green: 0.49, blue: 0.24)
     static let teal = Color(red: 0.00, green: 0.48, blue: 0.50)
     static let blue = Color(red: 0.10, green: 0.46, blue: 0.82)
     static let steel = Color(red: 0.38, green: 0.44, blue: 0.50)
     static let navy = Color(red: 0.24, green: 0.33, blue: 0.62)
-
-    static let all = [green, teal, blue, steel, navy]
 }
 
 extension Achievement {
@@ -145,7 +143,19 @@ struct Rank: Identifiable {
         }
     }
 
-    var accent: Color { EarnedPalette.all[Rank.tier(level)] }
+    /// Bronze, silver, gold, ice blue, purple (owner 2026-12-29).
+    var accent: Color {
+        switch Rank.tier(level) {
+        case 0:  return Color(red: 0.72, green: 0.50, blue: 0.30)
+        case 1:  return Color(red: 0.66, green: 0.69, blue: 0.74)
+        case 2:  return Color(red: 0.85, green: 0.65, blue: 0.13)
+        case 3:  return Color(red: 0.40, green: 0.78, blue: 0.86)
+        default: return Color(red: 0.60, green: 0.40, blue: 0.88)
+        }
+    }
+
+    /// Text and icons on `accent`. White is too faint on it (silver: about 2:1).
+    static let onAccent = Color.black.opacity(0.85)
 
     var icon: String {
         switch Rank.tier(level) {
@@ -153,7 +163,7 @@ struct Rank: Identifiable {
         case 1:  return "car.2.fill"
         case 2:  return "flame.fill"
         case 3:  return "bolt.fill"
-        default: return "globe.americas.fill"
+        default: return "trophy.fill"
         }
     }
 }

@@ -69,7 +69,7 @@ private extension UserDriversLicense {
         ProgressionItemPictureView(picture: .licenseStyle(id: "midnight"))
         ProgressionItemPictureView(picture: .avatar(id: "raccoon"))
         ProgressionItemPictureView(picture: .badge(id: "compass"))
-        ProgressionItemPictureView(picture: .background(.bluePaths))
+        ProgressionItemPictureView(picture: .background(.characters))
         ProgressionItemPictureView(picture: .ring(id: "navy_double"))
         ProgressionItemPictureView(picture: .avatarVariant(id: "steel"))
     }

@@ -38,9 +38,9 @@ struct ProgressionItemPresentationTests {
         let badge = ProgressionItemRegistry.presentation(for: .init(kind: .badge, id: "compass"))
         #expect(badge?.name == "user_badge.compass.name".localized)
         #expect(badge?.picture == .badge(id: "compass"))
-        let background = ProgressionItemRegistry.presentation(for: .init(kind: .background, id: "paths_blue"))
-        #expect(background?.name == "background.paths_blue.name".localized)
-        #expect(background?.picture == .background(.bluePaths))
+        let background = ProgressionItemRegistry.presentation(for: .init(kind: .background, id: "characters"))
+        #expect(background?.name == "Characters".localized)
+        #expect(background?.picture == .background(.characters))
         let ring = ProgressionItemRegistry.presentation(for: .init(kind: .ring, id: "teal"))
         #expect(ring?.name == "avatar_ring.teal.name".localized)
         #expect(ring?.picture == .ring(id: "teal"))
@@ -50,6 +50,24 @@ struct ProgressionItemPresentationTests {
         for kind in ProgressionCatalogItemKind.allCases {
             #expect(ProgressionItemRegistry.presentation(for: .init(kind: kind, id: "nothing")) == nil, "\(kind.rawValue)")
         }
+    }
+
+    @Test func theRewardLineNamesTheItemInEveryLanguage() throws {
+        let style = try #require(ProgressionItemRegistry.presentation(for: carbon))
+        #expect(style.unlocksText == "reward.row.unlocks".localized(style.name))
+        for (language, text) in [("en", "Unlocks: X"), ("es", "Desbloquea: X"), ("fr", "Débloque\u{00A0}: X")] {
+            #expect(String(format: try ConsentTextBundles.value(for: "reward.row.unlocks", language: language), "X") == text)
+        }
+    }
+
+    @Test func everyKindOfItemHasItsOwnIcon() {
+        let pictures: [ProgressionItemPresentation.Picture?] = [
+            .avatar(id: "a"), .licenseStyle(id: "a"), .badge(id: "a"), .background(.paths), .ring(id: "a"),
+            .avatarVariant(id: "a"), nil,
+        ]
+        let icons = pictures.map { ProgressionItemPresentation(name: "", kindLabel: "", picture: $0).kindIcon }
+        #expect(Set(icons).count == pictures.count)
+        for icon in icons { #expect(UIImage(systemName: icon) != nil, "\(icon)") }
     }
 
     @Test func anUnlockWithoutAnItemHasItsOwnNameAndNoPicture() {
@@ -100,18 +118,39 @@ struct ProgressionItemPresentationTests {
         return (hue * 360, 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue))
     }
 
-    /// Crown, gold and royal purple are kept for paying customers (owner rule).
-    @Test func earnedPopupsUseNoPaidLookAndWhiteTextIsReadable() {
-        let events = (1...20).map { RewardEvent.rankUp(rank($0)) }
-            + LicenseRarity.allCases.map { RewardEvent.achievement(achievement($0)) }
-        for event in events {
-            let (hue, luminance) = components(event.color)
-            #expect((90...240).contains(hue), "\(event.id): neither gold nor purple")
-            #expect(1.05 / (luminance + 0.05) >= 4.5, "\(event.id): white text")
-            #expect(event.icon != "crown.fill")
+    /// Contrast of black at 85 % (`Rank.onAccent`) and of white on a color.
+    private func contrast(on color: Color) -> (dark: Double, white: Double) {
+        let base = UIColor(color)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        base.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let dark = components(Color(red: red * 0.15, green: green * 0.15, blue: blue * 0.15)).luminance
+        let luminance = components(color).luminance
+        return ((luminance + 0.05) / (dark + 0.05), 1.05 / (luminance + 0.05))
+    }
+
+    /// The crown is kept for Royale, Gold and Founder (owner rule).
+    @Test func ranksHaveFiveLooksAndNoCrown() {
+        let ranks = (1...20).map { rank($0) }
+        #expect(ranks.allSatisfy { !$0.icon.contains("crown") })
+        #expect(rank(20).icon == "trophy.fill")
+        #expect(Set(ranks.map(\.icon)).count == 5)
+        #expect(Set(ranks.map { components($0.accent).luminance }).count == 5)
+        for rank in ranks {
+            #expect(UIImage(systemName: rank.icon) != nil)
+            #expect(contrast(on: rank.accent).dark >= 4.5, "rank \(rank.level)")
+            #expect(RewardEvent.rankUp(rank).onColor == Rank.onAccent)
         }
-        #expect(Set((1...20).map { rank($0).icon }).count == 5)
-        #expect(Set((1...20).map { components(rank($0).accent).luminance }).count == 5)
+    }
+
+    /// Gold and royal purple on a milestone are kept for the membership ones.
+    @Test func earnedMilestonesUseNoPaidLookAndWhiteTextIsReadable() {
+        for rarity in LicenseRarity.allCases {
+            let event = RewardEvent.achievement(achievement(rarity))
+            #expect((90...240).contains(components(event.color).hue), "\(rarity): neither gold nor purple")
+            #expect(contrast(on: event.color).white >= 4.5, "\(rarity): white text")
+        }
         #expect(RewardEvent.achievement(achievement(.epic, isMembership: true)).color == LicenseRarity.epic.color)
+        let crowned = ProgressionCatalog.bundledFile.achievements.filter { $0.icon.contains("crown") }.map(\.id)
+        #expect(Set(crowned).isSubset(of: ["royale", "gold", "founder"]))
     }
 }

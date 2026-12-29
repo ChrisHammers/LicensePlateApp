@@ -160,7 +160,7 @@ extension LicenseCosmetic {
         LicenseCosmetic(id: "gold", name: "Gold Foil", style: .goldFoil,
                         rarity: .epic, source: .gold),
         LicenseCosmetic(id: "platinum", name: "Platinum Foil", style: .platinumFoil,
-                        rarity: .epic, source: .royale),
+                        rarity: .epic, source: .rankUp),
 
         LicenseCosmetic(id: "midnight", name: "Midnight Drive",
                         style: LicenseStyle(palette: .midnight, finish: .holographic,
@@ -578,8 +578,8 @@ private struct LockerDemo: View {
     LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("founder"), onDismiss: {}, offer: .explainOnly)
 }
 
-#Preview("Locked style popup — Royale") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("platinum"), onDismiss: {}, offer: .paywall,
+#Preview("Locked style popup — Gold") {
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("gold"), onDismiss: {}, offer: .paywall,
                                 onShowPaywall: { _ in })
 }
 

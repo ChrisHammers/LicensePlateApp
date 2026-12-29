@@ -36,7 +36,7 @@ struct AppBackgroundView<Content: View>: View {
     }
 }
 
-/// One background, filling the space it gets: behind a screen, or small in a picker.
+/// One background, filling the space it gets: behind a screen, or small in a reward.
 struct AppBackgroundArtView: View {
     let style: AppBackgroundStyle
     let colorScheme: ColorScheme
@@ -44,27 +44,9 @@ struct AppBackgroundArtView: View {
     var body: some View {
         if let imageName = AppPreferences.backgroundImageName(style: style, colorScheme: colorScheme) {
             // Decorative: VoiceOver skips the background picture (owner 2026-12-05).
-            let image = Image(decorative: imageName).resizable()
-            if style == .bluePaths {
-                bluePaths(image)
-            } else {
-                image
-            }
+            Image(decorative: imageName).resizable()
         } else {
             Color.Theme.background
-        }
-    }
-
-    /// The Paths art in blue. The tints keep the theme's text colors within about 0.2 of the
-    /// contrast they have on Paths in light, and above 4.5:1 in dark (worked out from the image pixels).
-    @ViewBuilder private func bluePaths(_ image: Image) -> some View {
-        if colorScheme == .dark {
-            image.overlay(Color(red: 0.10, green: 0.20, blue: 0.42).opacity(0.35))
-        } else {
-            image
-                .saturation(0)
-                .brightness(0.02)
-                .colorMultiply(Color(red: 0.93, green: 0.97, blue: 1.0))
         }
     }
 }

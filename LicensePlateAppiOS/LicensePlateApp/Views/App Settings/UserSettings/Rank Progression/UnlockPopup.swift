@@ -94,10 +94,11 @@ enum RewardEvent: Identifiable {
         }
     }
 
-    /// Text and icons on `color`. The membership colors are lighter than the earned ones.
+    /// Text and icons on `color`. The rank and membership colors are lighter than the earned ones.
     var onColor: Color {
         switch self {
-        case .rankUp, .ranksUp, .returnStreak: return .white
+        case .rankUp, .ranksUp: return Rank.onAccent
+        case .returnStreak: return .white
         case .achievement(let a): return a.isMembership ? a.rarity.membershipGlyph : .white
         case .unlock(_, _, _, let r): return r.membershipGlyph
         }
@@ -442,8 +443,6 @@ private struct PopupPreview: View {
 }
 
 #Preview("Rank with a badge") { PopupPreview(event: .rankUp(PopupPreview.ranks[3])) }
-
-#Preview("Rank with a background") { PopupPreview(event: .rankUp(PopupPreview.ranks[5])) }
 
 #Preview("Rank without item") { PopupPreview(event: .rankUp(PopupPreview.ranks[6])) }
 

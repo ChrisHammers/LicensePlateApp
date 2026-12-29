@@ -203,7 +203,7 @@ struct AchievementRow: View {
                 }
 
                 if let item = achievement.itemPresentation {
-                    RewardItemRow(item: item, isEarned: unlocked)
+                    RewardItemRow(item: item, isEarned: unlocked, tint: markColor)
                 }
             }
         }

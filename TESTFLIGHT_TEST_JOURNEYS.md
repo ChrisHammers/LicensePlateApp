@@ -1610,7 +1610,7 @@ The build job for the texts, the Friends & Family gate, the Upgrade button, the 
 ### The Upgrade button for a guest: what you check on a phone
 
 - **UB1.** A guest (fresh install, online, 13 or older, Continue as Guest). On "Choose your avatar", tap a locked sign-up avatar. You see "Done" and "Create Account", and no "Upgrade". Tap "Create Account": the create form opens, not the sign-in form. After the account is made, onboarding goes on to the family step.
-- **UB2.** A guest, Profile, "Customize explorers license", tap Gold Foil. The line reads "Create an account to access paid items." and the button is "Create Account". Platinum Foil is the same. A family style and the Founder style show only "Done".
+- **UB2.** A guest, Profile, "Customize explorers license", tap Gold Foil. The line reads "Create an account to access paid items." and the button is "Create Account". (Until 2026-12-29 Platinum Foil was the same; it is now earned at Rank 15 and shows only how to earn it.) A family style and the Founder style show only "Done".
 - **UB3.** A Local Account (airplane mode before Continue as Guest). Tap a locked avatar: "Create Account", no parent notice. Turn airplane mode off and create the account. Then tap Gold Foil. Tell me if it shows the parent notice for a moment before "Upgrade".
 - **UB4.** A registered adult, online. Gold Foil shows "Upgrade", and the paywall opens as before.
 - **UB5.** A child in a family. A locked sign-up item and Gold Foil show the parent notice and "Done" only. No "Create Account", no "Upgrade".

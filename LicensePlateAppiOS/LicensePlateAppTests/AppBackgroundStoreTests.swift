@@ -19,9 +19,17 @@ struct AppBackgroundStoreTests {
         UserDefaults(suiteName: "app-background-\(UUID().uuidString)")!
     }
 
-    /// The shipped catalog: rank 6 gives Blue Paths.
+    /// The shipped catalog locks no background: this one gives Characters at rank 6.
     private func grants(rank: Int, known: Bool = true) -> ProgressionItemGrants {
-        UserBadgeTests.grants(rank: rank, known: known)
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.rankLadder.ranks[5].unlocks = [
+            ProgressionCatalogRankUnlock(
+                titleKey: "Characters", icon: "photo.fill", kind: .cosmetic, item: AppBackgroundStyle.characters.itemRef
+            )
+        ]
+        return ProgressionItemGrants(
+            catalog: catalog, rankLevel: rank, earnedAchievementIds: [], isProgressionKnown: known
+        )
     }
 
     // MARK: - Registry
@@ -37,15 +45,29 @@ struct AppBackgroundStoreTests {
             }
         }
         #expect(!ProgressionItemRegistry.exists(kind: .background, id: "nope"))
-        #expect(AppBackgroundStyle.fallback.isFree)
     }
 
-    @Test func freeBackgroundsAreEveryonesAndTheEarnedOneNeedsItsRank() {
-        for style in AppBackgroundStyle.allCases where style != .bluePaths {
+    @Test func anImageHasALightAndADarkName() {
+        let image = ThemedImageName(light: "day", dark: "night")
+        #expect(image.name(for: .light) == "day")
+        #expect(image.name(for: .dark) == "night")
+        #expect(AppBackgroundStyle.none.imageName == nil)
+        #expect(AppPreferences.backgroundImageName(style: .characters, colorScheme: .dark) == "background_app_cameo_dark")
+        #expect(AppPreferences.backgroundImageName(style: .characters, colorScheme: .light) == "background_app_cameo_light")
+    }
+
+    @Test func everyShippedBackgroundIsFree() {
+        #expect(AppBackgroundStyle.allCases == [.none, .paths, .characters])
+        for style in AppBackgroundStyle.allCases {
+            #expect(style.isOwned(grants: UserBadgeTests.grants(rank: 1)), "\(style)")
             #expect(style.isOwned(grants: .empty), "\(style)")
         }
-        #expect(!AppBackgroundStyle.bluePaths.isOwned(grants: grants(rank: 5)))
-        #expect(AppBackgroundStyle.bluePaths.isOwned(grants: grants(rank: 6)))
+    }
+
+    @Test func aBackgroundTheCatalogNamesNeedsItsRank() {
+        #expect(AppBackgroundStyle.paths.isOwned(grants: grants(rank: 5)))
+        #expect(!AppBackgroundStyle.characters.isOwned(grants: grants(rank: 5)))
+        #expect(AppBackgroundStyle.characters.isOwned(grants: grants(rank: 6)))
     }
 
     // MARK: - Per player
@@ -56,12 +78,12 @@ struct AppBackgroundStoreTests {
         #expect(!store.select(.characters, grants: .empty), "nobody is active")
 
         store.setActiveUser("a")
-        #expect(store.select(.bluePaths, grants: grants(rank: 6)))
+        #expect(store.select(.characters, grants: grants(rank: 6)))
         store.setActiveUser("b")
         #expect(store.selected == .fallback)
         #expect(store.select(.none, grants: .empty))
         store.setActiveUser("a")
-        #expect(store.selected == .bluePaths)
+        #expect(store.selected == .characters)
         store.setActiveUser(nil)
         #expect(store.selected == .fallback)
 
@@ -74,17 +96,17 @@ struct AppBackgroundStoreTests {
     @Test func aBackgroundThatIsNotTheirsIsRefused() {
         let store = AppBackgroundStore(defaults: makeDefaults())
         store.setActiveUser("a")
-        #expect(!store.select(.bluePaths, grants: grants(rank: 5)))
+        #expect(!store.select(.characters, grants: grants(rank: 5)))
         #expect(store.selected == .fallback)
     }
 
     @Test func aStoredBackgroundIsDroppedOnlyOnceProgressionIsKnown() {
         let store = AppBackgroundStore(defaults: makeDefaults())
         store.setActiveUser("a")
-        store.select(.bluePaths, grants: grants(rank: 6))
+        store.select(.characters, grants: grants(rank: 6))
         store.reconcile(userId: "a", grants: grants(rank: 1, known: false))
         store.reconcile(userId: "b", grants: grants(rank: 1))
-        #expect(store.selected == .bluePaths)
+        #expect(store.selected == .characters)
         store.reconcile(userId: "a", grants: grants(rank: 1))
         #expect(store.selected == .fallback)
     }
@@ -121,41 +143,44 @@ struct AppBackgroundStoreTests {
         #expect(store.selected == .none)
     }
 
-    // MARK: - Picker
+    // MARK: - Dropdown
 
-    @Test func thePickerShowsOwnedLockedAndPicked() throws {
+    @Test func theDropdownShowsOwnedLockedAndPicked() throws {
         let analytics = ItemPickerAnalyticsSpy()
         let store = AppBackgroundStore(defaults: makeDefaults())
         store.setActiveUser("a")
         let viewModel = AppBackgroundPickerViewModel(store: store, analytics: analytics)
         viewModel.refresh(grants: grants(rank: 5), userId: "a")
 
-        #expect(viewModel.tiles.map(\.id) == ["none", "paths", "characters", "paths_blue"])
-        #expect(viewModel.tiles.filter(\.isPicked).map(\.id) == ["paths"])
-        let blue = try #require(viewModel.tiles.last)
-        #expect(blue.lock?.label == grants(rank: 5).lockText(for: AppBackgroundStyle.bluePaths.itemRef).label)
-        #expect(blue.lock?.analyticsSource == "rank")
+        #expect(viewModel.tiles.map(\.id) == ["none", "paths", "characters"])
+        #expect(viewModel.tiles.map(\.isLocked) == [false, false, true])
+        #expect(viewModel.pickedId == "paths")
+        let locked = try #require(viewModel.tiles.last)
+        #expect(locked.lock?.instruction == "Reach Rank %d: %@".localized(6, "rank.highway_scout.title".localized))
+        #expect(locked.lock?.analyticsSource == "rank")
 
-        viewModel.tap(blue)
-        #expect(viewModel.explained == blue)
+        viewModel.pick(id: "characters")
+        #expect(viewModel.explained == locked)
+        #expect(viewModel.pickedId == "paths")
         #expect(store.selected == .paths)
 
         viewModel.refresh(grants: grants(rank: 6), userId: "a")
-        viewModel.tap(try #require(viewModel.tiles.last))
-        #expect(store.selected == .bluePaths)
-        #expect(viewModel.tiles.filter(\.isPicked).map(\.id) == ["paths_blue"])
+        #expect(viewModel.tiles.allSatisfy { !$0.isLocked })
+        viewModel.pick(id: "characters")
+        #expect(viewModel.pickedId == "characters")
+        #expect(store.selected == .characters)
         #expect(analytics.names == ["background_locked_tapped", "background_selected"])
     }
 
     @Test func thePickedBackgroundStaysUsableUntilProgressionIsKnown() throws {
         let store = AppBackgroundStore(defaults: makeDefaults())
         store.setActiveUser("a")
-        store.select(.bluePaths, grants: grants(rank: 6))
+        store.select(.characters, grants: grants(rank: 6))
         let viewModel = AppBackgroundPickerViewModel(store: store, analytics: ItemPickerAnalyticsSpy())
         viewModel.refresh(grants: grants(rank: 1, known: false), userId: "a")
         #expect(viewModel.tiles.last?.isLocked == false)
         viewModel.refresh(grants: grants(rank: 1), userId: "a")
         #expect(viewModel.tiles.last?.isLocked == true)
-        #expect(viewModel.tiles.filter(\.isPicked).map(\.id) == ["paths"])
+        #expect(viewModel.pickedId == "paths")
     }
 }

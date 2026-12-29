@@ -853,17 +853,7 @@
         "level": 6,
         "titleKey": "rank.highway_scout.title",
         "xpRequired": 2200,
-        "unlocks": [
-          {
-            "titleKey": "rank.unlock.blue_paths",
-            "icon": "photo.fill",
-            "kind": "cosmetic",
-            "item": {
-              "kind": "background",
-              "id": "paths_blue"
-            }
-          }
-        ]
+        "unlocks": []
       },
       {
         "level": 7,
@@ -947,7 +937,17 @@
         "level": 15,
         "titleKey": "rank.route_master.title",
         "xpRequired": 27500,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.platinum_foil",
+            "icon": "sparkles",
+            "kind": "cosmetic",
+            "item": {
+              "kind": "license_style",
+              "id": "platinum"
+            }
+          }
+        ]
       },
       {
         "level": 16,

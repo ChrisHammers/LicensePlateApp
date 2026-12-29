@@ -28,6 +28,22 @@ struct ProgressionItemPresentation: Equatable, Sendable {
 
     /// One spoken line: "New license style: Carbon Edition".
     var spokenText: String { "reward.popup.item.a11y".localized(kindLabel, name) }
+
+    /// "Unlocks: Carbon Edition".
+    var unlocksText: String { "reward.row.unlocks".localized(name) }
+
+    /// SF Symbol for the kind of item.
+    var kindIcon: String {
+        switch picture {
+        case .avatar: return "person.crop.circle.fill"
+        case .licenseStyle: return "person.text.rectangle.fill"
+        case .badge: return "rosette"
+        case .background: return "photo.fill"
+        case .ring: return "circle.circle"
+        case .avatarVariant: return "paintpalette.fill"
+        case nil: return "gift.fill"
+        }
+    }
 }
 
 extension ProgressionItemRegistry {

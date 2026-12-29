@@ -2,8 +2,8 @@
 //  AppBackgroundPickerView.swift
 //  LicensePlateApp
 //
-//  The background choice in App Preferences. The screen shows how to earn a locked one
-//  (`lockedItemExplanation`), so the popup covers the whole screen and not this card.
+//  The background dropdown in App Preferences, laid out like its other dropdowns. A locked
+//  background stays in the menu with a lock and how to earn it.
 //
 
 import SwiftUI
@@ -11,28 +11,40 @@ import SwiftUI
 struct AppBackgroundPickerView: View {
     @ObservedObject var viewModel: AppBackgroundPickerViewModel
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("App Background".localized)
-                    .font(.system(.body, design: .rounded).weight(.semibold))
-                    .foregroundStyle(Color.Theme.primaryBlue)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Choose background style".localized)
-                    .font(.system(.caption, design: .rounded))
-                    .foregroundStyle(Color.Theme.softBrown)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 16)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-            ItemPickerGrid(tiles: viewModel.tiles, onTap: viewModel.tap) { tile in
-                if let style = AppBackgroundStyle(rawValue: tile.id) {
-                    AppBackgroundThumbnailView(style: style, width: 64)
+    var body: some View {
+        SettingMenuRow(title: "App Background".localized, description: "Choose background style".localized) {
+            // Not a Picker: that draws the lock and the subtitle of an option as rows of their own.
+            Menu {
+                ForEach(viewModel.tiles, content: option)
+            } label: {
+                HStack(spacing: 5) {
+                    Text(viewModel.pickedName)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
                 }
+                .padding(.leading, 12)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel("App Background".localized)
+            .accessibilityValue(viewModel.pickedName)
+            .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
         }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func option(_ tile: ItemPickerTile) -> some View {
+        if let lock = tile.lock {
+            Button { viewModel.pick(id: tile.id) } label: {
+                Text(tile.name)
+                Text(lock.instruction)
+                Image(systemName: "lock.fill")
+            }
+            .accessibilityLabel("\(tile.name), \("Locked".localized), \(lock.instruction)")
+        } else {
+            Toggle(tile.name, isOn: Binding(get: { tile.isPicked }, set: { _ in viewModel.pick(id: tile.id) }))
+        }
     }
 }
 
@@ -44,17 +56,28 @@ private struct AppBackgroundPickerPreview: View {
         store: AppBackgroundStore(defaults: UserDefaults(suiteName: "preview.background") ?? .standard)
     )
 
+    /// The shipped catalog locks no background, so this one gives Characters at rank 6.
+    private var catalog: ProgressionCatalog {
+        var catalog = ProgressionCatalogLoader.loadBundled()
+        if let index = catalog.rankLadder.ranks.firstIndex(where: { $0.level == 6 }) {
+            catalog.rankLadder.ranks[index].unlocks = [
+                ProgressionCatalogRankUnlock(
+                    titleKey: "Characters", icon: "photo.fill", kind: .cosmetic,
+                    item: AppBackgroundStyle.characters.itemRef
+                )
+            ]
+        }
+        return catalog
+    }
+
     var body: some View {
         List {
             AppBackgroundPickerView(viewModel: viewModel)
-                .listRowBackground(Color.Theme.cardBackground)
         }
         .lockedItemExplanation($viewModel.explained)
         .onAppear {
             viewModel.refresh(
-                grants: ProgressionItemGrants(
-                    catalog: ProgressionCatalogProvider.shared.current, rankLevel: rank, earnedAchievementIds: []
-                ),
+                grants: ProgressionItemGrants(catalog: catalog, rankLevel: rank, earnedAchievementIds: []),
                 userId: nil
             )
         }

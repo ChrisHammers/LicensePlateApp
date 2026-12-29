@@ -7,6 +7,8 @@
 //  its name and the unlocked count, an All / Unlocked / Locked filter, then a grid
 //  of cards (two per row on iPhone). Unlocked avatars come first.
 //
+//  From the profile it also picks the avatar's color and its ring, one part at a time.
+//
 //  Not scrollable by itself — the caller puts it in a ScrollView, so the onboarding
 //  screen can keep its own title above it.
 //
@@ -17,9 +19,27 @@ struct AvatarPickerView: View {
     let items: [AvatarDisplayItem]
     @Binding var selectedId: String?
     let onLockedTap: (AvatarDisplayItem, AvatarUnlockSource) -> Void
-    /// The colors and rings under the picked avatar. Nil (onboarding) shows neither. The caller
+    /// The colors and rings of the picked avatar. Nil (onboarding) shows only the avatars. The caller
     /// observes it, so the picture on top follows a pick.
     var extras: AvatarExtrasPickerViewModel? = nil
+    /// The part on screen.
+    @State var part: Part = .avatar
+
+    enum Part: String, CaseIterable, Identifiable {
+        case avatar, color, ring
+        var id: String { rawValue }
+
+        /// Short, for the segment.
+        var segmentTitle: String { "avatar_picker.part.\(rawValue)".localized }
+
+        var title: String {
+            switch self {
+            case .avatar: return "Avatars".localized
+            case .color: return "avatar_picker.variants.title".localized
+            case .ring: return "avatar_picker.rings.title".localized
+            }
+        }
+    }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, unlocked, locked
@@ -70,8 +90,11 @@ struct AvatarPickerView: View {
             .joined(separator: ", ")
     }
 
-    private var unlockedCount: Int {
-        items.filter(\.isUnlocked).count
+    /// How many of the shown part the player has, and how many there are.
+    private var count: (unlocked: Int, all: Int) {
+        guard let extras, part != .avatar else { return (items.filter(\.isUnlocked).count, items.count) }
+        let tiles = part == .color ? extras.variantTiles : extras.ringTiles
+        return (tiles.filter { !$0.isLocked }.count, tiles.count)
     }
 
     var body: some View {
@@ -79,30 +102,52 @@ struct AvatarPickerView: View {
             hero
                 .padding(.top, 4)
 
+            if extras != nil { partPicker }
+
             header
 
-            if let extras {
-                AvatarExtrasPickerView(viewModel: extras, avatarId: selectedId)
+            if let extras, part != .avatar {
+                AvatarExtrasPickerView(viewModel: extras, kind: part == .color ? .color : .ring, avatarId: selectedId)
+            } else {
+                avatarGrid
             }
+        }
+        .onAppear { extras?.setAvatar(selectedId) }
+        .onChange(of: selectedId) { _, avatarId in extras?.setAvatar(avatarId) }
+    }
 
-            Picker("Filter".localized, selection: $filter) {
-                ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
-            }
-            .pickerStyle(.segmented)
+    @ViewBuilder private var partPicker: some View {
+        let picker = Picker("avatar_picker.part.title".localized, selection: $part) {
+            ForEach(Part.allCases) { Text($0.segmentTitle).tag($0) }
+        }
+        // A segment cannot wrap or grow with the text: a menu at accessibility text sizes.
+        if dynamicTypeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+                .tint(Color.Theme.primaryBlue)
+                .frame(minHeight: 44)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
 
-            LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(filter.visibleItems(from: items)) { item in
-                    AvatarPickerItemView(
-                        item: item,
-                        isSelected: item.id == selectedId
-                    ) {
-                        guard item.isUnlocked else {
-                            onLockedTap(item, item.unlockSource)
-                            return
-                        }
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) {
-                            selectedId = item.id
-                        }
+    @ViewBuilder private var avatarGrid: some View {
+        Picker("Filter".localized, selection: $filter) {
+            ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
+        }
+        .pickerStyle(.segmented)
+
+        LazyVGrid(columns: columns, spacing: 16) {
+            ForEach(filter.visibleItems(from: items)) { item in
+                AvatarPickerItemView(
+                    item: item,
+                    isSelected: item.id == selectedId
+                ) {
+                    guard item.isUnlocked else {
+                        onLockedTap(item, item.unlockSource)
+                        return
+                    }
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) {
+                        selectedId = item.id
                     }
                 }
             }
@@ -132,17 +177,17 @@ struct AvatarPickerView: View {
                              : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         return layout {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Avatars".localized)
+                Text(part.title)
                     .font(.title2.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
-                Text(selectedItem?.displayName ?? "None".localized)
+                Text(selectedText)
                     .font(.subheadline)
                     .foregroundStyle(selectedItem?.rarity.color ?? .secondary)
                     .accessibilityLabel("\("Selected".localized): \(selectedText)")
             }
             if !stacked { Spacer() }
             VStack(alignment: stacked ? .leading : .trailing, spacing: 1) {
-                Text("\(unlockedCount)/\(items.count)")
+                Text("\(count.unlocked)/\(count.all)")
                     .font(.title3.weight(.heavy))
                     .foregroundStyle(.primary)
                 Text("Unlocked".localized.uppercased())
@@ -151,7 +196,7 @@ struct AvatarPickerView: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\("Unlocked".localized): \(unlockedCount)/\(items.count)")
+            .accessibilityLabel("\("Unlocked".localized): \(count.unlocked)/\(count.all)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -770,7 +770,31 @@ struct SettingPickerRow<T: Hashable & CaseIterable & RawRepresentable>: View whe
     }
     
     var body: some View {
-      HStack(alignment: .center, spacing: 16) {
+        SettingMenuRow(title: title, description: description) {
+            Picker("", selection: $selection) {
+                ForEach(allCases, id: \.self) { option in
+                    Text(option.rawValue.localized)
+                        .tag(option)
+                }
+            }
+        }
+    }
+}
+
+/// The layout of a dropdown row: title and description, then the picker given as `control`.
+struct SettingMenuRow<Control: View>: View {
+    let title: String
+    let description: String?
+    @ViewBuilder let control: Control
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+      // Stacked at accessibility text sizes: side by side, one squeezes the other out.
+      let layout = dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+      layout {
         VStack(alignment: .leading, spacing: 6) {
           Text(title)
             .font(.system(.body, design: .rounded))
@@ -786,12 +810,7 @@ struct SettingPickerRow<T: Hashable & CaseIterable & RawRepresentable>: View whe
        // .frame(maxWidth: .infinity, alignment: .leading)
         .layoutPriority(1)
         
-            Picker("", selection: $selection) {
-                ForEach(allCases, id: \.self) { option in
-                    Text(option.rawValue.localized)
-                        .tag(option)
-                }
-            }
+            control
             .pickerStyle(.menu)
             .tint(Color.Theme.primaryBlue)
          //   .frame(maxWidth: .infinity, alignment: .trailing)

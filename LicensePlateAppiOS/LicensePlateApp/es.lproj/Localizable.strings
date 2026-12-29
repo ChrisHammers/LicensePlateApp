@@ -1107,7 +1107,7 @@
 "rank.unlock.carbon_edition" = "Edición carbono";
 "rank.unlock.midnight_drive" = "Conducción nocturna";
 "rank.unlock.compass_badge" = "Insignia de brújula";
-"rank.unlock.blue_paths" = "Fondo Caminos azules";
+"rank.unlock.platinum_foil" = "Laminado platino";
 "rank.unlock.teal_ring" = "Anillo verde azulado";
 "rank.unlock.navy_double_ring" = "Anillo doble azul marino";
 "rank.unlock.steel_variant" = "Color de avatar Acero";
@@ -1135,6 +1135,7 @@
 "reward.popup.item.avatar_variant" = "Nuevo color de avatar";
 "reward.popup.item.other" = "Nuevo artículo";
 "reward.popup.item.a11y" = "%@: %@";
+"reward.row.unlocks" = "Desbloquea: %@";
 "reward.popup.rank_row" = "Rango %d: %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Toca para continuar";
@@ -2072,7 +2073,6 @@
 "user_badge.unicorn.name" = "Unicornio";
 "user_badge.globe.name" = "Globo terráqueo";
 
-"background.paths_blue.name" = "Caminos azules";
 "badge.a11y" = "Insignia: %@";
 "badge_picker.title" = "Elegir insignia";
 "badge_picker.entry.hint" = "Elige la insignia que aparece con tu avatar";
@@ -2088,6 +2088,10 @@
 "avatar_ring.navy_double.name" = "Anillo doble azul marino";
 "avatar_variant.original.name" = "Original";
 "avatar_variant.steel.name" = "Acero";
+"avatar_picker.part.title" = "Qué cambiar";
+"avatar_picker.part.avatar" = "Avatar";
+"avatar_picker.part.color" = "Color";
+"avatar_picker.part.ring" = "Anillo";
 "avatar_picker.variants.title" = "Color del avatar";
 "avatar_picker.rings.title" = "Anillo del avatar";
 "Weak password" = "Contraseña débil";

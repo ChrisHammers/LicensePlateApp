@@ -73,7 +73,7 @@ struct LicenseCosmeticStoreTests {
     @Test func eachAccountStyleIsOwnedOnlyWithItsSource() {
         let cases: [(id: String, source: AvatarUnlockSource)] = [
             ("summer", .signedUp), ("emerald", .family), ("gold", .gold),
-            ("platinum", .royale), ("founder", .founder)
+            ("founder", .founder)
         ]
         for (id, source) in cases {
             #expect(LicenseCosmetic.first(id).source.membership == source)
@@ -98,6 +98,15 @@ struct LicenseCosmeticStoreTests {
         #expect(owned(20).contains("carbon"))
         #expect(!owned(18).contains("midnight"))
         #expect(owned(19).contains("midnight"))
+        #expect(!owned(14).contains("platinum"))
+        #expect(owned(15).contains("platinum"))
+    }
+
+    /// Owner 2026-12-29: Platinum is earned, not paid for.
+    @Test func royaleDoesNotGivePlatinum() {
+        #expect(LicenseCosmetic.first("platinum").source.membership == nil)
+        let owned = LicenseCosmeticStore.computeOwnedIDs(grants: Self.grants(rank: 14), isUnlocked: Self.only(.royale))
+        #expect(!owned.contains("platinum"))
     }
 
     /// Rank styles no rank or achievement names: nobody can get them. The list is today's truth;
@@ -181,10 +190,10 @@ struct LicenseCosmeticStoreTests {
         store.configure(user: user, grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
 
         store.equip("founder")
-        store.equip("platinum")
+        store.equip("gold")
 
-        #expect(store.equippedID != "founder" && store.equippedID != "platinum")
-        #expect(user.equippedLicenseCosmeticId != "founder" && user.equippedLicenseCosmeticId != "platinum")
+        #expect(store.equippedID != "founder" && store.equippedID != "gold")
+        #expect(user.equippedLicenseCosmeticId != "founder" && user.equippedLicenseCosmeticId != "gold")
     }
 
     @Test func equippedAccountStyleSurvivesUntilTagsAreRead() {
@@ -196,7 +205,7 @@ struct LicenseCosmeticStoreTests {
         #expect(store.equippedID == "founder")
         #expect(user.equippedLicenseCosmeticId == "founder")
         // Only the equipped one is kept; other account styles stay locked.
-        #expect(!store.ownedIDs.contains("platinum"))
+        #expect(!store.ownedIDs.contains("gold"))
     }
 
     @Test func equippedAccountStyleFallsBackOnceTagsSayNotUnlocked() {

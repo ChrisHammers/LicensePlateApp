@@ -58,7 +58,14 @@ final class AppBackgroundPickerViewModel: ObservableObject {
         rebuild()
     }
 
-    func tap(_ tile: ItemPickerTile) {
+    /// The background that is on, by id.
+    var pickedId: String { store.selected.rawValue }
+
+    var pickedName: String { store.selected.localizedName }
+
+    /// A choice in the menu. A locked one is not picked: the screen says how to earn it.
+    func pick(id: String) {
+        guard let tile = tiles.first(where: { $0.id == id }) else { return }
         if let lock = tile.lock {
             analytics.log(.backgroundLockedTapped(backgroundId: tile.id, unlockSource: lock.analyticsSource))
             explained = tile
@@ -72,11 +79,10 @@ final class AppBackgroundPickerViewModel: ObservableObject {
     }
 
     private func rebuild() {
-        tiles = AppBackgroundStyle.allCases.compactMap { style in
+        tiles = AppBackgroundStyle.allCases.map { style in
             let isPicked = style == store.selected
             // The one that is on stays usable until the player's progression is known.
             let isUsable = style.isOwned(grants: grants) || (isPicked && !grants.isProgressionKnown)
-            guard isUsable || grants.requirement(for: style.itemRef) != nil else { return nil }
             return ItemPickerTile(
                 id: style.rawValue,
                 name: style.localizedName,

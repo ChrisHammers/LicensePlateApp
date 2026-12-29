@@ -31,9 +31,13 @@ struct BadgePickerSheet: View {
         NavigationStack {
             AppBackgroundView {
                 ScrollView {
-                    VStack(spacing: 12) {
-                        noBadgeRow
-                        ItemPickerGrid(tiles: viewModel.tiles, onTap: viewModel.tap) { tile in
+                    ItemPickerGrid(tiles: [noBadgeTile] + viewModel.tiles, onTap: tap) { tile in
+                        if tile.id == noBadgeTile.id {
+                            Image(systemName: "circle.slash")
+                                .font(.system(size: 40))
+                                .foregroundStyle(Color.Theme.softBrown)
+                                .frame(width: 64, height: 64)
+                        } else {
                             UserBadgePillView(badgeId: tile.id, size: 64, isFilled: tile.isPicked)
                         }
                     }
@@ -63,17 +67,13 @@ struct BadgePickerSheet: View {
         }
     }
 
-    private var noBadgeRow: some View {
-        ItemPickerTileView(
-            tile: ItemPickerTile(
-                id: "none", name: "badge_picker.none".localized, isPicked: viewModel.pickedId == nil, lock: nil
-            ),
-            onTap: viewModel.pickNone
-        ) {
-            Image(systemName: "circle.slash")
-                .font(.title2)
-                .foregroundStyle(Color.Theme.softBrown)
-        }
+    /// The first card, as tall as the badges.
+    private var noBadgeTile: ItemPickerTile {
+        ItemPickerTile(id: "none", name: "badge_picker.none".localized, isPicked: viewModel.pickedId == nil, lock: nil)
+    }
+
+    private func tap(_ tile: ItemPickerTile) {
+        if tile.id == noBadgeTile.id { viewModel.pickNone() } else { viewModel.tap(tile) }
     }
 }
 

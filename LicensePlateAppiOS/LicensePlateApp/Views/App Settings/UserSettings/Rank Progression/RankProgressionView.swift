@@ -78,7 +78,7 @@ struct RankProgressionView: View {
             HStack(spacing: 14) {
                 Image(systemName: current.icon)
                     .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Rank.onAccent)
                     .frame(width: 60, height: 60)
                     .background(
                         LinearGradient(colors: [current.accent, current.accent.opacity(0.7)],
@@ -174,12 +174,12 @@ struct RankNodeRow: View {
         case .achieved:
             circle(fill: rank.accent) {
                 Image(systemName: "checkmark").font(.system(size: 14, weight: .black))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Rank.onAccent)
             }
         case .current:
             circle(fill: rank.accent) {
                 Text("\(rank.level)").font(.system(size: 15, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Rank.onAccent)
             }
             .overlay(Circle().strokeBorder(rank.accent.opacity(0.4), lineWidth: 4).scaleEffect(1.25))
             .shadow(color: rank.accent.opacity(0.6), radius: 8)
@@ -209,14 +209,14 @@ struct RankNodeRow: View {
                 Spacer()
                 if state == .current {
                     Text("rank.progression.you".localized)
-                        .font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                        .font(.caption2.weight(.heavy)).foregroundStyle(Rank.onAccent)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(rank.accent, in: Capsule())
                 }
             }
 
             ForEach(Array(rank.itemPresentations.enumerated()), id: \.offset) { _, item in
-                RewardItemRow(item: item, isEarned: reached)
+                RewardItemRow(item: item, isEarned: reached, tint: rank.accent)
             }
         }
         .padding(12)

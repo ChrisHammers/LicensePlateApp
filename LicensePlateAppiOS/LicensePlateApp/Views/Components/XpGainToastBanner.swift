@@ -148,7 +148,7 @@ struct XpGainToastBanner: View {
         let accent = Rank(level: rankLevel, title: "", xpRequired: 0, unlocks: []).accent
         return Image(systemName: systemName)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Rank.onAccent)
             .frame(width: 28, height: 28)
             .background(accent, in: Circle())
             .accessibilityHidden(true)

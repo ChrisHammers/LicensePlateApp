@@ -63,7 +63,7 @@ struct LocalizationParityTests {
         "badge_picker.title", "badge_picker.entry.hint", "badge_picker.lock.founder",
         "badge_picker.lock.family", "badge_picker.lock.captain.title", "badge_picker.lock.captain",
         "item_picker.locked.hint", "reward.popup.item.badge", "reward.popup.item.background",
-        "background.paths_blue.name", "reward.popup.item.ring", "reward.popup.item.avatar_variant",
+        "reward.row.unlocks", "rank.unlock.platinum_foil", "avatar_picker.part.title", "reward.popup.item.ring", "reward.popup.item.avatar_variant",
         "rank.unlock.teal_ring", "rank.unlock.navy_double_ring", "rank.unlock.steel_variant",
         "avatar_picker.variants.title", "avatar_picker.rings.title",
         "family.child.inventory.ring", "family.child.inventory.avatar_variant",

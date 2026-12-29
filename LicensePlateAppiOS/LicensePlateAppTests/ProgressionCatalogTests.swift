@@ -92,10 +92,11 @@ struct ProgressionCatalogTests {
     @Test func theSampleItemsAreOnTheLadder() {
         let ranks = ProgressionCatalog.bundledFile.rankLadder.ranks
         #expect(ranks.first { $0.level == 4 }?.unlocks.compactMap(\.item) == [.init(kind: .badge, id: "compass")])
-        #expect(ranks.first { $0.level == 6 }?.unlocks.compactMap(\.item) == [.init(kind: .background, id: "paths_blue")])
+        #expect(ranks.first { $0.level == 6 }?.unlocks.isEmpty == true)
         #expect(ranks.first { $0.level == 8 }?.unlocks.compactMap(\.item) == [.init(kind: .ring, id: "teal")])
         #expect(ranks.first { $0.level == 12 }?.unlocks.compactMap(\.item) == [.init(kind: .avatarVariant, id: "steel")])
         #expect(ranks.first { $0.level == 13 }?.unlocks.compactMap(\.item) == [.init(kind: .ring, id: "navy_double")])
+        #expect(ranks.first { $0.level == 15 }?.unlocks.compactMap(\.item) == [.init(kind: .licenseStyle, id: "platinum")])
         for unlock in ranks.flatMap(\.unlocks) {
             #expect(UIImage(systemName: unlock.icon) != nil, "\(unlock.icon)")
         }

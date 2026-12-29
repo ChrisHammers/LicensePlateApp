@@ -142,9 +142,9 @@ struct AnalyticsServiceTests {
         let background = AnalyticsService.Event.backgroundSelected(backgroundId: "paths")
         #expect(background.name == "background_selected")
         #expect(background.parameters?["background_id"] as? String == "paths")
-        let backgroundLocked = AnalyticsService.Event.backgroundLockedTapped(backgroundId: "paths_blue", unlockSource: "rank")
+        let backgroundLocked = AnalyticsService.Event.backgroundLockedTapped(backgroundId: "characters", unlockSource: "rank")
         #expect(backgroundLocked.name == "background_locked_tapped")
-        #expect(backgroundLocked.parameters?["background_id"] as? String == "paths_blue")
+        #expect(backgroundLocked.parameters?["background_id"] as? String == "characters")
 
         // notification_delivery_failed
         let notifEvent = AnalyticsService.Event.notificationDeliveryFailed(error: "permission denied")
