@@ -212,7 +212,21 @@ describe("game end facts", () => {
     seedFind("a", "g", 5, { [PK.regionId]: "us-f000" });
     seedGameEnd("ge", "g", 1);
     await fire("ge");
-    expect(facts("a")).toEqual({ collabGames: 1, bestGameDayHaul: 4 });
+    expect(facts("a")).toEqual({ bestGameDayHaul: 4 });
+  });
+
+  it("a collaborative game counts for both members, a solo one for nobody", async () => {
+    seedMembers("a");
+    seedGame("solo", "collaborative");
+    seedGameEnd("ge-1", "solo", 1);
+    await fire("ge-1");
+    expect(facts("a")?.collabGames ?? 0).toBe(0);
+    seedMembers("b");
+    seedGame("pair", "collaborative");
+    seedGameEnd("ge-2", "pair", 2);
+    await fire("ge-2");
+    expect(facts("a").collabGames).toBe(1);
+    expect(facts("b").collabGames).toBe(1);
   });
 
   it("alone, or without a counted find, a Competitive game does not touch the streak", async () => {

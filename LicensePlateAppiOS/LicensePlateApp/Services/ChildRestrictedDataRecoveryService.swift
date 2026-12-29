@@ -182,7 +182,7 @@ enum ConsentRecoverySupport {
     static func retryReturnStreakDailyClaim() async {
         guard let context = contextProvider(),
               ConsentRecoveryKickPolicy.shouldKick(userId: context.userId, isOnline: context.isOnline) else { return }
-        await ReturnStreakDailyXpClaimService.shared.retryPendingIfNeeded(userId: context.userId)
+        await ReturnStreakDailyXpClaimService.shared.sendPending(userId: context.userId)
     }
 
     static func reconcileXpGrants() async {

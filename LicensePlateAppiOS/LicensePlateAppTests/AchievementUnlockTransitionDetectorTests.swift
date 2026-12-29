@@ -48,17 +48,15 @@ struct AchievementUnlockTransitionDetectorTests {
         #expect(ids == ["a", "b"])
     }
 
-    @Test func rankUpLevel_nilWhenNoPrevious() {
-        #expect(AchievementUnlockTransitionDetector.rankUpLevel(previous: nil, nextLevel: 3) == nil)
+    @Test func rankUpLevels_emptyWithoutAPreviousLevelOrAnIncrease() {
+        #expect(AchievementUnlockTransitionDetector.rankUpLevels(previous: nil, nextLevel: 3) == [])
+        #expect(AchievementUnlockTransitionDetector.rankUpLevels(previous: 3, nextLevel: 3) == [])
+        #expect(AchievementUnlockTransitionDetector.rankUpLevels(previous: 4, nextLevel: 3) == [])
     }
 
-    @Test func rankUpLevel_nilWhenUnchangedOrDecreased() {
-        #expect(AchievementUnlockTransitionDetector.rankUpLevel(previous: 3, nextLevel: 3) == nil)
-        #expect(AchievementUnlockTransitionDetector.rankUpLevel(previous: 4, nextLevel: 3) == nil)
-    }
-
-    @Test func rankUpLevel_returnsNewLevelOnIncrease() {
-        #expect(AchievementUnlockTransitionDetector.rankUpLevel(previous: 2, nextLevel: 3) == 3)
+    @Test func rankUpLevels_everyRankPassedInOrder() {
+        #expect(AchievementUnlockTransitionDetector.rankUpLevels(previous: 2, nextLevel: 3) == [3])
+        #expect(AchievementUnlockTransitionDetector.rankUpLevels(previous: 2, nextLevel: 6) == [3, 4, 5, 6])
     }
 }
 

@@ -1085,7 +1085,7 @@
 "achievement.full_car.title" = "Full Car";
 "achievement.full_car.detail" = "Finish a Competitive game with 3 or more players.";
 "achievement.first_collab.title" = "Better Together";
-"achievement.first_collab.detail" = "Finish your first collaborative game.";
+"achievement.first_collab.detail" = "Finish a collaborative game with another player.";
 "achievement.family.title" = "Family";
 "achievement.family.detail" = "Join or create a family.";
 "achievement.family_trip.title" = "Family Vacation";
@@ -1153,7 +1153,11 @@
 "reward.popup.kicker.achievement" = "MILESTONE UNLOCKED";
 "reward.popup.kicker.unlock" = "NEW UNLOCK";
 "reward.popup.rank_up.detail" = "You reached Rank %d.";
-"reward.popup.rank_up.detail_unlocks" = "Rank %d · Unlocked %@";
+"reward.popup.item.license_style" = "New license style";
+"reward.popup.item.avatar" = "New avatar";
+"reward.popup.item.other" = "New item";
+"reward.popup.item.a11y" = "%@: %@";
+"reward.popup.rank_row" = "Rank %d: %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Tap to continue";
 "reward.popup.achievement_removed.title" = "Milestone removed";

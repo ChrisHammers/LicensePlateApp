@@ -2,167 +2,150 @@
 //  ReturnStreakDailyXpClaimService.swift
 //  LicensePlateApp
 //
-//  Claims server-authoritative return-streak daily XP after a local qualifying day (streak >= 2).
+//  Tells the server about every paid return-streak day (streak >= 2).
+//
+//  The day's local XP ledger row is the queue, as in `TripRecapShareService`: a non-voided
+//  `return_streak_daily` row whose `return_streak_daily|v1|<uid>|<dayKey>` is not on the server's
+//  progression document still has to be sent. So days played offline, or before a parent consented,
+//  all arrive, oldest first: the server counts days in a row for the `return_*` achievements, and one
+//  missing day would refuse them for good. It pays each day once, so sending again is harmless.
 //
 
+import Combine
 import FirebaseFunctions
 import Foundation
-
-struct ReturnStreakDailyXpClaimCandidate: Equatable, Sendable {
-    var dayKey: String
-    var currentStreak: Int
-}
 
 @MainActor
 final class ReturnStreakDailyXpClaimService {
 
-    static let shared = ReturnStreakDailyXpClaimService()
+    static let shared: ReturnStreakDailyXpClaimService = {
+        let service = ReturnStreakDailyXpClaimService()
+        service.sendAgainWhenServerProgressionChanges()
+        return service
+    }()
 
-    /// Performs the `claimReturnStreakDailyXp` call. Injectable so the FR-28 hold
-    /// behaviour is testable without Firebase.
+    private struct PendingDay {
+        var dayKey: String
+        var currentStreak: Int
+        var scope: String
+    }
+
+    /// The server pays from streak day 2.
+    private static let minimumStreak = 2
+
+    private let xpLedger: XpLedgerRepositoryProtocol
+    /// Performs the `claimReturnStreakDailyXp` call.
     private let remoteCall: ([String: Any]) async throws -> Any?
-    /// FR-28: true while this session is a restricted unconsented child. Injectable.
-    private var isRestrictedUnconsentedChild: () -> Bool
-    private var pendingCandidate: ReturnStreakDailyXpClaimCandidate?
-    private var pendingUserId: String?
-    private var pendingRetryCount = 0
-    private let maxRetryAttempts = 3
+    /// FR-28: true while this session is a restricted unconsented child.
+    private let isRestrictedUnconsentedChild: () -> Bool
+    /// The scope keys on the server's progression document; nil until the server has answered, so a
+    /// launch does not send again what is already there.
+    private let serverScopeKeys: (_ userId: String) -> Set<String>?
+    private var cancellable: AnyCancellable?
+
+    private var isSending = false
+    /// Answered in this process: paid (the listener may trail the call) or refused for good.
+    private var settledScopes: Set<String> = []
 
     init(
-        functions: Functions? = nil,
+        xpLedger: XpLedgerRepositoryProtocol = XpLedgerRepository.shared,
         remoteCall: (([String: Any]) async throws -> Any?)? = nil,
-        isRestrictedUnconsentedChild: (() -> Bool)? = nil
+        isRestrictedUnconsentedChild: (() -> Bool)? = nil,
+        serverScopeKeys: ((String) -> Set<String>?)? = nil
     ) {
+        self.xpLedger = xpLedger
         self.remoteCall = remoteCall ?? { payload in
             try await AppCheckReadiness.ensureCallablePrerequisites()
-            let fn = (functions ?? Functions.functions()).httpsCallable("claimReturnStreakDailyXp")
-            return try await fn.call(payload).data
+            return try await Functions.functions().httpsCallable("claimReturnStreakDailyXp").call(payload).data
         }
         self.isRestrictedUnconsentedChild = isRestrictedUnconsentedChild
             ?? { ChildRestrictedModeService.shared.isRestrictedUnconsentedChild }
+        self.serverScopeKeys = serverScopeKeys ?? { userId in
+            let repository = UserProgressionRepository.shared
+            guard repository.boundUserId == userId, repository.hasReceivedServerSnapshot else { return nil }
+            return repository.snapshot?.appliedProgressionScopeKeys ?? []
+        }
     }
 
-    func configureRestrictionProvider(_ provider: @escaping () -> Bool) {
-        isRestrictedUnconsentedChild = provider
-    }
+    /// Sends every paid day the server does not have yet, oldest first. A failure stops the run and
+    /// spends nothing: the rows stay, and the next foreground or progression change tries again.
+    func sendPending(userId: String) async {
+        guard !userId.isEmpty, !isSending else { return }
+        isSending = true
+        defer { isSending = false }
 
-    func claimIfNeeded(userId: String, dayKey: String, currentStreak: Int) async {
-        guard !userId.isEmpty, !dayKey.isEmpty, currentStreak >= 2 else { return }
-        let candidate = ReturnStreakDailyXpClaimCandidate(dayKey: dayKey, currentStreak: currentStreak)
-        await claim(userId: userId, candidate: candidate)
-    }
-
-    func retryPendingIfNeeded(userId: String) async {
-        guard let pending = pendingCandidate else { return }
-        guard pendingUserId == userId else { return }
-        // FR-28: while restricted the claim cannot succeed, so trying is pure cost. Hold
-        // the day's candidate and spend nothing.
-        guard !isRestrictedUnconsentedChild() else { return }
-        guard pendingRetryCount < maxRetryAttempts else {
-            AnalyticsService.shared.log(
-                .returnStreakDailyXpClaimFailed(
-                    dayKey: pending.dayKey,
-                    currentStreak: pending.currentStreak,
-                    errorSummary: "retry_limit_reached"
+        while !isRestrictedUnconsentedChild(), let day = nextPending(userId: userId) {
+            let payload: [String: Any] = [
+                "dayKey": day.dayKey,
+                "currentStreak": day.currentStreak,
+            ].addingClientMetadata()
+            do {
+                let response = try await remoteCall(payload) as? [String: Any]
+                settledScopes.insert(day.scope)
+                AnalyticsService.shared.log(
+                    .returnStreakDailyXpClaimSucceeded(
+                        dayKey: day.dayKey,
+                        currentStreak: day.currentStreak,
+                        granted: response?["granted"] as? Bool ?? false,
+                        alreadyClaimed: response?["alreadyClaimed"] as? Bool ?? false
+                    )
                 )
-            )
-            clearPendingRetryState()
-            return
+            } catch {
+                // A restriction the phone did not know of yet is a hold: silent (FR-21: no
+                // child-only analytics on the child's own instance).
+                guard !ChildRestrictedModeService.isChildRestrictionRejection(error) else { return }
+                AnalyticsService.shared.log(
+                    .returnStreakDailyXpClaimFailed(
+                        dayKey: day.dayKey,
+                        currentStreak: day.currentStreak,
+                        errorSummary: String(error.localizedDescription.prefix(120))
+                    )
+                )
+                #if DEBUG
+                print("⚠️ claimReturnStreakDailyXp failed: \(error.localizedDescription)")
+                #endif
+                guard Self.isRefusedForGood(error) else { return }
+                // The other days can still go.
+                settledScopes.insert(day.scope)
+            }
         }
-        pendingRetryCount += 1
-        let didHold = await claim(userId: userId, candidate: pending)
-        if didHold {
-            // Restriction landed between the guard and the call — refund, a policy hold
-            // must never move the budget.
-            pendingRetryCount = max(0, pendingRetryCount - 1)
-        }
-    }
-
-    /// COPPA FR-28 consent resume: restores the full retry budget so a claim that waited
-    /// out the restricted period is not one failure from being discarded.
-    func resetRetryBudgetAfterConsent() {
-        pendingRetryCount = 0
     }
 
     func resetForSignOut() {
-        clearPendingRetryState()
+        settledScopes = []
     }
 
     // MARK: - Private
 
-    /// Returns `true` when the attempt was an FR-28 hold (nothing delivered, nothing spent).
-    @discardableResult
-    private func claim(userId: String, candidate: ReturnStreakDailyXpClaimCandidate) async -> Bool {
-        // FR-28 pre-emptive hold: the server rejects unconsented children, and that
-        // rejection used to burn one of three retries and then discard the day. Remember
-        // the day, spend nothing, log nothing (FR-21: no child-only analytics on the
-        // child's own instance).
-        guard !isRestrictedUnconsentedChild() else {
-            storePendingRetry(userId: userId, candidate: candidate)
-            return true
-        }
-        let payload: [String: Any] = [
-            "dayKey": candidate.dayKey,
-            "currentStreak": candidate.currentStreak,
-        ].addingClientMetadata()
+    /// The server refuses the day itself (`invalid-argument`); the same words would be refused again.
+    private static func isRefusedForGood(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == FunctionsErrorDomain && error.code == FunctionsErrorCode.invalidArgument.rawValue
+    }
 
-        do {
-            let data = try await remoteCall(payload)
-            let parsed = parseResponse(data)
-            AnalyticsService.shared.log(
-                .returnStreakDailyXpClaimSucceeded(
-                    dayKey: candidate.dayKey,
-                    currentStreak: candidate.currentStreak,
-                    granted: parsed.granted,
-                    alreadyClaimed: parsed.alreadyClaimed
-                )
-            )
-            clearPendingRetryState()
-            return false
-        } catch {
-            storePendingRetry(userId: userId, candidate: candidate)
-            // A restriction rejection that raced the pre-emptive check is still a hold:
-            // keep the day, spend nothing, stay silent (FR-21).
-            guard !ChildRestrictedModeService.isChildRestrictionRejection(error) else {
-                return true
+    private func nextPending(userId: String) -> PendingDay? {
+        guard let onServer = serverScopeKeys(userId) else { return nil }
+        let rows = (try? xpLedger.ledgerEvents(userId: userId)) ?? []
+        return rows.compactMap { row -> PendingDay? in
+            guard row.reasonCode == .returnStreakDaily, row.status != .voided,
+                  let streak = row.metadata?[XpLedgerMetadataKey.returnStreakDayCount].flatMap(Int.init),
+                  streak >= Self.minimumStreak else { return nil }
+            let scope = ReturnStreakXpScopeKey.daily(userId: userId, dayKey: row.itemId)
+            guard !onServer.contains(scope), !settledScopes.contains(scope) else { return nil }
+            return PendingDay(dayKey: row.itemId, currentStreak: streak, scope: scope)
+        }
+        .min { $0.dayKey < $1.dayKey }
+    }
+
+    /// A new progression snapshot is what follows the first server answer and a child's consent.
+    private func sendAgainWhenServerProgressionChanges() {
+        let repository = UserProgressionRepository.shared
+        cancellable = repository.$snapshot.map { _ in () }
+            .merge(with: repository.$hasReceivedServerSnapshot.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self, let userId = repository.boundUserId else { return }
+                Task { await self.sendPending(userId: userId) }
             }
-            AnalyticsService.shared.log(
-                .returnStreakDailyXpClaimFailed(
-                    dayKey: candidate.dayKey,
-                    currentStreak: candidate.currentStreak,
-                    errorSummary: String(error.localizedDescription.prefix(120))
-                )
-            )
-            #if DEBUG
-            print("⚠️ claimReturnStreakDailyXp failed: \(error.localizedDescription)")
-            #endif
-            return false
-        }
-    }
-
-    private func storePendingRetry(userId: String, candidate: ReturnStreakDailyXpClaimCandidate) {
-        pendingUserId = userId
-        pendingCandidate = candidate
-    }
-
-    private func clearPendingRetryState() {
-        pendingCandidate = nil
-        pendingUserId = nil
-        pendingRetryCount = 0
-    }
-
-    private struct ClaimResponse {
-        var granted: Bool
-        var alreadyClaimed: Bool
-    }
-
-    private func parseResponse(_ data: Any?) -> ClaimResponse {
-        guard let dict = data as? [String: Any] else {
-            return ClaimResponse(granted: false, alreadyClaimed: false)
-        }
-        return ClaimResponse(
-            granted: dict["granted"] as? Bool ?? false,
-            alreadyClaimed: dict["alreadyClaimed"] as? Bool ?? false
-        )
     }
 }

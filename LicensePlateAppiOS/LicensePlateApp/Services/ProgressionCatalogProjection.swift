@@ -28,7 +28,9 @@ enum ProgressionCatalogProjection {
             rarity: licenseRarity(from: entry.rarity),
             category: achievementCategory(from: entry.category),
             goal: entry.goal,
-            xpReward: entry.xpReward
+            xpReward: entry.xpReward,
+            item: entry.item,
+            isMembership: isMembership(entry.evaluator)
         )
     }
 
@@ -52,8 +54,16 @@ enum ProgressionCatalogProjection {
         RankUnlock(
             title: entry.titleKey.localized,
             icon: entry.icon,
-            kind: rankUnlockKind(from: entry.kind)
+            kind: rankUnlockKind(from: entry.kind),
+            item: entry.item
         )
+    }
+
+    private static func isMembership(_ evaluator: ProgressionCatalogAchievementEvaluator) -> Bool {
+        switch evaluator {
+        case .royaleMember, .goldMember, .founder: return true
+        default: return false
+        }
     }
 
     private static func licenseRarity(from rarity: ProgressionCatalogAchievementRarity) -> LicenseRarity {

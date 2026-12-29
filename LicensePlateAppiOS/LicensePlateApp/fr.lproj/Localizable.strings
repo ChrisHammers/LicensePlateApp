@@ -1054,7 +1054,7 @@
 "achievement.full_car.title" = "Voiture pleine";
 "achievement.full_car.detail" = "Terminez une partie compétitive à 3 joueurs ou plus.";
 "achievement.first_collab.title" = "Mieux ensemble";
-"achievement.first_collab.detail" = "Terminez votre première partie collaborative.";
+"achievement.first_collab.detail" = "Terminez une partie collaborative avec un autre joueur.";
 "achievement.family.title" = "Famille";
 "achievement.family.detail" = "Rejoignez ou créez une famille.";
 "achievement.family_trip.title" = "Vacances en famille";
@@ -1122,7 +1122,11 @@
 "reward.popup.kicker.achievement" = "JALON DÉBLOQUÉ";
 "reward.popup.kicker.unlock" = "NOUVEAU DÉBLOQUAGE";
 "reward.popup.rank_up.detail" = "Vous avez atteint le rang %d.";
-"reward.popup.rank_up.detail_unlocks" = "Rang %d · Débloqué : %@";
+"reward.popup.item.license_style" = "Nouveau style de permis";
+"reward.popup.item.avatar" = "Nouvel avatar";
+"reward.popup.item.other" = "Nouvel élément";
+"reward.popup.item.a11y" = "%@ : %@";
+"reward.popup.rank_row" = "Rang %d : %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Appuyez pour continuer";
 "reward.popup.achievement_removed.title" = "Jalon retiré";

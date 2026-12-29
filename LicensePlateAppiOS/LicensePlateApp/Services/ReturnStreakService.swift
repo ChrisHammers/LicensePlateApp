@@ -275,13 +275,7 @@ final class ReturnStreakService: ObservableObject {
         ).storageString
 
         if let existing = try? xpLedger.ledgerEvents(forUniquenessKey: uniquenessKey), !existing.isEmpty {
-            Task {
-                await ReturnStreakDailyXpClaimService.shared.claimIfNeeded(
-                    userId: userId,
-                    dayKey: dayKey,
-                    currentStreak: currentStreak
-                )
-            }
+            sendPendingStreakDays(userId: userId)
             return
         }
 
@@ -300,13 +294,11 @@ final class ReturnStreakService: ObservableObject {
             metadata: [XpLedgerMetadataKey.returnStreakDayCount: "\(currentStreak)"]
         )
         try? xpLedger.append(event)
-        Task {
-            await ReturnStreakDailyXpClaimService.shared.claimIfNeeded(
-                userId: userId,
-                dayKey: dayKey,
-                currentStreak: currentStreak
-            )
-        }
+        sendPendingStreakDays(userId: userId)
+    }
+
+    private func sendPendingStreakDays(userId: String) {
+        Task { await ReturnStreakDailyXpClaimService.shared.sendPending(userId: userId) }
     }
 
     private func currentStreak(from outcome: ReturnStreakRecordOutcome) -> Int {

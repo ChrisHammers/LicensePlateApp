@@ -1054,7 +1054,7 @@
 "achievement.full_car.title" = "Auto lleno";
 "achievement.full_car.detail" = "Termina un juego competitivo con 3 o más jugadores.";
 "achievement.first_collab.title" = "Mejor juntos";
-"achievement.first_collab.detail" = "Termina tu primer juego colaborativo.";
+"achievement.first_collab.detail" = "Termina un juego colaborativo con otro jugador.";
 "achievement.family.title" = "Familia";
 "achievement.family.detail" = "Únete a una familia o crea una.";
 "achievement.family_trip.title" = "Vacaciones en familia";
@@ -1122,7 +1122,11 @@
 "reward.popup.kicker.achievement" = "HITO DESBLOQUEADO";
 "reward.popup.kicker.unlock" = "NUEVO DESBLOQUEO";
 "reward.popup.rank_up.detail" = "Alcanzaste el rango %d.";
-"reward.popup.rank_up.detail_unlocks" = "Rango %d · Desbloqueaste %@";
+"reward.popup.item.license_style" = "Nuevo estilo de licencia";
+"reward.popup.item.avatar" = "Nuevo avatar";
+"reward.popup.item.other" = "Nuevo artículo";
+"reward.popup.item.a11y" = "%@: %@";
+"reward.popup.rank_row" = "Rango %d: %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Toca para continuar";
 "reward.popup.achievement_removed.title" = "Hito eliminado";

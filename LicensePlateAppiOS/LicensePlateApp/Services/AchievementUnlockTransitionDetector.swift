@@ -29,11 +29,10 @@ enum AchievementUnlockTransitionDetector {
         .sorted()
     }
 
-    /// New rank level when `nextLevel` strictly increased; nil if no rank-up.
-    static func rankUpLevel(previous: Int?, nextLevel: Int) -> Int? {
-        guard let previous else { return nil }
-        guard nextLevel > previous else { return nil }
-        return nextLevel
+    /// Every rank level passed, in order; empty when the level did not go up.
+    static func rankUpLevels(previous: Int?, nextLevel: Int) -> [Int] {
+        guard let previous, nextLevel > previous else { return [] }
+        return Array((previous + 1)...nextLevel)
     }
 }
 

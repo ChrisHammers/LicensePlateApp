@@ -89,7 +89,7 @@ struct RankProgressionView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("rank.progression.rank_label".localized(current.level))
-                        .font(.caption.weight(.heavy)).kerning(1).foregroundStyle(current.accent)
+                        .font(.caption.weight(.heavy)).kerning(1).foregroundStyle(Color.Theme.softBrown)
                     Text(current.title)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(Color.Theme.primaryBlue)
@@ -125,7 +125,7 @@ struct RankProgressionView: View {
                 }
             } else {
                 Text("rank.progression.max_rank".localized)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(current.accent)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.Theme.primaryBlue)
                     .frame(maxWidth: .infinity)
             }
         }

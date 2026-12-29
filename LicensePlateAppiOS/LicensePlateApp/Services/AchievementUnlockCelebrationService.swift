@@ -33,6 +33,8 @@ struct CelebrationProcessPresentationLedger {
         presentedSemanticIds.insert(semanticId).inserted
     }
 
+    func contains(_ semanticId: String) -> Bool { presentedSemanticIds.contains(semanticId) }
+
     /// Hard purge ONLY. See the type's note.
     mutating func clearForAccountPurge() {
         presentedSemanticIds.removeAll()
@@ -56,8 +58,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     private let userAchievementRepository: UserAchievementRepository
     private let userAchievementRemoteRepository: UserAchievementRemoteRepository
     private let achievementUnlockSyncService: AchievementUnlockSyncService
-    private let rewardPresenter: RewardPresenter
-    private let deliveryOutbox: RewardDeliveryOutbox
+    private let celebrations: UnlockCelebrationQueue
     private let avatarCustomization: AvatarCustomizationStore
     private var cancellables = Set<AnyCancellable>()
     private var refreshWorkItem: DispatchWorkItem?
@@ -65,22 +66,6 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     private var user: AppUser?
     private var tracker = AchievementCelebrationBaselineTracker()
     private var persistedAchievementIds: Set<String> = []
-    /// PROCESS-lifetime, deliberately NOT cleared by `configure(user:)` or `resetForSignOut`: the
-    /// semantic ids (`rank-<level>` / `ach-<id>`) this process has already shown. `configure` starts
-    /// a new identity epoch and drops the baseline, and the delivery outbox is keyed by uid — so
-    /// without this, a mid-session identity change (FR-60 provision-at-consent, guest → registered
-    /// link, FR-84 transfer) re-shows the popup the user watched seconds earlier, from the new
-    /// uid's empty outbox. `RewardDeliveryOutbox.rebind(from:to:)` carries the marks across that
-    /// same boundary; this is the in-process backstop for the window where a mark exists on
-    /// neither side (the popup is on screen, nothing acknowledged yet).
-    /// Precedent and shape: `XpGainToastService.presentedLedgerRowIds`.
-    /// ACCEPTED COST: a DIFFERENT account signing in inside this same process would not re-see an
-    /// id this process already showed. That is one celebration in one session, never a permanent
-    /// mute — the outbox is per-uid, so the next launch decides on that account's own marks.
-    /// The one case that cost was NOT meant to cover is an account purge, which also deletes the
-    /// local rows and the outbox marks: `resetProcessPresentationsForAccountPurge()` clears it
-    /// there, and only there.
-    private var processPresentations = CelebrationProcessPresentationLedger()
 
     /// What the server knew at the last `recheckServerRejectedUnlocks`.
     private struct ServerRecheckState: Equatable {
@@ -114,8 +99,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         self.userAchievementRepository = userAchievementRepository
         self.userAchievementRemoteRepository = userAchievementRemoteRepository
         self.achievementUnlockSyncService = achievementUnlockSyncService
-        self.rewardPresenter = rewardPresenter
-        self.deliveryOutbox = deliveryOutbox
+        self.celebrations = UnlockCelebrationQueue(presenter: rewardPresenter, outbox: deliveryOutbox)
         self.avatarCustomization = avatarCustomization
 
         avatarCustomization.objectWillChange
@@ -186,7 +170,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         lastRecheckedState = nil
         userAchievementRemoteRepository.stopListening()
         achievementUnlockSyncService.resetForSignOut()
-        rewardPresenter.reset()
+        celebrations.reset()
     }
 
     /// ONLY for a genuine account purge (hard sign-out to a fresh guest, delete account), from
@@ -195,8 +179,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     /// achievement rows and the uid's outbox marks; keeping the process ledger past that point
     /// would mute a re-earned id for the rest of the process (§3.1.1 item 15, 2026-09-19).
     func resetProcessPresentationsForAccountPurge() {
-        CelebrationDiagnostics.log("presented.reset count=\(processPresentations.presentedCount) reason=account_purge")
-        processPresentations.clearForAccountPurge()
+        celebrations.resetForAccountPurge()
     }
 
     private func scheduleRefresh() {
@@ -255,20 +238,10 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         let ladder = ProgressionCatalogProjection.rankLadder(from: catalog)
         let achievementsById = Dictionary(uniqueKeysWithValues: ProgressionCatalogProjection.achievements(from: catalog).map { ($0.id, $0) })
 
-        if catalog.presentation.rankProgressionEnabled,
-           let newLevel = step.rankUpLevel,
-           let rank = ladder.ranks.first(where: { $0.level == newLevel }) {
-            let semanticId = "rank-\(newLevel)"
-            // Unlike the achievement branch, a rank-up has no bookkeeping beyond the presentation
-            // itself (no local row, no cloud sync), so the ledger may guard the whole block.
-            if !deliveryOutbox.hasPresentedOrDismissed(userId: userId, semanticId: semanticId),
-               claimPresentation(semanticId: semanticId) {
-                CelebrationDiagnostics.log("present rank=\(newLevel) totalXp=\(snapshot.totalXp)")
-                rewardPresenter.show(.rankUp(rank))
-                deliveryOutbox.mark(userId: userId, semanticId: semanticId, state: .presented)
-                AnalyticsService.shared.log(
-                    .rankUpCelebrated(level: newLevel, totalXp: snapshot.totalXp)
-                )
+        if catalog.presentation.rankProgressionEnabled {
+            for level in step.rankUpLevels
+            where celebrations.noteReached(rankLevel: level, ladder: ladder, userId: userId) {
+                AnalyticsService.shared.log(.rankUpCelebrated(level: level, totalXp: snapshot.totalXp))
             }
         }
 
@@ -283,20 +256,12 @@ final class AchievementUnlockCelebrationService: ObservableObject {
             for id in celebrateIds {
                 guard let achievement = achievementsById[id],
                       let status = snapshot.statuses[id] else { continue }
-                let semanticId = "ach-\(id)"
-                if deliveryOutbox.hasPresentedOrDismissed(userId: userId, semanticId: semanticId) {
-                    continue
-                }
-                // The process ledger withholds the PRESENTATION only (§3.1.1 item 15, 2026-09-19).
-                // The unlock itself is not a celebration: recording it locally, marking it persisted
-                // and pushing it to the cloud must happen whether or not this process already showed
-                // the popup, or a mid-session identity change would cost the player the unlock row
-                // and its cloud sync — "nothing is withheld". A ledger skip deliberately does NOT
-                // mark the outbox, so the next launch still decides on this account's own marks.
-                if claimPresentation(semanticId: semanticId) {
-                    CelebrationDiagnostics.log("present ach=\(id)")
-                    rewardPresenter.show(.achievement(achievement))
-                    deliveryOutbox.mark(userId: userId, semanticId: semanticId, state: .presented)
+                if celebrations.wasShown(achievementId: id, userId: userId) { continue }
+                // A popup that is not owed withholds the PRESENTATION only (§3.1.1 item 15). The
+                // unlock itself is recorded, marked persisted and sent to the cloud whether or not
+                // this process already showed the popup, or a mid-session identity change would
+                // cost the player the unlock row and its cloud sync.
+                if celebrations.noteEarned(achievementId: id, userId: userId) {
                     AnalyticsService.shared.log(
                         .achievementUnlocked(
                             achievementId: id,
@@ -335,22 +300,17 @@ final class AchievementUnlockCelebrationService: ObservableObject {
             }
         }
 
+        // Every refresh, not only when something was just earned: what a closed app or an identity
+        // change left unshown is owed until its rank or achievement is known again.
+        celebrations.presentOwed(
+            reachedRanks: catalog.presentation.rankProgressionEnabled
+                ? ladder.ranks.filter { $0.level <= snapshot.rankLevel } : [],
+            earnedAchievements: catalog.presentation.achievementsEnabled
+                ? achievementsById.values.filter { snapshot.statuses[$0.id]?.isUnlocked == true } : [],
+            userId: userId
+        )
+
         recheckServerRejectedUnlocks(user: user, userId: userId)
-    }
-
-    // MARK: - Never twice in one process (§3.1.1 item 15)
-
-    /// Insert-and-test on `processPresentations`, called immediately before every
-    /// `rewardPresenter.show` for a rank or an achievement. Returns false when this process has
-    /// already shown that semantic id; the caller then skips the presentation entirely (it does not
-    /// mark the outbox — the suppression is deliberately in-process only, so the next launch still
-    /// decides on this account's own marks).
-    private func claimPresentation(semanticId: String) -> Bool {
-        guard processPresentations.claim(semanticId) else {
-            CelebrationDiagnostics.log("presented.skip id=\(semanticId) reason=process_presented_set")
-            return false
-        }
-        return true
     }
 
     // MARK: - Remote history (§3.1.1 item 15)
@@ -435,10 +395,8 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         #endif
         for id in absorption.newlyAbsorbedIds {
             guard let status = absorption.history.statuses[id] else { continue }
-            let semanticId = "ach-\(id)"
-            let alreadyDelivered = deliveryOutbox.hasPresentedOrDismissed(userId: userId, semanticId: semanticId)
             #if DEBUG
-            if !alreadyDelivered, !persistedAchievementIds.contains(id) {
+            if !celebrations.wasShown(achievementId: id, userId: userId), !persistedAchievementIds.contains(id) {
                 exposedIds.append(id)
             }
             #endif
@@ -447,18 +405,13 @@ final class AchievementUnlockCelebrationService: ObservableObject {
                 achievementId: id,
                 lastProgress: status.progress
             )
-            if !alreadyDelivered {
-                deliveryOutbox.mark(userId: userId, semanticId: semanticId, state: .presented)
-            }
+            celebrations.markHistory(UnlockCelebrationQueue.semanticId(achievementId: id), userId: userId)
         }
         if let level = absorption.newlyAbsorbedRankLevel {
-            let semanticId = "rank-\(level)"
-            if !deliveryOutbox.hasPresentedOrDismissed(userId: userId, semanticId: semanticId) {
-                #if DEBUG
-                exposedRank = level
-                #endif
-                deliveryOutbox.mark(userId: userId, semanticId: semanticId, state: .presented)
-            }
+            #if DEBUG
+            if !celebrations.wasShown(rankLevel: level, userId: userId) { exposedRank = level }
+            #endif
+            celebrations.markHistory(UnlockCelebrationQueue.semanticId(rankLevel: level), userId: userId)
         }
         if !absorption.newlyAbsorbedIds.isEmpty {
             reloadPersistedAchievementIds(for: userId)
@@ -517,10 +470,10 @@ final class AchievementUnlockCelebrationService: ObservableObject {
                 achievementId: id,
                 lastProgress: status.progress
             )
-            deliveryOutbox.mark(userId: userId, semanticId: "ach-\(id)", state: .presented)
+            celebrations.markHistory(UnlockCelebrationQueue.semanticId(achievementId: id), userId: userId)
         }
         if snapshot.rankLevel > 1 {
-            deliveryOutbox.mark(userId: userId, semanticId: "rank-\(snapshot.rankLevel)", state: .presented)
+            celebrations.markHistory(UnlockCelebrationQueue.semanticId(rankLevel: snapshot.rankLevel), userId: userId)
         }
         persistedAchievementIds = AchievementProgressPersistence.persistedAchievementIds(
             local: (try? userAchievementRepository.fetchRecords(forUserId: userId)) ?? [:],

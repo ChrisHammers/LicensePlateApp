@@ -1,0 +1,77 @@
+//
+//  ProgressionItemPresentation.swift
+//  LicensePlateApp
+//
+//  The name and the picture of an item a rank or an achievement gives, for every screen that shows
+//  one. A new item kind gets its picture here and in `ProgressionItemPictureView`.
+//
+
+import Foundation
+
+struct ProgressionItemPresentation: Equatable, Sendable {
+
+    enum Picture: Equatable, Sendable {
+        case avatar(id: String)
+        case licenseStyle(id: String)
+    }
+
+    /// In the app's language.
+    let name: String
+    /// "New license style".
+    let kindLabel: String
+    /// Nil for a kind that has no picture yet.
+    let picture: Picture?
+
+    /// One spoken line: "New license style: Carbon Edition".
+    var spokenText: String { "reward.popup.item.a11y".localized(kindLabel, name) }
+}
+
+extension ProgressionItemRegistry {
+
+    /// - Parameter catalogName: the name the progression catalog gives, for a kind whose items have
+    ///   no names of their own yet.
+    /// - Returns: nil when there is no name to show.
+    static func presentation(
+        for item: ProgressionCatalogItemRef,
+        catalogName: String? = nil
+    ) -> ProgressionItemPresentation? {
+        switch item.kind {
+        case .avatar:
+            guard let avatar = AvatarCatalog.avatar(byId: item.id) else { return nil }
+            return ProgressionItemPresentation(
+                name: avatar.localizedDisplayName,
+                kindLabel: "reward.popup.item.avatar".localized,
+                picture: .avatar(id: avatar.id)
+            )
+        case .licenseStyle:
+            guard let style = LicenseCosmetic.catalog.first(where: { $0.id == item.id }) else { return nil }
+            return ProgressionItemPresentation(
+                name: style.localizedName,
+                kindLabel: "reward.popup.item.license_style".localized,
+                picture: .licenseStyle(id: style.id)
+            )
+        case .badge, .background, .ring, .avatarVariant:
+            return catalogName.map { nameOnly($0) }
+        }
+    }
+
+    static func nameOnly(_ name: String) -> ProgressionItemPresentation {
+        ProgressionItemPresentation(name: name, kindLabel: "reward.popup.item.other".localized, picture: nil)
+    }
+}
+
+extension Rank {
+    /// Everything the rank gives, named.
+    var itemPresentations: [ProgressionItemPresentation] {
+        unlocks.map { unlock in
+            unlock.item.flatMap { ProgressionItemRegistry.presentation(for: $0, catalogName: unlock.title) }
+                ?? ProgressionItemRegistry.nameOnly(unlock.title)
+        }
+    }
+}
+
+extension Achievement {
+    var itemPresentation: ProgressionItemPresentation? {
+        item.flatMap { ProgressionItemRegistry.presentation(for: $0) }
+    }
+}

@@ -197,7 +197,7 @@ struct RootView: View {
                         entitlement: entitlement
                     )
                     if !userId.isEmpty {
-                        await ReturnStreakDailyXpClaimService.shared.retryPendingIfNeeded(userId: userId)
+                        await ReturnStreakDailyXpClaimService.shared.sendPending(userId: userId)
                         await TripRecapShareService.shared.sendPending(userId: userId)
                     }
                 }

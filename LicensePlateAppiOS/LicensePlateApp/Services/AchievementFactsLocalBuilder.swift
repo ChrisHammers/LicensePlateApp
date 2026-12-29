@@ -34,6 +34,8 @@ enum AchievementFactsLocalBuilder {
     static let dayHaulWindowMs = 24 * 60 * 60 * 1000
     static let longDayGapMs = 12 * 60 * 60 * 1000
     static let fullCarMinMembers = 3
+    /// A solo game is collaborative too, and nobody was there to play with.
+    static let collabMinMembers = 2
     static let familyTripMinMembers = 3
     static let allClearedMinGames = 2
     /// 22:00 to 03:59, phone time.
@@ -120,7 +122,7 @@ enum AchievementFactsLocalBuilder {
             let members = memberIds(of: trip, at: endedAt)
             guard members.contains(userId) else { continue }
 
-            if game.mode == .collaborative { facts.collabGames += 1 }
+            if game.mode == .collaborative, members.count >= collabMinMembers { facts.collabGames += 1 }
             if game.mode == .competitive, members.count >= fullCarMinMembers { facts.fullCarGames += 1 }
 
             // `discoveries` is in discovery order, so a plate logged twice keeps its earliest time.

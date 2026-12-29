@@ -128,10 +128,25 @@ struct AchievementFactsLocalBuilderTests {
 
     @Test func aGameCountsOnlyOnceItEnded() {
         let collab = [Builder.Game(id: g1, mode: .collaborative)]
-        #expect(build([find("us-tx", 0)], games: collab).collabGames == 0)
+        let pair = people("me", "pal")
+        #expect(build([find("us-tx", 0)], people: pair, games: collab).collabGames == 0)
         let ended = [find("us-tx", 0), event(.gameEnded, 10, game: g1), event(.gameEnded, 20, game: g1, actor: "pal")]
-        #expect(build(ended, games: collab).collabGames == 1)
-        #expect(build(ended, games: collab, isCancelled: true).collabGames == 0)
+        #expect(build(ended, people: pair, games: collab).collabGames == 1)
+        #expect(build(ended, people: pair, games: collab, isCancelled: true).collabGames == 0)
+    }
+
+    @Test func aCollaborativeGameNeedsAnotherPlayerAtItsEnd() {
+        let collab = [Builder.Game(id: g1, mode: .collaborative)]
+        let end = [event(.gameEnded, 10, game: g1)]
+        #expect(build(end, games: collab).collabGames == 0, "a solo game")
+        #expect(build(end, people: people("me", "a", "b"), games: collab).collabGames == 1)
+
+        var left = people("me", "pal")
+        left[1].leftAt = at(5)
+        #expect(build(end, people: left, games: collab).collabGames == 0)
+        var joinedLater = people("me", "pal")
+        joinedLater[1].joinedAt = at(15)
+        #expect(build(end, people: joinedLater, games: collab).collabGames == 0)
     }
 
     @Test func fullCarIsACompetitiveGameWithThreePlayersAtItsEnd() {

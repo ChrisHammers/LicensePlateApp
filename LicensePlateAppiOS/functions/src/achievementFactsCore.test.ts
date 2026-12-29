@@ -79,10 +79,12 @@ const scores = (...values: [string, number][]) =>
   values.map(([participantId, weightedScore]) => ({ participantId, weightedScore }));
 
 describe("gameEndFacts", () => {
-  it("full car at three members, collaborative game at any size", () => {
+  it("full car at three members, collaborative game with another member", () => {
     expect(end({ memberCount: 2 })).toBeUndefined();
     expect(end({ memberCount: 3 })).toEqual({ counters: ["fullCarGames"] });
-    expect(end({ isCompetitive: false, memberCount: 1 })).toEqual({ counters: ["collabGames"] });
+    expect(end({ isCompetitive: false, memberCount: 1 })).toBeUndefined();
+    expect(end({ isCompetitive: false, memberCount: 2 })).toEqual({ counters: ["collabGames"] });
+    expect(end({ isCompetitive: false, memberCount: 3 })).toEqual({ counters: ["collabGames"] });
   });
 
   it("photo finish: 10 points or more, second at most 1 behind, a tie counts", () => {

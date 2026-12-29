@@ -38,7 +38,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         _ = tracker.ingest(snapshot: empty, isHydrated: false, remote: unsealed) { self.empty }
         let step = tracker.ingest(snapshot: empty, isHydrated: true, remote: unsealed) { self.empty }
         #expect(step?.localBaseline == empty)
-        #expect(step?.rankUpLevel == nil)
+        #expect(step?.rankUpLevels == [])
         return tracker
     }
 
@@ -49,7 +49,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         // The progression doc's server round trip lands: 5 000 lifetime XP, rank 7.
         let history = snapshot(rank: 7, xp: 5_000)
         let step = tracker.ingest(snapshot: history, isHydrated: true, remote: unsealed) { history }
-        #expect(step?.rankUpLevel == nil)
+        #expect(step?.rankUpLevels == [])
         #expect(step?.remoteAbsorption?.newlyAbsorbedRankLevel == 7)
         #expect(step?.remoteAbsorption?.sealed == false)
     }
@@ -68,7 +68,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         // Refresh B: `effectiveTotals` caught up, AFTER the seal. Still history.
         let stepB = tracker.ingest(snapshot: serverView, isHydrated: true, remote: sealed) { serverView }
         #expect(stepB?.newlyUnlockedIds == [])
-        #expect(stepB?.rankUpLevel == nil)
+        #expect(stepB?.rankUpLevels == [])
         #expect(stepB?.remoteAbsorption == nil)
     }
 
@@ -76,13 +76,13 @@ struct AchievementCelebrationBaselineTrackerTests {
         var tracker = attachedOnNeverCachedUid()
         let first = snapshot(rank: 4, xp: 1_200, unlocked: ["first_win"])
         let stepOne = tracker.ingest(snapshot: first, isHydrated: true, remote: unsealed) { first }
-        #expect(stepOne?.rankUpLevel == nil)
+        #expect(stepOne?.rankUpLevels == [])
         #expect(stepOne?.newlyUnlockedIds == [])
         #expect(stepOne?.remoteAbsorption?.sealed == false)
         // A partial cache topped up by the server: more history, and the seal.
         let second = snapshot(rank: 7, xp: 5_000, unlocked: ["first_win", "explorer_10"])
         let stepTwo = tracker.ingest(snapshot: second, isHydrated: true, remote: sealed) { second }
-        #expect(stepTwo?.rankUpLevel == nil)
+        #expect(stepTwo?.rankUpLevels == [])
         #expect(stepTwo?.newlyUnlockedIds == [])
         #expect(stepTwo?.remoteAbsorption?.newlyAbsorbedIds == ["explorer_10"])
         #expect(stepTwo?.remoteAbsorption?.newlyAbsorbedRankLevel == 7)
@@ -98,7 +98,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         // A peer ends the trip: the server writes placement XP and the player crosses rank 8.
         let gained = snapshot(rank: 8, xp: 6_400, unlocked: ["first_win", "explorer_10"])
         let step = tracker.ingest(snapshot: gained, isHydrated: true, remote: sealed) { gained }
-        #expect(step?.rankUpLevel == 8)
+        #expect(step?.rankUpLevels == [8])
         #expect(step?.newlyUnlockedIds == ["explorer_10"])
         #expect(step?.remoteAbsorption == nil)
     }
@@ -112,8 +112,16 @@ struct AchievementCelebrationBaselineTrackerTests {
         // server-backed view has not moved — it cannot, the device is offline.
         let afterFind = snapshot(rank: 4, xp: 1_000, unlocked: ["explorer_10"])
         let step = tracker.ingest(snapshot: afterFind, isHydrated: true, remote: unsealed) { cached }
-        #expect(step?.rankUpLevel == 4)
+        #expect(step?.rankUpLevels == [4])
         #expect(step?.newlyUnlockedIds == ["explorer_10"])
+    }
+
+    @Test func aJumpOverSeveralRanksReportsEveryRankAboveTheHistory() {
+        var tracker = attachedOnNeverCachedUid()
+        let history = snapshot(rank: 4, xp: 1_000)
+        let full = snapshot(rank: 8, xp: 4_500)
+        let step = tracker.ingest(snapshot: full, isHydrated: true, remote: unsealed) { history }
+        #expect(step?.rankUpLevels == [5, 6, 7, 8])
     }
 
     @Test func aLocalGainCoalescedWithArrivingHistoryCelebratesOnlyTheGain() {
@@ -123,7 +131,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         let serverView = snapshot(rank: 7, xp: 6_395, unlocked: ["first_win"])
         let full = snapshot(rank: 8, xp: 6_405, unlocked: ["first_win", "explorer_10"])
         let step = tracker.ingest(snapshot: full, isHydrated: true, remote: unsealed) { serverView }
-        #expect(step?.rankUpLevel == 8)
+        #expect(step?.rankUpLevels == [8])
         #expect(step?.newlyUnlockedIds == ["explorer_10"])
         #expect(step?.remoteAbsorption?.newlyAbsorbedIds == ["first_win"])
     }
@@ -155,7 +163,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         let peerAward = snapshot(rank: 8, xp: 6_400, unlocked: ["first_win", "explorer_10"])
         let step = tracker.ingest(snapshot: peerAward, isHydrated: true, remote: afterRebind) { peerAward }
         #expect(step?.remoteAbsorption == nil)
-        #expect(step?.rankUpLevel == 8)
+        #expect(step?.rankUpLevels == [8])
         #expect(step?.newlyUnlockedIds == ["explorer_10"])
         #expect(tracker.sealedBindingKey == "u1#1#1")
     }
@@ -170,7 +178,7 @@ struct AchievementCelebrationBaselineTrackerTests {
         let rebound = Tracker.RemoteWatermark(bindingKey: "u1#2#1", isServerConfirmed: false)
         let more = snapshot(rank: 6, xp: 3_000)
         let step = tracker.ingest(snapshot: more, isHydrated: true, remote: rebound) { more }
-        #expect(step?.rankUpLevel == nil)
+        #expect(step?.rankUpLevels == [])
         #expect(step?.remoteAbsorption?.sealed == false)
     }
 
@@ -191,6 +199,6 @@ struct AchievementCelebrationBaselineTrackerTests {
         let later = snapshot(rank: 3, xp: 700)
         let step = tracker.ingest(snapshot: later, isHydrated: true, remote: unbound) { self.empty }
         #expect(step?.localBaseline == atAttach)
-        #expect(step?.rankUpLevel == 3)
+        #expect(step?.rankUpLevels == [3])
     }
 }

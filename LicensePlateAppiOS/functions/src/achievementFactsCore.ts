@@ -59,6 +59,8 @@ export const PHOTO_FINISH_MIN_SCORE = 10;
 export const PHOTO_FINISH_MAX_LEAD = 1;
 export const COMEBACK_MIN_FINDS = 20;
 export const FULL_CAR_MIN_MEMBERS = 3;
+/** A solo game is collaborative too, and nobody was there to play with. */
+export const COLLAB_MIN_MEMBERS = 2;
 export const FLAWLESS_MIN_GAMES = 3;
 export const FAMILY_TRIP_MIN_MEMBERS = 3;
 export const ALL_CLEARED_MIN_GAMES = 2;
@@ -224,6 +226,7 @@ function wasBehindAtHalf(uid: string, scores: readonly GameScore[], memberCount:
 export function gameEndFacts(input: {
   uid: string;
   isCompetitive: boolean;
+  /** Members at the end of the game. */
   memberCount: number;
   /** Every player's finds, in discovery order. */
   finds: readonly GameFind[];
@@ -236,7 +239,7 @@ export function gameEndFacts(input: {
   const grant: AchievementFactGrant = {};
   const counters: AchievementFactCounter[] = [];
 
-  if (!input.isCompetitive) counters.push("collabGames");
+  if (!input.isCompetitive && input.memberCount >= COLLAB_MIN_MEMBERS) counters.push("collabGames");
   if (input.isCompetitive && input.memberCount >= FULL_CAR_MIN_MEMBERS) counters.push("fullCarGames");
 
   if (input.winners.length > 0) {

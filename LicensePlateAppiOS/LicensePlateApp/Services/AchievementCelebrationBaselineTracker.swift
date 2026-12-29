@@ -59,7 +59,8 @@ struct AchievementCelebrationBaselineTracker {
         var localBaseline: AchievementProgressSnapshot?
         /// Non-nil when this refresh absorbed new remote history and/or sealed the binding.
         var remoteAbsorption: RemoteAbsorption?
-        var rankUpLevel: Int?
+        /// Every rank passed, in order.
+        var rankUpLevels: [Int]
         var newlyUnlockedIds: [String]
     }
 
@@ -92,7 +93,7 @@ struct AchievementCelebrationBaselineTracker {
         }
         guard isHydrated else { return nil }
 
-        var step = Step(localBaseline: nil, remoteAbsorption: nil, rankUpLevel: nil, newlyUnlockedIds: [])
+        var step = Step(localBaseline: nil, remoteAbsorption: nil, rankUpLevels: [], newlyUnlockedIds: [])
         if !hasBaseline {
             let baseline = firstSnapshotAfterConfigure ?? snapshot
             step.localBaseline = baseline
@@ -127,12 +128,11 @@ struct AchievementCelebrationBaselineTracker {
             }
         }
 
-        if let level = AchievementUnlockTransitionDetector.rankUpLevel(
+        step.rankUpLevels = AchievementUnlockTransitionDetector.rankUpLevels(
             previous: previous.rankLevel,
             nextLevel: snapshot.rankLevel
-        ), level > absorbedRankLevel {
-            step.rankUpLevel = level
-        }
+        )
+        .filter { $0 > absorbedRankLevel }
         step.newlyUnlockedIds = AchievementUnlockTransitionDetector.newlyUnlockedAchievementIds(
             previous: previous.statuses,
             next: snapshot.statuses

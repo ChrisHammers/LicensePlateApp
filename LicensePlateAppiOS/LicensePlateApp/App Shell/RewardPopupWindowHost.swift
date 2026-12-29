@@ -21,6 +21,7 @@ struct RewardPopupWindowRoot: View {
 /// Shared full-screen reward chrome (dimming + popup). Used by the overlay window and SwiftUI previews.
 struct RewardPopupOverlayContent: View {
     @ObservedObject var presenter: RewardPresenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -28,12 +29,14 @@ struct RewardPopupOverlayContent: View {
                 Color.black.opacity(0.55)
                     .ignoresSafeArea()
                     .transition(.opacity)
+                    .accessibilityHidden(true)
                 RewardPopupView(event: event) { presenter.dismiss() }
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.85).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.5, dampingFraction: 0.78), value: presenter.current?.id)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.78),
+                   value: presenter.current?.id)
     }
 }
 
@@ -97,6 +100,8 @@ final class RewardPopupWindowHost {
             let created = UIWindow(windowScene: scene)
             created.windowLevel = .alert + 1
             created.backgroundColor = .clear
+            // The popup is modal for VoiceOver too: the app's own window is behind it.
+            created.accessibilityViewIsModal = true
             window = created
             overlayWindow = created
 
@@ -105,11 +110,15 @@ final class RewardPopupWindowHost {
             overlayWindow.rootViewController = controller
         }
 
+        guard overlayWindow.isHidden else { return }
         overlayWindow.isHidden = false
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private func hide() {
-        window?.isHidden = true
+        guard let window, !window.isHidden else { return }
+        window.isHidden = true
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private func tearDownWindow() {

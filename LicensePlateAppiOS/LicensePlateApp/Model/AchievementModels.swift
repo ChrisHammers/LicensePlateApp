@@ -52,12 +52,18 @@ struct Achievement: Identifiable {
     let category: AchievementCategory
     let goal: Int               // 1 for a simple yes/no achievement
     let xpReward: Int
+    /// The item it gives, when the catalog names one.
+    let item: ProgressionCatalogItemRef?
+    /// Royale, Gold and Founder: these keep the crown, gold and purple of paying customers.
+    let isMembership: Bool
 
     init(id: String, title: String, detail: String, icon: String,
          rarity: LicenseRarity, category: AchievementCategory,
-         goal: Int = 1, xpReward: Int) {
+         goal: Int = 1, xpReward: Int,
+         item: ProgressionCatalogItemRef? = nil, isMembership: Bool = false) {
         self.id = id; self.title = title; self.detail = detail; self.icon = icon
         self.rarity = rarity; self.category = category; self.goal = goal; self.xpReward = xpReward
+        self.item = item; self.isMembership = isMembership
     }
 }
 
@@ -81,6 +87,20 @@ extension Achievement {
     var hasMeter: Bool { goal > 1 }
 }
 
+// MARK: - Earned colors
+
+/// The colors of what a player earns. Crown, gold and royal purple are kept for paying customers
+/// (owner rule). White text on each is at least 4.5:1.
+enum EarnedPalette {
+    static let green = Color(red: 0.16, green: 0.49, blue: 0.24)
+    static let teal = Color(red: 0.00, green: 0.48, blue: 0.50)
+    static let blue = Color(red: 0.10, green: 0.46, blue: 0.82)
+    static let steel = Color(red: 0.38, green: 0.44, blue: 0.50)
+    static let navy = Color(red: 0.24, green: 0.33, blue: 0.62)
+
+    static let all = [green, teal, blue, steel, navy]
+}
+
 // MARK: - Ranks
 
 struct RankUnlock: Identifiable {
@@ -89,6 +109,7 @@ struct RankUnlock: Identifiable {
     let title: String
     let icon: String
     let kind: Kind
+    var item: ProgressionCatalogItemRef? = nil
 }
 
 struct Rank: Identifiable {
@@ -102,23 +123,15 @@ struct Rank: Identifiable {
     /// Five looks spread evenly over the 20 ranks, four ranks each.
     static func tier(_ level: Int) -> Int {
         switch level {
-        case ..<5:  return 0   // bronze
-        case ..<9:  return 1   // silver
-        case ..<13: return 2   // gold
-        case ..<17: return 3   // platinum
-        default:    return 4   // diamond
+        case ..<5:  return 0
+        case ..<9:  return 1
+        case ..<13: return 2
+        case ..<17: return 3
+        default:    return 4
         }
     }
 
-    var accent: Color {
-        switch Rank.tier(level) {
-        case 0:  return Color(red: 0.72, green: 0.50, blue: 0.30)
-        case 1:  return Color(red: 0.66, green: 0.69, blue: 0.74)
-        case 2:  return Color(red: 0.85, green: 0.65, blue: 0.13)
-        case 3:  return Color(red: 0.40, green: 0.78, blue: 0.86)
-        default: return Color(red: 0.60, green: 0.40, blue: 0.88)
-        }
-    }
+    var accent: Color { EarnedPalette.all[Rank.tier(level)] }
 
     var icon: String {
         switch Rank.tier(level) {
@@ -126,7 +139,7 @@ struct Rank: Identifiable {
         case 1:  return "car.2.fill"
         case 2:  return "flame.fill"
         case 3:  return "bolt.fill"
-        default: return "crown.fill"
+        default: return "globe.americas.fill"
         }
     }
 }

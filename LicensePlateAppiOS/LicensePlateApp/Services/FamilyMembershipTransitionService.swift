@@ -166,7 +166,6 @@ final class FamilyMembershipTransitionService {
                 resumeGameplaySync: { await SyncCoordinator.shared.resumeGameplaySyncAfterConsent() },
                 resetRetryBudgets: {
                     AchievementUnlockSyncService.shared.resetRetryBudgetAfterConsent()
-                    ReturnStreakDailyXpClaimService.shared.resetRetryBudgetAfterConsent()
                 },
                 runDurableRecovery: {
                     await ChildRestrictedDataRecoveryService.shared.runConsentRecovery()

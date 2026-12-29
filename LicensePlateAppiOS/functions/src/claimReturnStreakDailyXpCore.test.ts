@@ -50,6 +50,22 @@ describe("claimReturnStreakDailyXpCore", () => {
     });
   });
 
+  it("accepts a day played offline long ago, in any order, each with its own streak number", () => {
+    const appliedProgressionScopes: Record<string, unknown> = {
+      [returnStreakDailyScopeKey("u1", "2026-07-20")]: true,
+    };
+    for (const [dayKey, currentStreak] of [["2026-05-02", 2], ["2026-05-03", 3], ["2026-05-01", 2]] as const) {
+      const plan = planReturnStreakDailyClaim({
+        userId: "u1",
+        dayKey,
+        currentStreak,
+        progressionData: { appliedProgressionScopes },
+      });
+      expect(plan).toMatchObject({ outcome: "claim", dayKey, currentStreak });
+      appliedProgressionScopes[returnStreakDailyScopeKey("u1", dayKey)] = true;
+    }
+  });
+
   it("no-ops when scope already applied", () => {
     const scopeKey = returnStreakDailyScopeKey("u1", "2026-07-11");
     const plan = planReturnStreakDailyClaim({
