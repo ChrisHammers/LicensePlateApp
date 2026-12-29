@@ -1136,6 +1136,11 @@
 "reward.popup.item.other" = "Nuevo artículo";
 "reward.popup.item.a11y" = "%@: %@";
 "reward.row.unlocks" = "Desbloquea: %@";
+"reward.item.full.avatar" = "Avatar %@";
+"reward.item.full.license_style" = "Estilo de licencia %@";
+"reward.item.full.badge" = "Insignia %@";
+"reward.item.full.background" = "Fondo %@";
+"reward.item.full.avatar_variant" = "Color de avatar %@";
 "reward.popup.rank_row" = "Rango %d: %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Toca para continuar";

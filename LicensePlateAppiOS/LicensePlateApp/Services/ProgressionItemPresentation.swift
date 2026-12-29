@@ -25,12 +25,19 @@ struct ProgressionItemPresentation: Equatable, Sendable {
     let kindLabel: String
     /// Nil for an unlock that names no item.
     let picture: Picture?
+    /// The format that adds the kind to the name ("%@ avatar color"). Nil when the name says it
+    /// already (rings) or the kind is not known.
+    var fullNameFormat: String? = nil
+
+    /// The name with its kind, for a line that stands alone: "Steel avatar color", "Compass badge"
+    /// (owner 2026-12-29: "Just saying steel is confusing, what is it? All should say it.").
+    var fullName: String { fullNameFormat.map { $0.localized(name) } ?? name }
 
     /// One spoken line: "New license style: Carbon Edition".
     var spokenText: String { "reward.popup.item.a11y".localized(kindLabel, name) }
 
-    /// "Unlocks: Carbon Edition".
-    var unlocksText: String { "reward.row.unlocks".localized(name) }
+    /// "Unlocks: Carbon Edition license style".
+    var unlocksText: String { "reward.row.unlocks".localized(fullName) }
 
     /// SF Symbol for the kind of item.
     var kindIcon: String {
@@ -56,28 +63,32 @@ extension ProgressionItemRegistry {
             return ProgressionItemPresentation(
                 name: avatar.localizedDisplayName,
                 kindLabel: "reward.popup.item.avatar".localized,
-                picture: .avatar(id: avatar.id)
+                picture: .avatar(id: avatar.id),
+                fullNameFormat: "reward.item.full.avatar"
             )
         case .licenseStyle:
             guard let style = LicenseCosmetic.catalog.first(where: { $0.id == item.id }) else { return nil }
             return ProgressionItemPresentation(
                 name: style.localizedName,
                 kindLabel: "reward.popup.item.license_style".localized,
-                picture: .licenseStyle(id: style.id)
+                picture: .licenseStyle(id: style.id),
+                fullNameFormat: "reward.item.full.license_style"
             )
         case .badge:
             guard let badge = UserBadgeCatalog.definition(byId: item.id) else { return nil }
             return ProgressionItemPresentation(
                 name: badge.localizedName,
                 kindLabel: "reward.popup.item.badge".localized,
-                picture: .badge(id: badge.id)
+                picture: .badge(id: badge.id),
+                fullNameFormat: "reward.item.full.badge"
             )
         case .background:
             guard let background = AppBackgroundStyle(rawValue: item.id) else { return nil }
             return ProgressionItemPresentation(
                 name: background.localizedName,
                 kindLabel: "reward.popup.item.background".localized,
-                picture: .background(background)
+                picture: .background(background),
+                fullNameFormat: "reward.item.full.background"
             )
         case .ring:
             guard let ring = AvatarRingCatalog.definition(byId: item.id) else { return nil }
@@ -91,7 +102,8 @@ extension ProgressionItemRegistry {
             return ProgressionItemPresentation(
                 name: variant.localizedName,
                 kindLabel: "reward.popup.item.avatar_variant".localized,
-                picture: .avatarVariant(id: variant.id)
+                picture: .avatarVariant(id: variant.id),
+                fullNameFormat: "reward.item.full.avatar_variant"
             )
         }
     }

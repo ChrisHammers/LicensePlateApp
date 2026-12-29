@@ -52,9 +52,33 @@ struct ProgressionItemPresentationTests {
         }
     }
 
+    /// Owner 2026-12-29: "Just saying steel is confusing, what is it? All should say it."
+    @Test func theRewardLineSaysWhatKindOfItemItIs() throws {
+        let steel = try #require(ProgressionItemRegistry.presentation(for: .init(kind: .avatarVariant, id: "steel")))
+        #expect(steel.fullName == "reward.item.full.avatar_variant".localized(steel.name))
+        #expect(steel.fullName != steel.name)
+        #expect(steel.unlocksText.contains(steel.fullName))
+
+        let compass = try #require(ProgressionItemRegistry.presentation(for: .init(kind: .badge, id: "compass")))
+        #expect(compass.fullName == "reward.item.full.badge".localized(compass.name))
+        let style = try #require(ProgressionItemRegistry.presentation(for: carbon))
+        #expect(style.fullName == "reward.item.full.license_style".localized(style.name))
+
+        // A ring's own name says "ring" already.
+        let ring = try #require(ProgressionItemRegistry.presentation(for: .init(kind: .ring, id: "teal")))
+        #expect(ring.fullName == ring.name)
+
+        for kind in ["avatar", "license_style", "badge", "background", "avatar_variant"] {
+            for language in ["en", "es", "fr"] {
+                let format = try ConsentTextBundles.value(for: "reward.item.full.\(kind)", language: language)
+                #expect(format.contains("%@") && format != "%@", "\(kind) \(language)")
+            }
+        }
+    }
+
     @Test func theRewardLineNamesTheItemInEveryLanguage() throws {
         let style = try #require(ProgressionItemRegistry.presentation(for: carbon))
-        #expect(style.unlocksText == "reward.row.unlocks".localized(style.name))
+        #expect(style.unlocksText == "reward.row.unlocks".localized(style.fullName))
         for (language, text) in [("en", "Unlocks: X"), ("es", "Desbloquea: X"), ("fr", "Débloque\u{00A0}: X")] {
             #expect(String(format: try ConsentTextBundles.value(for: "reward.row.unlocks", language: language), "X") == text)
         }

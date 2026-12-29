@@ -30,7 +30,7 @@ struct RewardItemRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(style == .text ? "\(item.unlocksText), \(item.kindLabel)" : item.spokenText)
+        .accessibilityLabel(style == .text ? item.unlocksText : item.spokenText)
     }
 
     @ViewBuilder private var textRow: some View {

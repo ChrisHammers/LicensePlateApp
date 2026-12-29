@@ -1136,6 +1136,11 @@
 "reward.popup.item.other" = "Nouvel élément";
 "reward.popup.item.a11y" = "%@ : %@";
 "reward.row.unlocks" = "Débloque : %@";
+"reward.item.full.avatar" = "Avatar %@";
+"reward.item.full.license_style" = "Style de permis %@";
+"reward.item.full.badge" = "Badge %@";
+"reward.item.full.background" = "Arrière-plan %@";
+"reward.item.full.avatar_variant" = "Couleur d’avatar %@";
 "reward.popup.rank_row" = "Rang %d : %@";
 "reward.popup.xp_bonus" = "+%@ XP";
 "reward.popup.continue" = "Appuyez pour continuer";
