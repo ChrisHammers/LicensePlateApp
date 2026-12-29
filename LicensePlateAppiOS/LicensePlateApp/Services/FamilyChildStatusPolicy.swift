@@ -1000,12 +1000,19 @@ struct ChildDataInventory: Equatable, Sendable {
     struct Profile: Equatable, Sendable {
         var userName: String?
         var avatarId: String?
+        /// The badge shown with the avatar; nil when the child picked none.
+        var equippedBadgeId: String?
         var ageOutYearMonth: Int?
         /// SRS L110: the saved home state or province (a region id, or "other"); nil when
         /// the server holds none.
         var homeRegionId: String?
         var createdAt: Date?
         var lastDateLoggedIn: Date?
+
+        /// The badge's name in the app's language, or its stored id when this build does not know it.
+        var badgeName: String? {
+            equippedBadgeId.map { UserBadgeCatalog.definition(byId: $0)?.localizedName ?? $0 }
+        }
     }
 
     struct PrivateData: Equatable, Sendable {
@@ -1081,6 +1088,7 @@ struct ChildDataInventory: Equatable, Sendable {
             inventory.profile = Profile(
                 userName: profile["userName"] as? String,
                 avatarId: profile["avatarId"] as? String,
+                equippedBadgeId: profile["equippedBadgeId"] as? String,
                 ageOutYearMonth: int(profile["ageOutYearMonth"]),
                 // The server returns the profile field under its own name.
                 homeRegionId: profile[HomeRegion.profileFieldKey] as? String,

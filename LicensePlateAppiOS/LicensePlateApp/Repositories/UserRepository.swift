@@ -723,13 +723,13 @@ class UserRepository: ObservableObject {
                 existing.activeFamilyId = user.activeFamilyId
                 existing.friendCount = user.friendCount
                 existing.avatarId = user.avatarId
-                existing.equippedBadgeId = user.equippedBadgeId
                 // SRS L121, point 2 B: a child's own row that still owes its full profile to
-                // the server keeps the license style the server record does not hold yet.
+                // the server keeps the license style and the badge the server record does not hold yet.
                 if !UnconsentedChildCloudWritePolicy.keepsHeldLocalValuesNow(
                     of: existing, userId: existing.firebaseUID ?? existing.id
                 ) {
                     existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId
+                    existing.equippedBadgeId = user.equippedBadgeId
                 }
                 existing.wasEverInFamily = user.wasEverInFamily
                 if existing.firebaseUID == nil, let f = user.firebaseUID {

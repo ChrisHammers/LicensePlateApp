@@ -55,7 +55,7 @@ struct AvatarBadgeView: View {
 #Preview("With badge") {
     AvatarBadgeView(
         avatarId: "navigator_raccoon",
-        equippedBadgeId: "first_plate_found",
+        equippedBadgeId: "compass",
         avatarSize: 100,
         badgeSize: 32
     )

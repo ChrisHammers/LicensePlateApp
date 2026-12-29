@@ -13,6 +13,8 @@ struct ProgressionItemPresentation: Equatable, Sendable {
     enum Picture: Equatable, Sendable {
         case avatar(id: String)
         case licenseStyle(id: String)
+        case badge(id: String)
+        case background(AppBackgroundStyle)
     }
 
     /// In the app's language.
@@ -50,7 +52,21 @@ extension ProgressionItemRegistry {
                 kindLabel: "reward.popup.item.license_style".localized,
                 picture: .licenseStyle(id: style.id)
             )
-        case .badge, .background, .ring, .avatarVariant:
+        case .badge:
+            guard let badge = UserBadgeCatalog.definition(byId: item.id) else { return nil }
+            return ProgressionItemPresentation(
+                name: badge.localizedName,
+                kindLabel: "reward.popup.item.badge".localized,
+                picture: .badge(id: badge.id)
+            )
+        case .background:
+            guard let background = AppBackgroundStyle(rawValue: item.id) else { return nil }
+            return ProgressionItemPresentation(
+                name: background.localizedName,
+                kindLabel: "reward.popup.item.background".localized,
+                picture: .background(background)
+            )
+        case .ring, .avatarVariant:
             return catalogName.map { nameOnly($0) }
         }
     }

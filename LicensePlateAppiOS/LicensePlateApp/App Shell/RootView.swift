@@ -112,6 +112,7 @@ struct RootView: View {
             // (first run, or after a delete or sign-out) was then read as "somebody else with
             // a server id" and got the sign-up avatars and licence styles until a restart.
             EntitlementService.shared.setCurrentUserId(newUserId)
+            AppBackgroundStore.shared.setActiveUser(newUserId)
             ReturnStreakService.shared.setActiveUserId(newUserId)
             ReturnStreakReminderService.shared.cancelReminder(reason: "user_changed")
             TripActivityEventRecordingService.shared.setProgressionAppendObserver(nil)
@@ -335,6 +336,7 @@ struct RootView: View {
                 SocialInboxBadgeService.shared.bind(userId: nil, activeFamilyId: nil)
             }
             EntitlementService.shared.setCurrentUserId(userId)
+            AppBackgroundStore.shared.setActiveUser(userId)
             if let user = authService.currentUser {
                 AchievementUnlockCelebrationService.shared.configure(user: user)
             }

@@ -9,8 +9,10 @@ import SwiftUI
 
 struct ProgressionItemPictureView: View {
     let picture: ProgressionItemPresentation.Picture
-    /// Width of a license; an avatar is half as wide.
+    /// Width of a license; the other kinds are half as wide.
     var width: CGFloat = 168
+    /// A badge the player does not have yet is drawn as its outline.
+    var isEarned = true
 
     var body: some View {
         Group {
@@ -26,6 +28,10 @@ struct ProgressionItemPictureView: View {
                     LicensePortraitPlaceholder()
                 }
                 .allowsHitTesting(false)   // no flip: it shows the style, not a license
+            case .badge(let id):
+                UserBadgePillView(badgeId: id, size: width / 2, isFilled: isEarned)
+            case .background(let style):
+                AppBackgroundThumbnailView(style: style, width: width / 2)
             }
         }
         .accessibilityHidden(true)
@@ -56,6 +62,8 @@ private extension UserDriversLicense {
         ProgressionItemPictureView(picture: .licenseStyle(id: "carbon"))
         ProgressionItemPictureView(picture: .licenseStyle(id: "midnight"))
         ProgressionItemPictureView(picture: .avatar(id: "raccoon"))
+        ProgressionItemPictureView(picture: .badge(id: "compass"))
+        ProgressionItemPictureView(picture: .background(.bluePaths))
     }
     .padding()
 }

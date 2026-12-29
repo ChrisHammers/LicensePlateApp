@@ -167,7 +167,9 @@ struct AchievementRow: View {
     let achievement: Achievement
     let status: AchievementStatus
 
-    private var color: Color { achievement.rarity.color }
+    private var color: Color { achievement.color }
+    /// For thin marks and small text on the card, where the earned colors are too dark in dark mode.
+    private var markColor: Color { achievement.isMembership ? color : Color.Theme.primaryBlue }
     private var unlocked: Bool { status.isUnlocked }
     private var fraction: Double {
         guard achievement.goal > 1 else { return unlocked ? 1 : 0 }
@@ -192,12 +194,16 @@ struct AchievementRow: View {
                 if !unlocked && achievement.hasMeter { meter }
 
                 HStack(spacing: 6) {
-                    tag(achievement.rarity.title.uppercased(), color: color)
+                    tag(achievement.rarity.title.uppercased(), color: markColor)
                     tag(achievement.category.localizedTitle.uppercased(), color: Color.Theme.softBrown)
                     if unlocked, let date = status.unlockedDate {
                         Text("· " + date.formatted(date: .abbreviated, time: .omitted))
                             .font(.caption2).foregroundStyle(Color.Theme.softBrown)
                     }
+                }
+
+                if let item = achievement.itemPresentation {
+                    RewardItemRow(item: item, isEarned: unlocked)
                 }
             }
         }
@@ -208,6 +214,8 @@ struct AchievementRow: View {
             .strokeBorder(unlocked ? color.opacity(0.45) : Color.Theme.softBrown.opacity(0.2),
                           lineWidth: unlocked ? 1.5 : 1))
         .opacity(unlocked ? 1 : 0.92)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue((unlocked ? "Unlocked" : "Locked").localized)
     }
 
     private var icon: some View {
@@ -228,6 +236,7 @@ struct AchievementRow: View {
                         .shadow(radius: 2)
                 }
             }
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder private var trailing: some View {
@@ -238,7 +247,8 @@ struct AchievementRow: View {
             }
             if unlocked {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 17)).foregroundStyle(color)
+                    .font(.system(size: 17)).foregroundStyle(markColor)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -248,7 +258,7 @@ struct AchievementRow: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.Theme.softBrown.opacity(0.15))
-                    Capsule().fill(color).frame(width: geo.size.width * fraction)
+                    Capsule().fill(markColor).frame(width: geo.size.width * fraction)
                 }
             }
             .frame(height: 6)
@@ -304,6 +314,20 @@ private enum AchievementListPreviewSupport {
         achievements: AchievementListPreviewSupport.sampleAchievements,
         statuses: AchievementListPreviewSupport.sampleStatuses
     )
+}
+
+#Preview("Milestone with an item, earned and locked") {
+    let achievement = Achievement(
+        id: "coast_to_coast", title: "achievement.coast_to_coast.title".localized,
+        detail: "achievement.coast_to_coast.detail".localized, icon: "water.waves",
+        rarity: .legendary, category: .exploration, xpReward: 500, item: .init(kind: .badge, id: "compass")
+    )
+    ScrollView {
+        AchievementRow(achievement: achievement, status: AchievementStatus(isUnlocked: true, progress: 1))
+        AchievementRow(achievement: achievement, status: .locked)
+        AchievementRow(achievement: achievement, status: .locked).dynamicTypeSize(.accessibility5)
+    }
+    .padding()
 }
 
 #Preview("Milestones — Dark") {

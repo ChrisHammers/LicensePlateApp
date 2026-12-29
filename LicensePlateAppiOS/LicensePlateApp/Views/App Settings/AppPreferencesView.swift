@@ -14,7 +14,6 @@ struct AppPreferencesView: View {
 
   // App Preferences
   @AppStorage("appDarkMode") private var appDarkModeRaw: String = AppDarkMode.system.rawValue
-  @AppStorage("appBackgroundStyle") private var appBackgroundStyleRaw: String = AppBackgroundStyle.paths.rawValue
   // TODO(cloud-prefs): re-enable when wired — no production distance formatting consumer.
   // @AppStorage("appDistanceUnit") private var appDistanceUnitRaw: String = AppDistanceUnit.miles.rawValue
   @AppStorage("appMapStyle") private var appMapStyleRaw: String = AppMapStyle.standard.rawValue
@@ -28,6 +27,7 @@ struct AppPreferencesView: View {
   @AppStorage("appMapProvider") private var appMapProviderRaw: String = AppPreferences.defaultMapProvider().rawValue
 
   @StateObject private var notificationSettings = NotificationSettingsViewModel()
+  @StateObject private var backgroundPicker = AppBackgroundPickerViewModel()
   @State private var currentColorScheme: ColorScheme?
   
   // Computed properties for picker bindings
@@ -35,13 +35,6 @@ struct AppPreferencesView: View {
     Binding(
       get: { AppDarkMode(rawValue: appDarkModeRaw) ?? .system },
       set: { appDarkModeRaw = $0.rawValue }
-    )
-  }
-  
-  private var appBackgroundStyle: Binding<AppBackgroundStyle> {
-    Binding(
-      get: { AppBackgroundStyle(rawValue: appBackgroundStyleRaw) ?? .none },
-      set: { appBackgroundStyleRaw = $0.rawValue }
     )
   }
   
@@ -80,11 +73,7 @@ struct AppPreferencesView: View {
             
             Divider()
             
-            SettingPickerRow(
-              title: "App Background".localized,
-              description: "Choose background style".localized,
-              selection: appBackgroundStyle
-            )
+            AppBackgroundPickerView(viewModel: backgroundPicker)
             
             Divider()
             
@@ -226,9 +215,11 @@ struct AppPreferencesView: View {
         .accessibilityHint("Closes this view".localized)
       }
     }
+    .lockedItemExplanation($backgroundPicker.explained)
     .preferredColorScheme(currentColorScheme)
     .onAppear {
       updateColorScheme()
+      backgroundPicker.setUser(authService.currentUser)
       let userId = authService.currentUser?.firebaseUID ?? authService.currentUser?.id
       notificationSettings.configure(userId: userId)
       Task { await notificationSettings.loadIfNeeded() }

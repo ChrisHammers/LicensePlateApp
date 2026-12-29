@@ -88,6 +88,13 @@ struct ProgressionCatalogTests {
         }
     }
 
+    /// One badge and one background, so each kind can be tried from the rank to the picker.
+    @Test func theSampleBadgeAndBackgroundAreOnTheLadder() {
+        let ranks = ProgressionCatalog.bundledFile.rankLadder.ranks
+        #expect(ranks.first { $0.level == 4 }?.unlocks.compactMap(\.item) == [.init(kind: .badge, id: "compass")])
+        #expect(ranks.first { $0.level == 6 }?.unlocks.compactMap(\.item) == [.init(kind: .background, id: "paths_blue")])
+    }
+
     @Test func ladderIsConsecutiveAndStrictlyIncreasing() {
         let ranks = ProgressionCatalog.bundledFile.rankLadder.ranks
         #expect(ranks.map(\.level) == Array(1...ranks.count))
@@ -128,6 +135,10 @@ struct ProgressionCatalogTests {
         #expect(failureReason(avatar) == "achievement_item_unknown:avatar/nope")
         let style = try editFirstAchievement("item", ["kind": "license_style", "id": "nope"])
         #expect(failureReason(style) == "achievement_item_unknown:license_style/nope")
+        let badge = try editFirstAchievement("item", ["kind": "badge", "id": "nope"])
+        #expect(failureReason(badge) == "achievement_item_unknown:badge/nope")
+        let background = try editFirstAchievement("item", ["kind": "background", "id": "nope"])
+        #expect(failureReason(background) == "achievement_item_unknown:background/nope")
         let blank = try editFirstAchievement("item", ["kind": "ring", "id": " "])
         #expect(failureReason(blank) == "achievement_item_id_empty")
     }

@@ -934,6 +934,7 @@ class FirebaseAuthService: ObservableObject {
         // the player the same way, so a trip made with a switch off keeps it under the new id.
         TripParticipantPrefsStore.shared.rebind(from: previousUserId, to: newUserId)
         AvatarCustomizationStore.shared.rebind(from: previousUserId, to: newUserId)
+        AppBackgroundStore.shared.rebind(from: previousUserId, to: newUserId)
         do {
             // Same `ModelContext` this service saves the `AppUser` through, so the rebind and
             // the identity swap share one transaction boundary — and so the rebind still
@@ -3949,9 +3950,9 @@ class FirebaseAuthService: ObservableObject {
                 of: existingUser, userId: firebaseUID
             )
             existingUser.avatarId = firestoreUser.avatarId
-            existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
             if !keepsHeld {
                 existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId
+                existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
             }
             existingUser.wasEverInFamily = firestoreUser.wasEverInFamily
             // Friends & Family fields
@@ -4012,9 +4013,8 @@ class FirebaseAuthService: ObservableObject {
         if let avatarId = user.avatarId {
             data["avatarId"] = avatarId
         }
-        if let equippedBadgeId = user.equippedBadgeId {
-            data["equippedBadgeId"] = equippedBadgeId
-        }
+        // "No badge" is a pick too: it takes the old one off the record.
+        data["equippedBadgeId"] = user.equippedBadgeId.map { $0 as Any } ?? FieldValue.delete()
         if let equippedLicenseCosmeticId = user.equippedLicenseCosmeticId {
             data["equippedLicenseCosmeticId"] = equippedLicenseCosmeticId
         }

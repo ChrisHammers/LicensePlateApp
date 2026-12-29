@@ -349,6 +349,7 @@ struct UserProfileView: View {
     @State private var linkingPlatform: LinkedPlatform.PlatformType? = nil
     @State private var showAvatarPickerSheet = false
     @State private var showLicenseWalletSheet = false
+    @State private var showBadgePickerSheet = false
     @State private var showDeleteAccountSheet = false
     /// Guest delete (owner 2026-12-05): the same Delete Account screen on the guest route.
     @State private var showGuestDeleteAccountSheet = false
@@ -514,7 +515,8 @@ struct UserProfileView: View {
             uniqueRegionCount: xpProgressViewModel.foundRegionCount,
             competitiveFirstPlaceFinishes: effective?.competitiveFirstPlaceFinishes
                 ?? progression?.competitiveFirstPlaceFinishes ?? 0,
-            isRoyale: entitlementService.entitlementState(for: user).effectiveTier >= .royale
+            isRoyale: entitlementService.entitlementState(for: user).effectiveTier >= .royale,
+            badgeOwnership: UserBadgeOwnership(user: user, grants: achievementProgressViewModel.itemGrants)
         ))
     }
 
@@ -566,7 +568,8 @@ struct UserProfileView: View {
                                 // Re-read ownership: the founder tag may have arrived since the profile opened.
                                 licenseCosmeticStore.configure(user: user, grants: achievementProgressViewModel.itemGrants)
                                 showLicenseWalletSheet = true
-                            }
+                            },
+                            onEditBadge: { showBadgePickerSheet = true }
                         )
                     }
                     .listRowBackground(Color.clear)
@@ -1065,11 +1068,11 @@ struct UserProfileView: View {
             .onAppear {
                 // Refreshes the shared lifetime stats and XP view models too.
                 achievementProgressViewModel.onAppear()
-                licenseCosmeticStore.configure(user: user, grants: achievementProgressViewModel.itemGrants)
+                applyItemGrants(achievementProgressViewModel.itemGrants)
             }
             // A rank-up, an earned achievement, or the server's first answer.
             .onChange(of: achievementProgressViewModel.itemGrants) { _, grants in
-                licenseCosmeticStore.configure(user: user, grants: grants)
+                applyItemGrants(grants)
             }
             .onChange(of: user.userName) { oldValue, newValue in
                 currentUserName = newValue
@@ -1105,6 +1108,17 @@ struct UserProfileView: View {
                     onDismiss: { showAvatarPickerSheet = false }
                 )
             }
+            .sheet(isPresented: $showBadgePickerSheet) {
+                BadgePickerSheet(
+                    user: user,
+                    grants: achievementProgressViewModel.itemGrants,
+                    onSave: {
+                        try? modelContext.save()
+                        syncProfileToFirestoreIfNeeded()
+                    },
+                    onDismiss: { showBadgePickerSheet = false }
+                )
+            }
             .sheet(isPresented: $showLicenseWalletSheet) {
                 ProfileLicenseWalletSheet(
                     license: gameLicense,
@@ -1128,6 +1142,16 @@ struct UserProfileView: View {
             }
     }
     
+    /// Hands what the player has earned to everything that shows a picked item.
+    private func applyItemGrants(_ grants: ProgressionItemGrants) {
+        licenseCosmeticStore.configure(user: user, grants: grants)
+        AppBackgroundStore.shared.reconcile(userId: user.firebaseUID ?? user.id, grants: grants)
+        if UserBadgeOwnership(user: user, grants: grants).reconcile(user) {
+            try? modelContext.save()
+            syncProfileToFirestoreIfNeeded()
+        }
+    }
+
     private func profileProgressionRow(title: String, description: String, icon: String) -> some View {
         HStack(spacing: 16) {
             Image(systemName: icon)

@@ -39,6 +39,7 @@ function seedChildWorld(): void {
   db.seed(`users/${CHILD}`, {
     userName: "KidRacer",
     avatarId: "fox",
+    equippedBadgeId: "compass",
     isChildAccount: true,
     ageOutYearMonth: 203107,
     homeRegion: "ca-nl",
@@ -235,6 +236,7 @@ describe("FR-61 section synthesis", () => {
       present: true,
       userName: "KidRacer",
       avatarId: "fox",
+      equippedBadgeId: "compass",
       ageOutYearMonth: 203107,
       homeRegion: "ca-nl",
     });

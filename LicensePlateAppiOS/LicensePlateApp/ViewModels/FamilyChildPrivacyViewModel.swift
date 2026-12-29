@@ -233,6 +233,9 @@ enum ChildDataInventoryExportBuilder {
             lines.append("family.child.inventory.profile_title".localized)
             lines.append(line("family.child.inventory.username", profile.userName ?? "—"))
             lines.append(line("family.child.inventory.avatar", profile.avatarId ?? "—"))
+            if let badgeName = profile.badgeName {
+                lines.append(line("family.child.inventory.badge", badgeName))
+            }
             if let ageOut = profile.ageOutYearMonth {
                 let label = AgeLinePolicy.memberText(
                     "family.child.inventory.age_out",

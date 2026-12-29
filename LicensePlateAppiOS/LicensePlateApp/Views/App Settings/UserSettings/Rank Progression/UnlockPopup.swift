@@ -88,7 +88,7 @@ enum RewardEvent: Identifiable {
         switch self {
         case .rankUp(let r):      return r.accent
         case .ranksUp(let ranks): return ranks.last?.accent ?? EarnedPalette.steel
-        case .achievement(let a): return a.isMembership ? a.rarity.color : a.rarity.earnedColor
+        case .achievement(let a): return a.color
         case .unlock(_, _, _, let r): return r.color
         case .returnStreak: return Color(red: 0.75, green: 0.32, blue: 0.05)
         }
@@ -158,17 +158,6 @@ extension Rank {
 }
 
 private extension LicenseRarity {
-    /// An earned achievement: never the gold, purple or pink of the paid styles.
-    var earnedColor: Color {
-        switch self {
-        case .common:    return EarnedPalette.steel
-        case .rare:      return EarnedPalette.blue
-        case .epic:      return EarnedPalette.teal
-        case .legendary: return EarnedPalette.green
-        case .mythic:    return EarnedPalette.navy
-        }
-    }
-
     /// Readable on `color`.
     var membershipGlyph: Color { self == .epic ? .white : .black.opacity(0.85) }
 }
@@ -452,7 +441,11 @@ private struct PopupPreview: View {
     PopupPreview(event: .rankUp(PopupPreview.ranks[18])).preferredColorScheme(.dark)
 }
 
-#Preview("Rank without item") { PopupPreview(event: .rankUp(PopupPreview.ranks[5])) }
+#Preview("Rank with a badge") { PopupPreview(event: .rankUp(PopupPreview.ranks[3])) }
+
+#Preview("Rank with a background") { PopupPreview(event: .rankUp(PopupPreview.ranks[5])) }
+
+#Preview("Rank without item") { PopupPreview(event: .rankUp(PopupPreview.ranks[6])) }
 
 #Preview("Achievement with item") {
     PopupPreview(event: .achievement(PopupPreview.achievement(.init(kind: .avatar, id: "raccoon"))))

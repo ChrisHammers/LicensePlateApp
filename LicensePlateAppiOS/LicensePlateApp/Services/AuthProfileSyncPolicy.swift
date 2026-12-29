@@ -87,11 +87,11 @@ enum AuthProfileSyncPolicy {
         local.phoneNumber = nil
         local.linkedPlatforms = cloud.linkedPlatforms
         local.avatarId = cloud.avatarId
-        local.equippedBadgeId = cloud.equippedBadgeId
         // SRS L121, point 2 B: a child's row that still owes its full profile to the server
-        // keeps the two values the server record does not hold yet, and stays marked.
+        // keeps the values the server record does not hold yet, and stays marked.
         if !keepsHeldLocalValues {
             local.equippedLicenseCosmeticId = cloud.equippedLicenseCosmeticId
+            local.equippedBadgeId = cloud.equippedBadgeId
         }
         local.wasEverInFamily = cloud.wasEverInFamily
         local.activeFamilyId = cloud.activeFamilyId

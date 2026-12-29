@@ -106,7 +106,11 @@ class AnalyticsService: AnalyticsLogging {
         case avatarUpgradeClicked
         case badgeProgress(badgeId: String, progress: Int)
         case badgeUnlocked(badgeId: String)
+        /// `badgeId` is "none" when the player takes the badge off.
         case badgeEquipped(badgeId: String)
+        case badgeLockedTapped(badgeId: String, unlockSource: String)
+        case backgroundSelected(backgroundId: String)
+        case backgroundLockedTapped(backgroundId: String, unlockSource: String)
         case licenseCosmeticEquipped(cosmeticId: String, source: String)
         case founderEntitlementGranted
         case founderEntitlementGrantSkipped(reason: String)
@@ -435,6 +439,9 @@ class AnalyticsService: AnalyticsLogging {
             case .badgeProgress: return "badge_progress"
             case .badgeUnlocked: return "badge_unlocked"
             case .badgeEquipped: return "badge_equipped"
+            case .badgeLockedTapped: return "badge_locked_tapped"
+            case .backgroundSelected: return "background_selected"
+            case .backgroundLockedTapped: return "background_locked_tapped"
             case .licenseCosmeticEquipped: return "license_cosmetic_equipped"
             case .founderEntitlementGranted: return "founder_entitlement_granted"
             case .founderEntitlementGrantSkipped: return "founder_entitlement_grant_skipped"
@@ -660,6 +667,12 @@ class AnalyticsService: AnalyticsLogging {
                 return ["badge_id": badgeId, "progress": progress]
             case .badgeUnlocked(let badgeId), .badgeEquipped(let badgeId):
                 return ["badge_id": badgeId]
+            case .badgeLockedTapped(let badgeId, let unlockSource):
+                return ["badge_id": badgeId, "unlock_source": unlockSource]
+            case .backgroundSelected(let backgroundId):
+                return ["background_id": backgroundId]
+            case .backgroundLockedTapped(let backgroundId, let unlockSource):
+                return ["background_id": backgroundId, "unlock_source": unlockSource]
             case .licenseCosmeticEquipped(let cosmeticId, let source):
                 return ["cosmetic_id": cosmeticId, "source": source]
             case .founderEntitlementGranted:

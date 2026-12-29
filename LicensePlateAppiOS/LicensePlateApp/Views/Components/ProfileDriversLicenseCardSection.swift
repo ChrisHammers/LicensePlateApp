@@ -16,6 +16,7 @@ struct ProfileDriversLicenseCardSection: View {
     var showsLicenseCustomize: Bool = false
     var onEditAvatar: (() -> Void)? = nil
     var onCustomizeLicense: (() -> Void)? = nil
+    var onEditBadge: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 12) {
@@ -82,6 +83,17 @@ struct ProfileDriversLicenseCardSection: View {
                     .accessibilityLabel("Change avatar".localized)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if let onEditBadge {
+                    LicenseCornerButton(systemImage: "rosette", size: 22) {
+                        FeedbackService.shared.buttonTap()
+                        onEditBadge()
+                    }
+                    .padding(.trailing, -8)
+                    .accessibilityLabel("badge_picker.title".localized)
+                    .accessibilityHint("badge_picker.entry.hint".localized)
+                }
+            }
     }
 }
 
@@ -92,7 +104,8 @@ struct ProfileDriversLicenseCardSection: View {
         showsAvatarEdit: true,
         showsLicenseCustomize: true,
         onEditAvatar: {},
-        onCustomizeLicense: {}
+        onCustomizeLicense: {},
+        onEditBadge: {}
     )
     .padding()
 }

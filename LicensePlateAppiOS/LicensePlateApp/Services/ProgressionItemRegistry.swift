@@ -16,7 +16,11 @@ enum ProgressionItemRegistry {
             return AvatarCatalog.avatar(byId: id) != nil
         case .licenseStyle:
             return LicenseCosmetic.catalog.contains { $0.id == id }
-        case .badge, .background, .ring, .avatarVariant:
+        case .badge:
+            return UserBadgeCatalog.definition(byId: id) != nil
+        case .background:
+            return AppBackgroundStyle(rawValue: id) != nil
+        case .ring, .avatarVariant:
             return true
         }
     }

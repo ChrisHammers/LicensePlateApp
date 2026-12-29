@@ -108,10 +108,39 @@ enum AppLanguage: String, CaseIterable {
     }
 }
 
-enum AppBackgroundStyle: String, CaseIterable {
-    case none = "None"
-    case paths = "Paths"
-    case characters = "Characters"
+/// The app backgrounds. The raw value is the id in the progression catalog and in
+/// `AppBackgroundStore`, which keeps each player's choice.
+enum AppBackgroundStyle: String, CaseIterable, Sendable {
+    case none
+    case paths
+    case characters
+    case bluePaths = "paths_blue"
+
+    /// Shown before a player picks one, and when the picked one is not theirs.
+    static let fallback: AppBackgroundStyle = .paths
+
+    /// Everyone has it. The others come only through a rank or an achievement that names them.
+    var isFree: Bool {
+        switch self {
+        case .none, .paths, .characters: return true
+        case .bluePaths: return false
+        }
+    }
+
+    var localizedName: String {
+        switch self {
+        case .none: return "None".localized
+        case .paths: return "Paths".localized
+        case .characters: return "Characters".localized
+        case .bluePaths: return "background.paths_blue.name".localized
+        }
+    }
+
+    var itemRef: ProgressionCatalogItemRef { ProgressionCatalogItemRef(kind: .background, id: rawValue) }
+
+    func isOwned(grants: ProgressionItemGrants) -> Bool {
+        grants.owns(itemRef, unlockedByAccount: isFree)
+    }
 }
 
 enum AppMapProvider: String, CaseIterable {
@@ -168,7 +197,7 @@ struct AppPreferences {
         switch style {
         case .none:
             return nil
-        case .paths:
+        case .paths, .bluePaths:
             return isDark ? "background_app_basic_dark" : "background_app_basic_light"
         case .characters:
             return isDark ? "background_app_cameo_dark" : "background_app_cameo_light"

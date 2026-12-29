@@ -41,12 +41,16 @@ import SwiftUI
 
 struct LicenseBadge: Identifiable {
     let id = UUID()
-    var symbol: String
+    var drawing: UserBadgeDrawing
     var label: String
     var color: Color
 
     init(symbol: String, label: String, color: Color) {
-        self.symbol = symbol
+        self.init(drawing: .symbol(symbol), label: label, color: color)
+    }
+
+    init(drawing: UserBadgeDrawing, label: String, color: Color) {
+        self.drawing = drawing
         self.label = label
         self.color = color
     }
@@ -474,7 +478,15 @@ struct UserDriversLicenseCard<Portrait: View>: View {
         .onChange(of: style.animatedShine) { _, _ in restartShineLoop() }
         .onChange(of: reduceMotion) { _, _ in restartShineLoop() }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(license.holderName), @\(license.userName), \("RoadTrip Royale explorers license. Double tap to flip.".localized)")
+        .accessibilityLabel(spokenLabel)
+    }
+
+    /// The badges are on the back, where nothing else says them.
+    private var spokenLabel: String {
+        (["\(license.holderName), @\(license.userName)"]
+            + license.badges.map { "badge.a11y".localized($0.label) }
+            + ["RoadTrip Royale explorers license. Double tap to flip.".localized])
+            .joined(separator: ", ")
     }
 
     /// Reset phase and (re)start the forever sweep when shine becomes eligible.
@@ -703,8 +715,9 @@ struct UserDriversLicenseCard<Portrait: View>: View {
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6 * s) {
                         ForEach(license.badges.prefix(7)) { badge in
-                            Image(systemName: badge.symbol)
-                                .font(.system(size: 11 * s, weight: .semibold)).foregroundStyle(.white)
+                            badge.drawing.image
+                                .resizable().scaledToFit().foregroundStyle(.white)
+                                .frame(width: 14 * s, height: 14 * s)
                                 .frame(width: 23 * s, height: 23 * s)
                                 .background(LinearGradient(colors: [badge.color, badge.color.opacity(0.7)],
                                                            startPoint: .top, endPoint: .bottom), in: Circle())

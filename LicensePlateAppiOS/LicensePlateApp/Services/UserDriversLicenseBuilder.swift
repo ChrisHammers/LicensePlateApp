@@ -17,6 +17,9 @@ struct ProfileLicenseInputs {
     var uniqueRegionCount: Int?
     var competitiveFirstPlaceFinishes: Int = 0
     var isRoyale: Bool = false
+    /// For this phone's own player: only a badge they have is drawn. Nil for another user, whose
+    /// badge is drawn as their profile gives it.
+    var badgeOwnership: UserBadgeOwnership?
 }
 
 enum UserDriversLicenseBuilder {
@@ -51,37 +54,21 @@ enum UserDriversLicenseBuilder {
             score: Int((stats?.totalWeightedScore ?? 0).rounded()),
             isRoyale: inputs.isRoyale,
             isFamilyMember: isFamily,
-            badges: licenseBadges(for: inputs.user)
+            badges: licenseBadges(for: inputs.user, ownership: inputs.badgeOwnership)
         )
     }
 
-    static func licenseBadges(for user: AppUser) -> [LicenseBadge] {
-        guard let badgeId = user.equippedBadgeId,
-              let definition = UserBadgeCatalog.definition(byId: badgeId) else {
-            return []
-        }
-        return [LicenseBadge(
-            symbol: badgeIconSymbol(for: definition),
-            label: definition.localizedName,
-            color: badgeAccentColor(for: definition.category)
-        )]
+    static func licenseBadges(for user: AppUser, ownership: UserBadgeOwnership? = nil) -> [LicenseBadge] {
+        let shownId = ownership.map { $0.shownBadgeId(equippedId: user.equippedBadgeId) } ?? user.equippedBadgeId
+        guard let badge = shownId.flatMap({ UserBadgeCatalog.definition(byId: $0) }) else { return [] }
+        return [LicenseBadge(drawing: badge.filled, label: badge.localizedName, color: stampColor(for: badge))]
     }
 
-    private static func badgeIconSymbol(for definition: UserBadgeDefinition) -> String {
-        switch definition.category {
-        case .founderStatus: return "star.fill"
-        case .discovery: return "map.fill"
-        case .social: return "person.2.fill"
-        case .trip: return "car.fill"
-        }
-    }
-
-    private static func badgeAccentColor(for category: UserBadgeCategory) -> Color {
-        switch category {
-        case .founderStatus: return Color(red: 0.96, green: 0.77, blue: 0.26)
-        case .discovery: return .green
-        case .social: return .blue
-        case .trip: return .orange
+    private static func stampColor(for badge: UserBadgeDefinition) -> Color {
+        switch badge.source {
+        case .account(.founder): return Color(red: 0.96, green: 0.77, blue: 0.26)
+        case .account, .familyCaptain: return .blue
+        case .catalogOnly: return EarnedPalette.blue
         }
     }
 }

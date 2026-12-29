@@ -120,6 +120,18 @@ struct AnalyticsServiceTests {
         #expect(lockedEvent.parameters?["avatar_id"] as? String == "av2")
         #expect(lockedEvent.parameters?["unlock_source"] as? String == "gold")
 
+        // badge and background events
+        let badgeLocked = AnalyticsService.Event.badgeLockedTapped(badgeId: "compass", unlockSource: "rank")
+        #expect(badgeLocked.name == "badge_locked_tapped")
+        #expect(badgeLocked.parameters?["badge_id"] as? String == "compass")
+        #expect(badgeLocked.parameters?["unlock_source"] as? String == "rank")
+        let background = AnalyticsService.Event.backgroundSelected(backgroundId: "paths")
+        #expect(background.name == "background_selected")
+        #expect(background.parameters?["background_id"] as? String == "paths")
+        let backgroundLocked = AnalyticsService.Event.backgroundLockedTapped(backgroundId: "paths_blue", unlockSource: "rank")
+        #expect(backgroundLocked.name == "background_locked_tapped")
+        #expect(backgroundLocked.parameters?["background_id"] as? String == "paths_blue")
+
         // notification_delivery_failed
         let notifEvent = AnalyticsService.Event.notificationDeliveryFailed(error: "permission denied")
         #expect(notifEvent.parameters?["error"] as? String == "permission denied")

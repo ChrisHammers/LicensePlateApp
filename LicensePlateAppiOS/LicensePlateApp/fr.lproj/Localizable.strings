@@ -1106,6 +1106,8 @@
 "rank.unlock.standard_license" = "Permis standard";
 "rank.unlock.carbon_edition" = "Édition carbone";
 "rank.unlock.midnight_drive" = "Conduite de minuit";
+"rank.unlock.compass_badge" = "Badge Boussole";
+"rank.unlock.blue_paths" = "Arrière-plan Chemins bleus";
 
 "rank.progression.title" = "Progression de rang";
 "rank.progression.rank_label" = "RANG %d";
@@ -1124,6 +1126,8 @@
 "reward.popup.rank_up.detail" = "Vous avez atteint le rang %d.";
 "reward.popup.item.license_style" = "Nouveau style de permis";
 "reward.popup.item.avatar" = "Nouvel avatar";
+"reward.popup.item.badge" = "Nouveau badge";
+"reward.popup.item.background" = "Nouvel arrière-plan";
 "reward.popup.item.other" = "Nouvel élément";
 "reward.popup.item.a11y" = "%@ : %@";
 "reward.popup.rank_row" = "Rang %d : %@";
@@ -1730,6 +1734,7 @@
 "family.child.inventory.unavailable" = "L'inventaire des données ne peut pas être chargé pour le moment. Les protections de l'enfant restent en place; réessayez plus tard.";
 "family.child.inventory.username" = "Nom d'utilisateur";
 "family.child.inventory.avatar" = "Avatar";
+"family.child.inventory.badge" = "Badge";
 "family.child.inventory.age_out" = "Aura %d ans";
 "family.child.inventory.age_out.not_known" = "Aura 13 ans (14 ans au Québec)";
 "family.child.inventory.home_region" = "État ou province de résidence";
@@ -2047,16 +2052,29 @@
 "Pick one you like or skip to keep your current avatar." = "Choisissez celui que vous aimez ou passez pour garder votre avatar actuel.";
 "user_badge.founder.name" = "Fondateur";
 "user_badge.early_explorer.name" = "Explorateur de la première heure";
-"user_badge.first_plate_found.name" = "Première plaque trouvée";
-"user_badge.states_10.name" = "10 États trouvés";
-"user_badge.states_25.name" = "25 États trouvés";
-"user_badge.states_50.name" = "50 États trouvés";
-"user_badge.all_states_complete.name" = "Tous les États complétés";
 "user_badge.family_member.name" = "Membre de la famille";
 "user_badge.family_captain.name" = "Capitaine de la famille";
-"user_badge.first_friend_added.name" = "Premier ami ajouté";
-"user_badge.first_trip.name" = "Premier voyage";
-"user_badge.trip_organizer.name" = "Organisateur de voyages";
+"user_badge.compass.name" = "Boussole";
+"user_badge.compass_ticks.name" = "Boussole marine";
+"user_badge.compass_rose_ticks.name" = "Rose des vents";
+"user_badge.signpost_double.name" = "Panneau indicateur";
+"user_badge.shield.name" = "Bouclier étoilé";
+"user_badge.maple_vein.name" = "Feuille d'érable";
+"user_badge.sun.name" = "Plein soleil";
+"user_badge.flag.name" = "Drapeau à damier";
+"user_badge.unicorn.name" = "Licorne";
+"user_badge.globe.name" = "Globe terrestre";
+
+"background.paths_blue.name" = "Chemins bleus";
+"badge.a11y" = "Badge : %@";
+"badge_picker.title" = "Choisir un badge";
+"badge_picker.entry.hint" = "Choisissez le badge affiché avec votre avatar";
+"badge_picker.none" = "Aucun badge";
+"badge_picker.lock.founder" = "Ce badge est réservé à nos membres fondateurs.";
+"badge_picker.lock.family" = "Rejoignez ou créez une famille pour débloquer ce badge.";
+"badge_picker.lock.captain.title" = "Devenez capitaine d’une famille pour le débloquer";
+"badge_picker.lock.captain" = "Ce badge est réservé aux capitaines d’une famille.";
+"item_picker.locked.hint" = "Appuyez deux fois pour savoir comment l’obtenir";
 "Weak password" = "Mot de passe faible";
 "Good password" = "Bon mot de passe";
 "Strong password" = "Mot de passe fort";

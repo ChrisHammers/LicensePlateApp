@@ -81,7 +81,7 @@ struct UserIdentityRowView: View {
             avatarId: "navigator_raccoon",
             displayName: "Alex Scout",
             subtitle: "@alexscout",
-            equippedBadgeId: "first_plate_found"
+            equippedBadgeId: "compass"
         )
         UserIdentityRowView(
             avatarId: "scout_otter",

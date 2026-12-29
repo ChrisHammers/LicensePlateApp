@@ -35,12 +35,21 @@ struct ProgressionItemPresentationTests {
         let avatar = ProgressionItemRegistry.presentation(for: raccoon)
         #expect(avatar?.name == AvatarCatalog.avatar(byId: "raccoon")?.localizedDisplayName)
         #expect(avatar?.picture == .avatar(id: "raccoon"))
+        let badge = ProgressionItemRegistry.presentation(for: .init(kind: .badge, id: "compass"))
+        #expect(badge?.name == "user_badge.compass.name".localized)
+        #expect(badge?.picture == .badge(id: "compass"))
+        let background = ProgressionItemRegistry.presentation(for: .init(kind: .background, id: "paths_blue"))
+        #expect(background?.name == "background.paths_blue.name".localized)
+        #expect(background?.picture == .background(.bluePaths))
+        for kind in [ProgressionCatalogItemKind.badge, .background] {
+            #expect(ProgressionItemRegistry.presentation(for: .init(kind: kind, id: "x"), catalogName: "X") == nil)
+        }
         #expect(ProgressionItemRegistry.presentation(for: .init(kind: .avatar, id: "nobody")) == nil)
         #expect(ProgressionItemRegistry.presentation(for: .init(kind: .licenseStyle, id: "nothing")) == nil)
     }
 
     @Test func aKindWithoutAPictureHasTheCatalogsNameOnly() {
-        for kind in [ProgressionCatalogItemKind.badge, .background, .ring, .avatarVariant] {
+        for kind in [ProgressionCatalogItemKind.ring, .avatarVariant] {
             let item = ProgressionCatalogItemRef(kind: kind, id: "x")
             #expect(ProgressionItemRegistry.presentation(for: item, catalogName: "Compass")
                 == ProgressionItemRegistry.nameOnly("Compass"))

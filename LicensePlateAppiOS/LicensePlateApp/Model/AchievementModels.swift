@@ -101,6 +101,20 @@ enum EarnedPalette {
     static let all = [green, teal, blue, steel, navy]
 }
 
+extension Achievement {
+    /// Its color wherever it is shown. Only a membership one keeps the gold, purple and pink.
+    var color: Color {
+        guard !isMembership else { return rarity.color }
+        switch rarity {
+        case .common:    return EarnedPalette.steel
+        case .rare:      return EarnedPalette.blue
+        case .epic:      return EarnedPalette.teal
+        case .legendary: return EarnedPalette.green
+        case .mythic:    return EarnedPalette.navy
+        }
+    }
+}
+
 // MARK: - Ranks
 
 struct RankUnlock: Identifiable {

@@ -226,6 +226,9 @@ struct FamilyChildPrivacyView: View {
             if let profile = inventory.profile {
                 inventoryRow("family.child.inventory.username", profile.userName ?? "—")
                 inventoryRow("family.child.inventory.avatar", profile.avatarId ?? "—")
+                if let badgeName = profile.badgeName {
+                    inventoryRow("family.child.inventory.badge", badgeName)
+                }
                 if let ageOut = profile.ageOutYearMonth,
                    let month = ExpectedAgeOutYearOptions.month(of: ageOut) {
                     inventoryRow(
@@ -483,7 +486,7 @@ private func previewInventory() -> ChildDataInventory {
         generatedAt: Date(timeIntervalSince1970: 1_787_000_000)
     )
     inventory.profile = .init(
-        userName: "KidRacer", avatarId: "fox", ageOutYearMonth: 203107, homeRegionId: "ca-nl"
+        userName: "KidRacer", avatarId: "fox", equippedBadgeId: "compass", ageOutYearMonth: 203107, homeRegionId: "ca-nl"
     )
     inventory.privateData = .init(pushTokenPresent: true)
     inventory.searchIndexes = .init()
@@ -544,7 +547,7 @@ private func previewScopeStatusView(
                 viaGuardianship: false,
                 generatedAt: Date(timeIntervalSince1970: 1_787_000_000)
             )
-            inventory.profile = .init(userName: "KidRacer", avatarId: "fox", ageOutYearMonth: 203107)
+            inventory.profile = .init(userName: "KidRacer", avatarId: "fox", equippedBadgeId: "compass", ageOutYearMonth: 203107)
             inventory.privateData = .init(pushTokenPresent: true)
             inventory.searchIndexes = .init()
             inventory.totalXp = 320

@@ -821,7 +821,17 @@
         "level": 4,
         "titleKey": "rank.navigator.title",
         "xpRequired": 800,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.compass_badge",
+            "icon": "location.north.circle.fill",
+            "kind": "badge",
+            "item": {
+              "kind": "badge",
+              "id": "compass"
+            }
+          }
+        ]
       },
       {
         "level": 5,
@@ -843,7 +853,17 @@
         "level": 6,
         "titleKey": "rank.highway_scout.title",
         "xpRequired": 2200,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.blue_paths",
+            "icon": "photo.fill",
+            "kind": "cosmetic",
+            "item": {
+              "kind": "background",
+              "id": "paths_blue"
+            }
+          }
+        ]
       },
       {
         "level": 7,

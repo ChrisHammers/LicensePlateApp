@@ -1137,6 +1137,8 @@
 "rank.unlock.standard_license" = "Standard License";
 "rank.unlock.carbon_edition" = "Carbon Edition";
 "rank.unlock.midnight_drive" = "Midnight Drive";
+"rank.unlock.compass_badge" = "Compass badge";
+"rank.unlock.blue_paths" = "Blue Paths background";
 
 "rank.progression.title" = "Rank progression";
 "rank.progression.rank_label" = "RANK %d";
@@ -1155,6 +1157,8 @@
 "reward.popup.rank_up.detail" = "You reached Rank %d.";
 "reward.popup.item.license_style" = "New license style";
 "reward.popup.item.avatar" = "New avatar";
+"reward.popup.item.badge" = "New badge";
+"reward.popup.item.background" = "New background";
 "reward.popup.item.other" = "New item";
 "reward.popup.item.a11y" = "%@: %@";
 "reward.popup.rank_row" = "Rank %d: %@";
@@ -1759,6 +1763,7 @@
 "family.child.inventory.unavailable" = "The data inventory can't be loaded right now. Your child's protections are unchanged — try again later.";
 "family.child.inventory.username" = "Username";
 "family.child.inventory.avatar" = "Avatar";
+"family.child.inventory.badge" = "Badge";
 "family.child.inventory.age_out" = "Turns %d";
 "family.child.inventory.age_out.not_known" = "Turns 13 (14 in Quebec)";
 "family.child.inventory.home_region" = "Home state or province";
@@ -2062,16 +2067,29 @@
 "Pick one you like or skip to keep your current avatar." = "Pick one you like or skip to keep your current avatar.";
 "user_badge.founder.name" = "Founder";
 "user_badge.early_explorer.name" = "Early Explorer";
-"user_badge.first_plate_found.name" = "First Plate Found";
-"user_badge.states_10.name" = "10 States Found";
-"user_badge.states_25.name" = "25 States Found";
-"user_badge.states_50.name" = "50 States Found";
-"user_badge.all_states_complete.name" = "All States Complete";
 "user_badge.family_member.name" = "Family Member";
 "user_badge.family_captain.name" = "Family Captain";
-"user_badge.first_friend_added.name" = "First Friend Added";
-"user_badge.first_trip.name" = "First Trip";
-"user_badge.trip_organizer.name" = "Trip Organizer";
+"user_badge.compass.name" = "Compass";
+"user_badge.compass_ticks.name" = "Mariner's Compass";
+"user_badge.compass_rose_ticks.name" = "Compass Rose";
+"user_badge.signpost_double.name" = "Signpost";
+"user_badge.shield.name" = "Star Shield";
+"user_badge.maple_vein.name" = "Maple Leaf";
+"user_badge.sun.name" = "Sunshine";
+"user_badge.flag.name" = "Checkered Flag";
+"user_badge.unicorn.name" = "Unicorn";
+"user_badge.globe.name" = "Globe";
+
+"background.paths_blue.name" = "Blue Paths";
+"badge.a11y" = "Badge: %@";
+"badge_picker.title" = "Choose a badge";
+"badge_picker.entry.hint" = "Choose the badge shown with your avatar";
+"badge_picker.none" = "No badge";
+"badge_picker.lock.founder" = "This badge is for our founding members.";
+"badge_picker.lock.family" = "Join or create a family to unlock this badge.";
+"badge_picker.lock.captain.title" = "Become a family Captain to unlock";
+"badge_picker.lock.captain" = "This badge is for the Captains of a family.";
+"item_picker.locked.hint" = "Double tap to find out how to earn it";
 "Weak password" = "Weak password";
 "Good password" = "Good password";
 "Strong password" = "Strong password";

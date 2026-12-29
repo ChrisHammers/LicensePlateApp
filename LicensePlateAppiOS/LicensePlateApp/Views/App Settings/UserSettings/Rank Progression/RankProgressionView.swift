@@ -147,7 +147,7 @@ struct RankNodeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            spine
+            spine.accessibilityHidden(true)
             card
                 .padding(.bottom, 14)
         }
@@ -215,18 +215,8 @@ struct RankNodeRow: View {
                 }
             }
 
-            ForEach(rank.unlocks) { unlock in
-                HStack(spacing: 8) {
-                    Image(systemName: unlock.icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(reached ? AnyShapeStyle(rank.accent) : AnyShapeStyle(Color.Theme.softBrown.opacity(0.7)))
-                        .frame(width: 22, height: 22)
-                        .background((reached ? rank.accent : Color.Theme.softBrown).opacity(0.14), in: Circle())
-                    Text(unlock.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(reached ? Color.Theme.primaryBlue : Color.Theme.softBrown.opacity(0.7))
-                    Spacer(minLength: 0)
-                }
+            ForEach(Array(rank.itemPresentations.enumerated()), id: \.offset) { _, item in
+                RewardItemRow(item: item, isEarned: reached)
             }
         }
         .padding(12)
@@ -236,6 +226,8 @@ struct RankNodeRow: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .strokeBorder(state == .current ? rank.accent : Color.Theme.softBrown.opacity(0.2),
                           lineWidth: state == .current ? 2 : 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityValue((reached ? "Unlocked" : "Locked").localized)
     }
 
     private var subtitle: String {
@@ -268,4 +260,14 @@ struct RankNodeRow: View {
         )
         .preferredColorScheme(.dark)
     }
+}
+
+#Preview("Ranks — Largest text") {
+    NavigationStack {
+        RankProgressionView(
+            ladder: ProgressionCatalogProjection.rankLadder(from: ProgressionCatalogLoader.loadBundled()),
+            xp: 1_000
+        )
+    }
+    .dynamicTypeSize(.accessibility5)
 }

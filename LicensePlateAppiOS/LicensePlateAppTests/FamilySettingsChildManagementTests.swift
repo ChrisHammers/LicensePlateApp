@@ -940,6 +940,7 @@ struct ChildDataInventoryParsingTests {
                     "present": true,
                     "userName": "KidRacer",
                     "avatarId": "fox",
+                    "equippedBadgeId": "compass",
                     "ageOutYearMonth": 203107,
                     "homeRegion": "ca-nl",
                 ],
@@ -996,6 +997,8 @@ struct ChildDataInventoryParsingTests {
         #expect(parsed.accountExists)
         #expect(parsed.viaGuardianship)
         #expect(parsed.profile?.userName == "KidRacer")
+        #expect(parsed.profile?.equippedBadgeId == "compass")
+        #expect(parsed.profile?.badgeName == "user_badge.compass.name".localized)
         #expect(parsed.profile?.ageOutYearMonth == 203107)
         #expect(parsed.profile?.homeRegionId == "ca-nl")
         #expect(parsed.privateData?.hasEmail == true)

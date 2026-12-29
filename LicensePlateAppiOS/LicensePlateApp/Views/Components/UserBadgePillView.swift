@@ -2,7 +2,8 @@
 //  UserBadgePillView.swift
 //  LicensePlateApp
 //
-//  Minimal user/character badge icon (and optional label) for equipped badge.
+//  A badge in its round frame: on an avatar's corner, in the picker, on the rank screen and in the
+//  unlock popup. Filled is the badge as worn; the outline is for lists.
 //  Named to avoid conflict with SwiftUI's Badge.
 //
 
@@ -10,57 +11,50 @@ import SwiftUI
 
 struct UserBadgePillView: View {
     let badgeId: String
-    let size: CGFloat
-    let showLabel: Bool
-    
-    init(badgeId: String, size: CGFloat = 24, showLabel: Bool = false) {
-        self.badgeId = badgeId
-        self.size = size
-        self.showLabel = showLabel
-    }
-    
-    private var definition: UserBadgeDefinition? {
-        UserBadgeCatalog.definition(byId: badgeId)
-    }
-    
+    var size: CGFloat = 24
+    var isFilled = true
+
     var body: some View {
-        Group {
-            if let def = definition, let ui = UIImage(named: def.iconAssetName) {
-                Image(uiImage: ui)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                Image(systemName: "star.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(Color.Theme.accentYellow)
-            }
-        }
-        .frame(width: size, height: size)
-        .background(Color.Theme.background)
-        .clipShape(Circle())
-        .overlay(
-            Circle()
-                .stroke(Color.Theme.primaryBlue.opacity(0.4), lineWidth: 1)
-        )
-        .overlay {
-            if showLabel, let def = definition {
-                Text(def.localizedName)
-                    .font(.system(.caption2, design: .rounded))
-                    .lineLimit(1)
-                    .padding(.horizontal, 4)
-                    .background(Color.Theme.background.opacity(0.9))
-                    .cornerRadius(4)
-                    .offset(y: size * 0.6)
-            }
+        if let badge = UserBadgeCatalog.definition(byId: badgeId) {
+            (isFilled ? badge.filled : badge.outline).image
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.16)
+                .foregroundStyle(Color.Theme.primaryBlue)
+                .frame(width: size, height: size)
+                .background(Color.Theme.background, in: Circle())
+                .overlay(Circle().stroke(Color.Theme.primaryBlue.opacity(0.4), lineWidth: 1))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("badge.a11y".localized(badge.localizedName))
         }
     }
 }
 
-#Preview {
-    HStack(spacing: 16) {
-        UserBadgePillView(badgeId: "first_plate_found", size: 28)
-        UserBadgePillView(badgeId: "founder", size: 32, showLabel: true)
+extension UserBadgeDrawing {
+    /// Takes the foreground color.
+    var image: Image {
+        switch self {
+        case .asset(let name): return Image(name).renderingMode(.template)
+        case .symbol(let name): return Image(systemName: name)
+        }
     }
-    .padding()
 }
+
+private struct AllBadgesPreview: View {
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], spacing: 16) {
+            ForEach(UserBadgeCatalog.all) { badge in
+                HStack {
+                    UserBadgePillView(badgeId: badge.id, size: 16)
+                    UserBadgePillView(badgeId: badge.id, size: 44, isFilled: false)
+                    UserBadgePillView(badgeId: badge.id, size: 44)
+                }
+            }
+        }
+        .padding()
+    }
+}
+
+#Preview("Badges, light") { AllBadgesPreview() }
+
+#Preview("Badges, dark") { AllBadgesPreview().preferredColorScheme(.dark) }

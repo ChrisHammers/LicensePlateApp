@@ -177,6 +177,9 @@ export async function buildChildDataInventoryFlow(
     present: true,
     userName: typeof userData.userName === "string" ? userData.userName : null,
     avatarId: typeof userData.avatarId === "string" ? userData.avatarId : null,
+    // The badge the child picked to show with the avatar. null when none is picked.
+    equippedBadgeId:
+      typeof userData.equippedBadgeId === "string" ? userData.equippedBadgeId : null,
     isChildAccount: true,
     ageOutYearMonth:
       typeof userData.ageOutYearMonth === "number" ? userData.ageOutYearMonth : null,
