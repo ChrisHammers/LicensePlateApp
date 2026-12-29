@@ -79,7 +79,8 @@ enum XpFeedProjectionBuilder {
     }
 
     private static func line(from row: XpLedgerEvent, itemTitle: (String) -> String) -> XpFeedProjection? {
-        guard row.status != .voided else { return nil }
+        // A shared recap is a 0 XP mark, not an award.
+        guard row.status != .voided, row.reasonCode != .recapShared else { return nil }
 
         let name = itemTitle(row.itemId)
         let state: XpFeedLineState = row.status == .provisional ? .provisional : .final

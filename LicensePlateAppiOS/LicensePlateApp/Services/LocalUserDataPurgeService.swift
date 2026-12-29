@@ -130,6 +130,7 @@ final class LocalUserDataPurgeService {
         // §3.1.1 item 15: the purge deletes the local achievement records, so leaving the
         // already-celebrated marks behind would silence an achievement the player re-earns.
         RewardDeliveryOutbox.shared.reset(userId: oldUserId)
+        AvatarCustomizationStore.shared.reset(userId: oldUserId)
         // SRS L108 part 4: the trips are wiped above, so their per-trip settings and any
         // "not uploaded yet" mark go too (a stale mark would be uploaded over a newer choice
         // made on another phone when this account signs in here again).
@@ -160,6 +161,7 @@ final class LocalUserDataPurgeService {
         AchievementUnlockCelebrationService.shared.resetProcessPresentationsForAccountPurge()
         AchievementUnlockSyncService.shared.resetForSignOut()
         ReturnStreakDailyXpClaimService.shared.resetForSignOut()
+        TripRecapShareService.shared.resetForSignOut()
         ChildRestrictedDataRecoveryService.shared.resetForSignOut()
         XpGainToastService.shared.resetForSignOut()
 

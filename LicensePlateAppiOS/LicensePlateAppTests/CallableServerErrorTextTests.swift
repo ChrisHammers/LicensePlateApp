@@ -217,6 +217,8 @@ struct CallableServerErrorTextTests {
         "teen_cannot_create_family", "manager_not_adult", "captain_change_creator_only",
         "captain_target_is_child", "captain_target_is_teen", "captain_target_not_registered",
         "captain_limit_reached", "member_is_captain",
+        // recordTripRecapShared (2026-12-29).
+        "recap_trip_not_ended", "recap_not_trip_member",
     ]
 
     private static let allCodes: [FunctionsErrorCode] = (1...16).compactMap(FunctionsErrorCode.init(rawValue:))

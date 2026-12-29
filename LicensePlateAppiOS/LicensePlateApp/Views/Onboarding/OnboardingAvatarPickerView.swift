@@ -124,6 +124,11 @@ struct OnboardingAvatarPickerView: View {
             return
         }
         if let id = viewModel.selectedId {
+            AvatarCustomizationStore.shared.noteSaved(
+                userId: user.firebaseUID ?? user.id,
+                previousAvatarId: user.avatarId,
+                newAvatarId: id
+            )
             user.avatarId = id
             user.lastUpdated = .now
             try? modelContext.save()

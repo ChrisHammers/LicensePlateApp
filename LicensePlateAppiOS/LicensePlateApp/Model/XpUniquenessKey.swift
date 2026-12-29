@@ -22,6 +22,8 @@ enum XpLedgerCategory: String, Codable, CaseIterable, Sendable {
     /// FR-28e local mirror of the server scope `first_find_of_day|v1|<uid>|<dayKey>`.
     /// Also written under `XpLedgerGlobalScope`; `itemId` is the day key.
     case firstFindOfDay = "first_find_of_day"
+    /// Local mirror of the server scope `recap_shared|v1|<uid>|<sessionId>`: once per trip, 0 XP.
+    case recapShared = "recap_shared"
 }
 
 struct XpUniquenessKey: Hashable, Equatable, Sendable, Codable {

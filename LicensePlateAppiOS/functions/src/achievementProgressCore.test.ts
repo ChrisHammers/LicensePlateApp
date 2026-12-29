@@ -10,7 +10,6 @@ import { achievementUnlockScopeKey } from "./progressionCore";
 const baseContext = (): AchievementEvaluationContext => ({
   progression: {
     totalXp: 0,
-    acceptedRegionFindCount: 0,
     competitiveFirstPlaceFinishes: 0,
     everCompetitiveFirstPlace: false,
   },
@@ -45,15 +44,15 @@ describe("achievementProgressCore", () => {
     expect(result.progress).toBe(10);
   });
 
-  it("coast_to_coast requires 63 regions", () => {
-    const entry = achievementCatalogEntry("coast_to_coast");
-    expect(entry).toBeTruthy();
-    const short = baseContext();
-    short.progression.acceptedRegionFindCount = 62;
-    expect(evaluateAchievement(entry!, short).unlocked).toBe(false);
-    const complete = baseContext();
-    complete.progression.acceptedRegionFindCount = 63;
-    expect(evaluateAchievement(entry!, complete).unlocked).toBe(true);
+  it("explorer_10 counts different regions, never finds", () => {
+    const entry = achievementCatalogEntry("explorer_10")!;
+    const ctx = baseContext();
+    // Ten finds of one state are one state.
+    ctx.scopeKeys = [
+      "lifetime_unique_region|v1|uid1|us-oh",
+      ...Array.from({ length: 10 }, (_, g) => `xp_scope|v1|uid1|s|g${g}|us-oh|base_region_discovery`),
+    ];
+    expect(evaluateAchievement(entry, ctx)).toEqual({ progress: 1, unlocked: false });
   });
 
   it("streak_5 and flawless read their own facts only, never the other counters", () => {

@@ -1292,6 +1292,11 @@ private struct ProfileAvatarPickerSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save".localized) {
                         if let id = selectedId {
+                            AvatarCustomizationStore.shared.noteSaved(
+                                userId: user.firebaseUID ?? user.id,
+                                previousAvatarId: user.avatarId,
+                                newAvatarId: id
+                            )
                             user.avatarId = id
                             user.lastUpdated = .now
                             onSave()

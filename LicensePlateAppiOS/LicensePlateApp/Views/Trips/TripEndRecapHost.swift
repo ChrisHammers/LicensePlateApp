@@ -159,6 +159,9 @@ struct TripSummarySheetContent: View {
                         tripName: summary.tripName
                     )
                 },
+                onCardSavedToPhotos: {
+                    viewModel.onTripRecapShared(sessionId: summary.sessionId)
+                },
                 onDismiss: {
                     viewModel.clearSelection()
                 }
@@ -171,7 +174,8 @@ struct TripSummarySheetContent: View {
             }) {
                 ShareSheet(
                     activityItems: viewModel.tripSummaryShareActivityItems,
-                    excludedActivityTypes: TripSummaryShareActivityItemSource.excludedActivityTypes
+                    excludedActivityTypes: TripSummaryShareActivityItemSource.excludedActivityTypes,
+                    onShared: { viewModel.onTripRecapShared(sessionId: summary.sessionId) }
                 )
             }
         }

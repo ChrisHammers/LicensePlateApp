@@ -26,6 +26,9 @@ enum XpReasonCode: String, Codable, CaseIterable, Sendable {
     case tripParticipation = "trip_participation"
     case tripCompetitiveFirstPlace = "trip_competitive_first_place"
     case returnStreakDaily = "return_streak_daily"
+    /// The recap of one ended trip was shared (a child: saved to Photos). A mark, not an award: the row
+    /// carries 0 XP and exists so the achievements count it offline (`TripRecapShareService`).
+    case recapShared = "recap_shared"
     /// Legacy — unused for awards after XP grant rework.
     case tripCompletion = "trip_completion"
     case milestoneUnlock = "milestone_unlock"

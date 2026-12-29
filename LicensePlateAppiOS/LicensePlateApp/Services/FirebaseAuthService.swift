@@ -933,6 +933,7 @@ class FirebaseAuthService: ObservableObject {
         // SRS L108 part 6: the per-trip settings (UserDefaults keyed by trip and player id) follow
         // the player the same way, so a trip made with a switch off keeps it under the new id.
         TripParticipantPrefsStore.shared.rebind(from: previousUserId, to: newUserId)
+        AvatarCustomizationStore.shared.rebind(from: previousUserId, to: newUserId)
         do {
             // Same `ModelContext` this service saves the `AppUser` through, so the rebind and
             // the identity swap share one transaction boundary — and so the rebind still

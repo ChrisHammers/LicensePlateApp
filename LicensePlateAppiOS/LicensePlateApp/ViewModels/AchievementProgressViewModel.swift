@@ -26,6 +26,9 @@ final class AchievementProgressViewModel: ObservableObject {
     private let entitlementService: EntitlementService
     private let userAchievementRepository: UserAchievementRepository
     private let userAchievementRemoteRepository: UserAchievementRemoteRepository
+    private let userProgressionRepository: UserProgressionRepository
+    private let xpLedger: XpLedgerRepository
+    private let avatarCustomization: AvatarCustomizationStore
     private let lifetimeStatsViewModel: LifetimeStatsProfileViewModel
     private let xpProgressViewModel: XpProgressViewModel
     private var cancellables = Set<AnyCancellable>()
@@ -47,6 +50,9 @@ final class AchievementProgressViewModel: ObservableObject {
         entitlementService: EntitlementService = .shared,
         userAchievementRepository: UserAchievementRepository = .shared,
         userAchievementRemoteRepository: UserAchievementRemoteRepository = .shared,
+        userProgressionRepository: UserProgressionRepository = .shared,
+        xpLedger: XpLedgerRepository = .shared,
+        avatarCustomization: AvatarCustomizationStore = .shared,
         wiresLiveUpdates: Bool = true
     ) {
         self.user = user
@@ -57,6 +63,9 @@ final class AchievementProgressViewModel: ObservableObject {
         self.entitlementService = entitlementService
         self.userAchievementRepository = userAchievementRepository
         self.userAchievementRemoteRepository = userAchievementRemoteRepository
+        self.userProgressionRepository = userProgressionRepository
+        self.xpLedger = xpLedger
+        self.avatarCustomization = avatarCustomization
 
         guard wiresLiveUpdates else { return }
 
@@ -86,6 +95,12 @@ final class AchievementProgressViewModel: ObservableObject {
             .store(in: &cancellables)
 
         userAchievementRemoteRepository.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &cancellables)
+
+        // `xpProgressViewModel` above already follows the XP ledger.
+        avatarCustomization.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
@@ -128,13 +143,17 @@ final class AchievementProgressViewModel: ObservableObject {
         let local = (try? userAchievementRepository.fetchRecords(forUserId: userId)) ?? [:]
         let remote = userAchievementRemoteRepository.records
 
-        let entitlement = entitlementService.entitlementState(for: user)
+        let isServerStateMine = userProgressionRepository.boundUserId == userId
         let inputs = AchievementProgressInputs(
+            user: user,
+            entitlement: entitlementService.entitlementState(for: user),
             progression: userProgressionService.effectiveTotals,
             lifetimeStats: lifetimeStatsViewModel.stats,
-            isFamilyMember: user.activeFamilyId != nil || user.wasEverInFamily,
-            isRoyale: entitlement.effectiveTier >= .royale,
-            isFounder: entitlement.hasTag("founder")
+            ledgerEvents: (try? xpLedger.ledgerEvents(userId: userId)) ?? [],
+            serverScopeKeys: isServerStateMine
+                ? userProgressionRepository.snapshot?.appliedProgressionScopeKeys ?? []
+                : [],
+            avatarCustomization: avatarCustomization
         )
         let computed = AchievementProgressResolver.statuses(
             for: catalog.activeAchievements,

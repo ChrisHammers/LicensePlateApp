@@ -2,13 +2,13 @@
 //  AchievementUnlockServerCatchUpTests.swift
 //  LicensePlateAppTests
 //
-//  Owner device testing 2026-08-15: "Getting Started" (`explorer_10`) fired its popup, granted no
+//  Owner device testing 2026-08-15: "Getting Started" (`explorer_10`, "Plate Spotter" since 2026-12-29) fired its popup, granted no
 //  XP, never appeared in cloud `user_achievements`, and only landed after an app restart — while
 //  "Family Road Trip" worked every time.
 //
 //  Mechanism: the client unlocks from LOCAL progression the moment the 10th find commits, but
 //  `syncUserAchievementUnlocks` re-evaluates every candidate against the server's own
-//  `user_progression.acceptedRegionFindCount`, which trails until the gameplay event reaches
+//  `user_progression`, which trails until the gameplay event reaches
 //  `onActivityEventUpdateUserProgression`. The candidate therefore comes back in `rejectedIds` —
 //  and the client used to treat that as a settled success and discard the batch, so nothing
 //  retried until the next cold start resent it from the achievement baseline. `family` is immune
@@ -204,5 +204,112 @@ struct AchievementUnlockServerCatchUpTests {
 
         #expect(attempt == .succeeded)
         #expect(!service.hasPendingCandidates)
+    }
+
+    // MARK: - More than one call, more than one waiting achievement
+
+    private static func ids(_ payload: [String: Any]) -> [String] {
+        ((payload["candidates"] as? [[String: Any]]) ?? []).compactMap { $0["achievementId"] as? String }
+    }
+
+    @Test func batchesHoldAtMostTwenty() {
+        func sizes(_ count: Int) -> [Int] {
+            AchievementUnlockSyncService.batches((0..<count).map { candidate("a\($0)") }).map(\.count)
+        }
+        #expect(sizes(0) == [])
+        #expect(sizes(20) == [20])
+        #expect(sizes(21) == [20, 1])
+        #expect(sizes(64) == [20, 20, 20, 4])
+    }
+
+    /// A later answered call must not throw away what an earlier one left waiting.
+    @Test func anotherUnlockDoesNotDropTheWaitingOne() async {
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in
+                let ids = Self.ids(payload)
+                return ids.contains("explorer_10") ? Self.rejecting(["explorer_10"]) : Self.recording(ids)
+            },
+            isRestrictedUnconsentedChild: { false }
+        )
+        let user = makeUser()
+        await service.syncUnlocks(user: user, entitlement: entitlement, candidates: [candidate("explorer_10")])
+        await service.syncUnlocks(user: user, entitlement: entitlement, candidates: [candidate("first_plate")])
+        #expect(service.hasPendingCandidates)
+    }
+
+    @Test func aRefusalInTheFirstCallDoesNotHoldBackTheSecond() async {
+        var sent: [[String]] = []
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in
+                let ids = Self.ids(payload)
+                sent.append(ids)
+                return Self.rejecting(ids.filter { $0 == "a0" })
+            },
+            isRestrictedUnconsentedChild: { false }
+        )
+        let user = makeUser()
+        let attempt = await service.syncUnlocks(
+            user: user, entitlement: entitlement, candidates: (0..<25).map { candidate("a\($0)") }
+        )
+        #expect(attempt == .rejectedPendingServerCatchUp)
+        #expect(sent.map(\.count) == [20, 5])
+        await service.retryPendingIfNeeded(user: user, entitlement: entitlement)
+        #expect(sent.last == ["a0"])
+    }
+
+    @Test func aLostConnectionKeepsEverythingNotYetAnswered() async {
+        var isOnline = false
+        var callCount = 0
+        var sent: [String] = []
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in
+                callCount += 1
+                if callCount == 2, !isOnline { throw TransportError() }
+                sent += Self.ids(payload)
+                return Self.recording(Self.ids(payload))
+            },
+            isRestrictedUnconsentedChild: { false }
+        )
+        let user = makeUser()
+        let attempt = await service.syncUnlocks(
+            user: user, entitlement: entitlement, candidates: (0..<45).map { candidate("a\($0)") }
+        )
+        #expect(attempt == .failed)
+        #expect(callCount == 2, "the third call is not tried")
+        isOnline = true
+        await service.retryPendingIfNeeded(user: user, entitlement: entitlement)
+        #expect(sent.count == 45)
+        #expect(Set(sent).count == 45)
+        #expect(!service.hasPendingCandidates)
+    }
+
+    @Test func oneRefusedForGoodDoesNotSpendTheRechecksOfAnother() async {
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in Self.rejecting(Self.ids(payload)) },
+            isRestrictedUnconsentedChild: { false }
+        )
+        let user = makeUser()
+        await service.syncUnlocks(user: user, entitlement: entitlement, candidates: [candidate("never")])
+        for _ in 0..<5 { await service.retryPendingIfNeeded(user: user, entitlement: entitlement) }
+        await service.syncUnlocks(user: user, entitlement: entitlement, candidates: [candidate("fresh")])
+        await service.retryPendingIfNeeded(user: user, entitlement: entitlement)
+        #expect(service.hasPendingCandidates, "`fresh` has rechecks left")
+    }
+
+    @Test func theHintsCarryGoldAndTheAvatar() async {
+        var hints: [String: Any] = [:]
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in
+                hints = payload["entitlementHints"] as? [String: Any] ?? [:]
+                return [:]
+            },
+            isRestrictedUnconsentedChild: { false },
+            isAvatarCustomized: { $0.firebaseUID == "uid-1" }
+        )
+        let gold = EntitlementState(userTier: .gold, familyId: nil, wasEverInFamily: false, familyRole: nil, tags: [], creatorTierForFamily: nil)
+        await service.syncUnlocks(user: makeUser(), entitlement: gold, candidates: [candidate("gold", progress: 1)])
+        #expect(hints["isGold"] as? Bool == true)
+        #expect(hints["isRoyale"] as? Bool == false)
+        #expect(hints["avatarCustomized"] as? Bool == true)
     }
 }

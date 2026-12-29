@@ -2,11 +2,6 @@
 
 import { getMergedAppliedProgressionScopes } from "./claimReturnStreakDailyXpCore";
 
-/** `details.reason`: the server does not (yet) hold this trip as ended; the app may try again. */
-export const RECAP_TRIP_NOT_ENDED_REASON = "recap_trip_not_ended";
-/** `details.reason`: the caller is not on this trip's roster, or there is no such trip. */
-export const RECAP_NOT_TRIP_MEMBER_REASON = "recap_not_trip_member";
-
 export function recapSharedScopeKey(userId: string, sessionId: string): string {
   return `recap_shared|v1|${userId}|${sessionId}`;
 }

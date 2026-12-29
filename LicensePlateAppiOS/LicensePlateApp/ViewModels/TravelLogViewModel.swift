@@ -69,6 +69,7 @@ final class TravelLogViewModel: ObservableObject {
     private var lastSnapshotGrants: (uid: String, grants: [UserXpGrant])?
     private let savedTripAccessPolicy: SavedTripAccessPolicy
     private let analytics: AnalyticsLogging
+    private let recapShares: TripRecapShareService
     private var authService: FirebaseAuthService
     private let usePreviewEntries: Bool
     private var savedTripLimitAnalyticsSignature: String?
@@ -85,6 +86,7 @@ final class TravelLogViewModel: ObservableObject {
         grantsProvider: ((String) -> [UserXpGrant]?)? = nil,
         savedTripAccessPolicy: SavedTripAccessPolicy = .shared,
         analytics: AnalyticsLogging = AnalyticsService.shared,
+        recapShares: TripRecapShareService = .shared,
         previewEntries: [TravelLogEntry]? = nil,
         previewHiddenSavedTripCount: Int = 0,
         previewSavedTripCapKind: SavedTripCapKind = .unlimited
@@ -103,6 +105,7 @@ final class TravelLogViewModel: ObservableObject {
         }
         self.savedTripAccessPolicy = savedTripAccessPolicy
         self.analytics = analytics
+        self.recapShares = recapShares
         self.authService = authService
         self.usePreviewEntries = previewEntries != nil
         if let entries = previewEntries {
@@ -334,6 +337,12 @@ final class TravelLogViewModel: ObservableObject {
         }
         showTripSummaryShareSheet = true
         analytics.log(.tripSummaryShared(sessionId: sessionId.uuidString))
+    }
+
+    /// The share finished, or a child's card was saved to Photos: counts for the share achievements.
+    func onTripRecapShared(sessionId: UUID) {
+        guard let userId = currentUserId else { return }
+        Task { await recapShares.recordShared(sessionId: sessionId, userId: userId) }
     }
 
     func clearTripSummaryShare() {

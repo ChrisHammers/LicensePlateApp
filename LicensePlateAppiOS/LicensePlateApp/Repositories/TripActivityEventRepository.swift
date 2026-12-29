@@ -120,11 +120,17 @@ final class TripActivityEventRepository: ObservableObject, TripActivityEventRepo
             guard existing.sessionId == event.sessionId, existing.kind == event.kind else {
                 throw TripActivityEventRepositoryError.idCollision(id: event.id)
             }
-            let payloadData = event.payload.flatMap { try? JSONEncoder().encode($0) }
+            // The server drops a child's `xpLocalHour`; this phone keeps the one it stamped.
+            var payload = event.payload
+            if payload?[TripActivityEventPayloadKey.xpLocalHour] == nil,
+               let hour = existing.payload?[TripActivityEventPayloadKey.xpLocalHour] {
+                payload?[TripActivityEventPayloadKey.xpLocalHour] = hour
+            }
+            let payloadData = payload.flatMap { try? JSONEncoder().encode($0) }
             // Compare payload semantically: JSONEncoder key order for `[String: String]` is not stable across decode/round-trips, so raw `Data` equality can falsely claim a merge is still needed.
             if Self.timestampsEffectivelyEqual(existingEntity.timestamp, event.timestamp),
                existingEntity.actorId == event.actorId,
-               Self.payloadsEqual(existing.payload, event.payload) {
+               Self.payloadsEqual(existing.payload, payload) {
                 return false
             }
             existingEntity.timestamp = event.timestamp

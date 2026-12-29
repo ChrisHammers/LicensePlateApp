@@ -218,6 +218,8 @@ struct ShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
     var applicationActivities: [UIActivity]? = nil
     var excludedActivityTypes: [UIActivity.ActivityType]? = nil
+    /// Called when the player finished a share; not when they canceled.
+    var onShared: (() -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(
@@ -225,6 +227,9 @@ struct ShareSheet: UIViewControllerRepresentable {
             applicationActivities: applicationActivities
         )
         controller.excludedActivityTypes = excludedActivityTypes
+        controller.completionWithItemsHandler = { _, completed, _, _ in
+            if completed { onShared?() }
+        }
         return controller
     }
 

@@ -207,7 +207,8 @@ final class UserProgressionRepository: ObservableObject {
             everCompetitiveFirstPlace: everCompetitiveFirstPlace,
             lastUpdatedAt: lastUpdatedAt,
             appliedProgressionEventIds: appliedIds,
-            appliedProgressionScopeKeys: appliedScopes
+            appliedProgressionScopeKeys: appliedScopes,
+            achievementFacts: AchievementFacts(storedMap: data["achievementFacts"])
         )
     }
 

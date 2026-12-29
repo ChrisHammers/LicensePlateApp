@@ -37,6 +37,8 @@ struct UserProgressionSnapshot: Equatable, Sendable {
     var appliedProgressionEventIds: Set<String>
     /// Keys of `appliedProgressionScopes` (e.g. achievement XP idempotency scopes).
     var appliedProgressionScopeKeys: Set<String>
+    /// `achievementFacts` on the server doc.
+    var achievementFacts: AchievementFacts = .empty
 
     static let empty = UserProgressionSnapshot(
         totalXp: 0,
@@ -58,14 +60,21 @@ struct UserProgressionEffectiveTotals: Equatable, Sendable {
     var everCompetitiveFirstPlace: Bool
     /// True when at least one local gameplay event contributes to totals but is not yet in `appliedProgressionEvents`.
     var hasPendingLocalProgression: Bool
+    /// The server's facts merged with this phone's own (`AchievementFactsLocalBuilder`).
+    var achievementFacts: AchievementFacts = .empty
 
-    static func combined(server: UserProgressionSnapshot, pending: ProgressionPendingDelta) -> UserProgressionEffectiveTotals {
+    static func combined(
+        server: UserProgressionSnapshot,
+        pending: ProgressionPendingDelta,
+        localFacts: AchievementFacts = .empty
+    ) -> UserProgressionEffectiveTotals {
         UserProgressionEffectiveTotals(
             totalXp: server.totalXp + pending.totalXp,
             acceptedRegionFindCount: server.acceptedRegionFindCount + pending.acceptedRegionFindCount,
             competitiveFirstPlaceFinishes: server.competitiveFirstPlaceFinishes,
             everCompetitiveFirstPlace: server.everCompetitiveFirstPlace,
-            hasPendingLocalProgression: pending != .zero
+            hasPendingLocalProgression: pending != .zero,
+            achievementFacts: server.achievementFacts.merged(with: localFacts)
         )
     }
 }

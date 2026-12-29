@@ -7,6 +7,8 @@ import Foundation
 import Testing
 @testable import LicensePlateApp
 
+/// The same cases run on the server: `functions/src/achievementEvaluatorParity.test.ts`.
+@MainActor
 struct AchievementEvaluatorParityTests {
 
     private struct FixtureFile: Decodable {
@@ -15,8 +17,37 @@ struct AchievementEvaluatorParityTests {
 
     private struct FixtureCase: Decodable {
         var achievementId: String
+        /// Only for an evaluator no catalog entry uses yet.
+        var entry: FixtureEntry?
         var inputs: FixtureInputs
         var expected: FixtureExpected
+    }
+
+    private struct FixtureEntry: Decodable {
+        var evaluator: ProgressionCatalogAchievementEvaluator
+        var goal: Int
+    }
+
+    /// A value of the stored `achievementFacts` map: a number, or a map of marked keys.
+    private enum FixtureFact: Decodable {
+        case number(Int)
+        case marks([String: Bool])
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let number = try? container.decode(Int.self) {
+                self = .number(number)
+            } else {
+                self = .marks(try container.decode([String: Bool].self))
+            }
+        }
+
+        var stored: Any {
+            switch self {
+            case .number(let number): return number
+            case .marks(let marks): return marks
+            }
+        }
     }
 
     private struct FixtureInputs: Decodable {
@@ -24,12 +55,15 @@ struct AchievementEvaluatorParityTests {
         var lifetimeStats: FixtureLifetimeStats?
         var isFamilyMember: Bool
         var isRoyale: Bool
+        var isGold: Bool
         var isFounder: Bool
+        var isAvatarCustomized: Bool
+        var scopeKeys: [String]
+        var facts: [String: FixtureFact]
     }
 
     private struct FixtureProgression: Decodable {
         var everCompetitiveFirstPlace: Bool?
-        var acceptedRegionFindCount: Int?
         var competitiveFirstPlaceFinishes: Int?
     }
 
@@ -52,27 +86,28 @@ struct AchievementEvaluatorParityTests {
         return try! JSONDecoder().decode(FixtureFile.self, from: data)
     }()
 
-    private func entry(id: String) -> ProgressionCatalogAchievement {
-        guard let achievement = ProgressionCatalog.bundledFile.achievements.first(where: { $0.id == id }) else {
-            Issue.record("Missing achievement \(id)")
-            return ProgressionCatalog.bundledFile.achievements[0]
+    private func entry(for testCase: FixtureCase) throws -> ProgressionCatalogAchievement {
+        guard let fixture = testCase.entry else {
+            return try #require(
+                ProgressionCatalog.bundledFile.achievements.first { $0.id == testCase.achievementId },
+                "\(testCase.achievementId)"
+            )
         }
-        return achievement
+        return ProgressionCatalogAchievement(
+            id: testCase.achievementId, titleKey: "t", detailKey: "d", icon: "star", rarity: .common,
+            category: .milestones, goal: fixture.goal, xpReward: 0, hidden: false, evaluator: fixture.evaluator
+        )
     }
 
     private func inputs(from fixture: FixtureInputs) -> AchievementProgressInputs {
-        let progression: UserProgressionEffectiveTotals?
-        if let p = fixture.progression {
-            progression = UserProgressionEffectiveTotals(
-                totalXp: 0,
-                acceptedRegionFindCount: p.acceptedRegionFindCount ?? 0,
-                competitiveFirstPlaceFinishes: p.competitiveFirstPlaceFinishes ?? 0,
-                everCompetitiveFirstPlace: p.everCompetitiveFirstPlace ?? false,
-                hasPendingLocalProgression: false
-            )
-        } else {
-            progression = nil
-        }
+        let progression = UserProgressionEffectiveTotals(
+            totalXp: 0,
+            acceptedRegionFindCount: 0,
+            competitiveFirstPlaceFinishes: fixture.progression?.competitiveFirstPlaceFinishes ?? 0,
+            everCompetitiveFirstPlace: fixture.progression?.everCompetitiveFirstPlace ?? false,
+            hasPendingLocalProgression: false,
+            achievementFacts: AchievementFacts(storedMap: fixture.facts.mapValues(\.stored))
+        )
 
         let lifetimeStats: UserLifetimeStats?
         if let stats = fixture.lifetimeStats {
@@ -93,28 +128,36 @@ struct AchievementEvaluatorParityTests {
             lifetimeStats: lifetimeStats,
             isFamilyMember: fixture.isFamilyMember,
             isRoyale: fixture.isRoyale,
-            isFounder: fixture.isFounder
+            isFounder: fixture.isFounder,
+            isGold: fixture.isGold,
+            isAvatarCustomized: fixture.isAvatarCustomized,
+            scopes: PlayerScopeFacts(userId: "uid1", ledgerEvents: [], serverScopeKeys: Set(fixture.scopeKeys))
         )
     }
 
-    @Test func allFixtureCasesMatchResolver() {
+    @Test func allFixtureCasesMatchResolver() throws {
         for testCase in Self.fixture.cases {
-            let achievement = entry(id: testCase.achievementId)
-            #expect(!achievement.hidden)
             let result = AchievementProgressResolver.statuses(
-                for: [achievement],
+                for: [try entry(for: testCase)],
                 inputs: inputs(from: testCase.inputs)
             )[testCase.achievementId] ?? .locked
-            #expect(result.progress == testCase.expected.progress)
-            #expect(result.isUnlocked == testCase.expected.unlocked)
+            #expect(result.progress == testCase.expected.progress, "\(testCase.achievementId)")
+            #expect(result.isUnlocked == testCase.expected.unlocked, "\(testCase.achievementId)")
         }
     }
 
-    @Test func coversAllActiveAchievementIds() {
-        let covered = Set(Self.fixture.cases.map(\.achievementId))
-        let activeIds = ProgressionCatalog.bundledFile.activeAchievements.map(\.id)
-        for id in activeIds {
-            #expect(covered.contains(id))
+    @Test func everyAchievementHasACaseAtTheGoalAndOneBelow() {
+        for achievement in ProgressionCatalog.bundledFile.activeAchievements {
+            let progress = Self.fixture.cases.filter { $0.achievementId == achievement.id }.map(\.expected.progress)
+            #expect(progress == [achievement.goal, achievement.goal - 1], "\(achievement.id)")
         }
+    }
+
+    @Test func everyEvaluatorHasACase() {
+        let catalog = ProgressionCatalog.bundledFile
+        let covered = Set(Self.fixture.cases.compactMap { testCase in
+            testCase.entry?.evaluator ?? catalog.achievements.first { $0.id == testCase.achievementId }?.evaluator
+        })
+        #expect(covered == Set(ProgressionCatalogAchievementEvaluator.allCases))
     }
 }

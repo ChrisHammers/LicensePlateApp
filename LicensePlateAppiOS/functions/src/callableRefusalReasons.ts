@@ -157,6 +157,14 @@ export const CAPTAIN_LIMIT_REACHED_REASON = "captain_limit_reached";
  */
 export const MEMBER_IS_CAPTAIN_REASON = "member_is_captain";
 
+// `recordTripRecapShared` (2026-12-29): the app sends it in the background and tries again.
+
+/** The server does not (yet) hold this trip as ended; the app may try again. */
+export const RECAP_TRIP_NOT_ENDED_REASON = "recap_trip_not_ended";
+
+/** The caller is not on this trip's roster, or there is no such trip. */
+export const RECAP_NOT_TRIP_MEMBER_REASON = "recap_not_trip_member";
+
 /** Every reason this module defines, for parity checks against the app's table. */
 export const CALLABLE_REFUSAL_REASONS = [
   INVITE_NOT_PENDING_REASON,
@@ -187,4 +195,6 @@ export const CALLABLE_REFUSAL_REASONS = [
   CAPTAIN_TARGET_NOT_REGISTERED_REASON,
   CAPTAIN_LIMIT_REACHED_REASON,
   MEMBER_IS_CAPTAIN_REASON,
+  RECAP_TRIP_NOT_ENDED_REASON,
+  RECAP_NOT_TRIP_MEMBER_REASON,
 ] as const;

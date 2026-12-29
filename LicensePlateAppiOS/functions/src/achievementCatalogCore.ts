@@ -2,7 +2,6 @@ import catalogJson from "./progressionCatalog.v1.json";
 
 export type AchievementEvaluator =
   | "ever_competitive_first_place"
-  | "accepted_region_count"
   | "total_discoveries"
   | "win_streak"
   | "completed_trips"

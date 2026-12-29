@@ -36,6 +36,8 @@ enum CallableServerErrorText {
         case cancelTripInvite
         /// SRS L126: the creator gives the Captain role to a member or takes it back.
         case changeFamilyMemberRole
+        /// The recap of an ended trip was shared. Sent in the background (`TripRecapShareService`).
+        case recordTripRecapShared
     }
 
     /// Where `localized(_:callable:)` keeps the server's own (English) message. Not shown to
@@ -49,6 +51,11 @@ enum CallableServerErrorText {
     /// signing probe failed before the code was spent, so "nothing was changed" is true. Any
     /// other `internal` on redeemDeviceTransferCode may come after the claim, when it is not.
     static let transferSigningFailedReason = "transfer_signing_failed"
+
+    /// `recordTripRecapShared`: the server does not (yet) hold the trip as ended / the player is not
+    /// on it. The first is tried again, the second is not.
+    static let recapTripNotEndedReason = "recap_trip_not_ended"
+    static let recapNotTripMemberReason = "recap_not_trip_member"
 
     /// `details.reason` → Localizable key. Mirrors `functions/src/callableRefusalReasons.ts`
     /// (pinned by `CallableRefusalReasonParityTests`). Consulted before the by-code mapping; a
@@ -128,6 +135,9 @@ enum CallableServerErrorText {
         "captain_limit_reached": "callable.error.captain_limit_reached",
         // setFamilyMemberChildStatus: the member is a Captain; the role is taken back first.
         "member_is_captain": "callable.error.member_is_captain",
+        // recordTripRecapShared.
+        recapTripNotEndedReason: "callable.error.recap_trip_not_ended",
+        recapNotTripMemberReason: "callable.error.recap_not_trip_member",
     ]
 
     /// The two reasons that predate the table keep their original condition on the code (and,

@@ -15,6 +15,8 @@ struct TripSummaryView: View {
     let currentUserId: String?
     var shouldShowAd = false
     var onShare: ((UIImage) -> Void)?
+    /// A child session's share: the card reached the photo library.
+    var onCardSavedToPhotos: (() -> Void)?
     var onDismiss: (() -> Void)?
 
     @State private var participantDisplayNames: [String: String] = [:]
@@ -172,6 +174,7 @@ struct TripSummaryView: View {
                     isPreparingShare = false
                     if success {
                         showsChildShareSaved = true
+                        onCardSavedToPhotos?()
                     } else {
                         showsChildShareSaveFailed = true
                     }

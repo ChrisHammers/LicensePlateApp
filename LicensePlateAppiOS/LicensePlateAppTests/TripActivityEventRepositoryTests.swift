@@ -217,6 +217,24 @@ struct TripActivityEventRepositoryTests {
         #expect(try TripActivityEventRepository.shared.reconcileRemoteActivityEvent(remote) == false)
     }
 
+    /// The server drops a child's `xpLocalHour`; the copy that comes back must not take it off this phone.
+    @Test func reconcileKeepsTheLocalHourTheServerDropped() async throws {
+        let ctx = try makeContainer()
+        _ = ctx
+        let sessionId = UUID()
+        let hour = TripActivityEventPayloadKey.xpLocalHour
+        var local = TripActivityEvent(id: "find-1", sessionId: sessionId, kind: .regionFound, actorId: "kid", payload: [
+            TripActivityEventPayloadKey.regionId: "us-tx", hour: "23",
+        ])
+        try TripActivityEventRepository.shared.append(local)
+        local.payload = [TripActivityEventPayloadKey.regionId: "us-tx", TripActivityEventPayloadKey.serverCommittedAt: "1"]
+        #expect(try TripActivityEventRepository.shared.reconcileRemoteActivityEvent(local))
+        let stored = try #require(try TripActivityEventRepository.shared.event(byId: "find-1"))
+        #expect(stored.payload?[hour] == "23")
+        #expect(stored.payload?[TripActivityEventPayloadKey.serverCommittedAt] == "1")
+        #expect(try !TripActivityEventRepository.shared.reconcileRemoteActivityEvent(local), "nothing left to merge")
+    }
+
     @Test func eventsSurviveNewModelContextSameContainer() async throws {
         let schema = Schema(versionedSchema: CurrentSchema.self)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)

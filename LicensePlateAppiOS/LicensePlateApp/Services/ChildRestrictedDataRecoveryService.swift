@@ -156,13 +156,7 @@ enum ConsentRecoverySupport {
     /// owns; it supplies this the same way it supplies the identity above.
     static var resendHeldProfile: () async -> Void = {}
 
-    /// The server hard-rejects more than this many candidates per call
-    /// (`syncUserAchievementUnlocks`: `invalid-argument`, "At most 20 achievement
-    /// candidates are allowed"). The check is on the RAW array before the server dedupes,
-    /// so chunking must count sent entries, not distinct ids.
-    static let maxAchievementCandidatesPerCall = 20
-
-    /// Re-sends every locally-unlocked achievement, in server-legal chunks.
+    /// Re-sends every locally-unlocked achievement (the sync service splits a long list).
     ///
     /// Online-guarded: a network drop right after the consent edge would otherwise spend
     /// real in-memory retry budget on calls that cannot succeed. Skipping is safe — the
@@ -173,18 +167,15 @@ enum ConsentRecoverySupport {
         guard let records = try? UserAchievementRepository.shared.fetchRecords(forUserId: context.userId),
               !records.isEmpty else { return }
         let entitlement = EntitlementService.shared.entitlementState(for: context.user)
-        // Stable order so chunk boundaries are deterministic run to run.
+        // Stable order so the calls are cut the same way every run.
         let candidates = records.values
             .sorted { $0.achievementId < $1.achievementId }
             .map { AchievementUnlockSyncCandidate(achievementId: $0.achievementId, lastProgress: $0.lastProgress) }
-        for chunk in stride(from: 0, to: candidates.count, by: maxAchievementCandidatesPerCall) {
-            let batch = Array(candidates[chunk..<min(chunk + maxAchievementCandidatesPerCall, candidates.count)])
-            await AchievementUnlockSyncService.shared.resendAllLocallyUnlockedAchievements(
-                user: context.user,
-                entitlement: entitlement,
-                candidates: batch
-            )
-        }
+        await AchievementUnlockSyncService.shared.resendAllLocallyUnlockedAchievements(
+            user: context.user,
+            entitlement: entitlement,
+            candidates: candidates
+        )
     }
 
     /// Online-guarded for the same reason as the achievement resend.

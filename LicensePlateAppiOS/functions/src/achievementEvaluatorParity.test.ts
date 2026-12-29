@@ -2,7 +2,11 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
-import { achievementCatalogEntry } from "./achievementCatalogCore";
+import {
+  achievementCatalogEntry,
+  visibleAchievementCatalog,
+  type AchievementCatalogEntry,
+} from "./achievementCatalogCore";
 import { parseAchievementFacts } from "./achievementFactsCore";
 import {
   AchievementEvaluationContext,
@@ -11,10 +15,11 @@ import {
 
 type FixtureCase = {
   achievementId: string;
+  /** Only for an evaluator no catalog entry uses yet. */
+  entry?: Pick<AchievementCatalogEntry, "evaluator" | "goal">;
   inputs: {
     progression: {
       everCompetitiveFirstPlace?: boolean;
-      acceptedRegionFindCount?: number;
       competitiveFirstPlaceFinishes?: number;
     } | null;
     lifetimeStats: {
@@ -23,7 +28,12 @@ type FixtureCase = {
     } | null;
     isFamilyMember: boolean;
     isRoyale: boolean;
+    isGold: boolean;
     isFounder: boolean;
+    isAvatarCustomized: boolean;
+    scopeKeys: string[];
+    /** As stored in `user_progression/{uid}.achievementFacts`. */
+    facts: Record<string, unknown>;
   };
   expected: { progress: number; unlocked: boolean };
 };
@@ -40,7 +50,6 @@ function toEvaluationContext(inputs: FixtureCase["inputs"]): AchievementEvaluati
   return {
     progression: {
       totalXp: 0,
-      acceptedRegionFindCount: inputs.progression?.acceptedRegionFindCount ?? 0,
       competitiveFirstPlaceFinishes: inputs.progression?.competitiveFirstPlaceFinishes ?? 0,
       everCompetitiveFirstPlace: inputs.progression?.everCompetitiveFirstPlace ?? false,
     },
@@ -51,44 +60,36 @@ function toEvaluationContext(inputs: FixtureCase["inputs"]): AchievementEvaluati
         }
       : null,
     isFamilyMember: inputs.isFamilyMember,
-    scopeKeys: [],
-    facts: parseAchievementFacts(undefined),
+    scopeKeys: inputs.scopeKeys,
+    facts: parseAchievementFacts(inputs.facts),
     isRoyale: inputs.isRoyale,
-    isGold: false,
-    isAvatarCustomized: false,
+    isGold: inputs.isGold,
+    isAvatarCustomized: inputs.isAvatarCustomized,
     isFounder: inputs.isFounder,
   };
 }
 
 describe("achievementEvaluatorParity", () => {
   for (const testCase of fixture.cases) {
-    it(`${testCase.achievementId} matches fixture`, () => {
-      const entry = achievementCatalogEntry(testCase.achievementId);
+    it(`${testCase.achievementId} at progress ${testCase.expected.progress} matches fixture`, () => {
+      const entry: AchievementCatalogEntry | undefined = testCase.entry
+        ? { id: testCase.achievementId, xpReward: 0, hidden: false, ...testCase.entry }
+        : achievementCatalogEntry(testCase.achievementId);
       expect(entry).toBeTruthy();
-      expect(entry!.hidden).toBe(false);
-      const result = evaluateAchievement(entry!, toEvaluationContext(testCase.inputs));
-      expect(result.progress).toBe(testCase.expected.progress);
-      expect(result.unlocked).toBe(testCase.expected.unlocked);
+      expect(evaluateAchievement(entry!, toEvaluationContext(testCase.inputs))).toEqual(
+        testCase.expected
+      );
     });
   }
 
-  it("covers all visible achievement ids", () => {
-    const covered = new Set(fixture.cases.map((c) => c.achievementId));
-    const visibleIds = [
-      "first_win",
-      "explorer_10",
-      "plates_100",
-      "trips_10",
-      "family",
-      "plates_1000",
-      "wins_100",
-      "trips_50",
-      "royale",
-      "coast_to_coast",
-      "founder",
-    ];
-    for (const id of visibleIds) {
-      expect(covered.has(id)).toBe(true);
+  it("has a case at the goal and one below for every achievement", () => {
+    const catalog = visibleAchievementCatalog();
+    expect(catalog).toHaveLength(64);
+    for (const { id, goal } of catalog) {
+      const progress = fixture.cases
+        .filter((c) => c.achievementId === id)
+        .map((c) => c.expected.progress);
+      expect(progress, id).toEqual([goal, goal - 1]);
     }
   });
 });

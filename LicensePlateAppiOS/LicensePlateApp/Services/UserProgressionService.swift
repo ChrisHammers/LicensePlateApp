@@ -16,6 +16,8 @@ final class UserProgressionService: ObservableObject, ProgressionLocalAppendObse
 
     private let repository: UserProgressionRepository
     private let eventRepository: TripActivityEventRepositoryProtocol
+    private let gameRepository: GameInstanceRepositoryProtocol
+    private let familyMemberRepository: FamilyMemberUserIdsRepository
     private var cancellables = Set<AnyCancellable>()
     private var previousEffectiveTotals: UserProgressionEffectiveTotals?
     private var refreshWorkItem: DispatchWorkItem?
@@ -24,10 +26,14 @@ final class UserProgressionService: ObservableObject, ProgressionLocalAppendObse
 
     init(
         repository: UserProgressionRepository = .shared,
-        eventRepository: TripActivityEventRepositoryProtocol = TripActivityEventRepository.shared
+        eventRepository: TripActivityEventRepositoryProtocol = TripActivityEventRepository.shared,
+        gameRepository: GameInstanceRepositoryProtocol = GameInstanceRepository.shared,
+        familyMemberRepository: FamilyMemberUserIdsRepository = .shared
     ) {
         self.repository = repository
         self.eventRepository = eventRepository
+        self.gameRepository = gameRepository
+        self.familyMemberRepository = familyMemberRepository
         repository.$snapshot
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -86,20 +92,37 @@ final class UserProgressionService: ObservableObject, ProgressionLocalAppendObse
         }
 
         var sessionPayloads: [(sortedEvents: [TripActivityEvent], rosterUserIds: [String])] = []
+        var factTrips: [AchievementFactsLocalBuilder.Trip] = []
         for sid in sessionIds {
             guard let trip = try? TripSessionRepository.shared.session(byId: sid) else { continue }
             let roster = trip.participants.filter { $0.leftAt == nil }.map(\.userId)
             guard roster.contains(uid) else { continue }
             guard let evs = try? eventRepository.events(sessionId: sid, limit: nil) else { continue }
             sessionPayloads.append((sortedEvents: evs, rosterUserIds: roster))
+            let games = (try? gameRepository.fetchByTripSession(sessionId: sid)) ?? []
+            factTrips.append(AchievementFactsLocalBuilder.Trip(
+                isCancelled: trip.status == .cancelled,
+                participants: trip.participants,
+                games: games.map { AchievementFactsLocalBuilder.Game(id: $0.id, mode: $0.commonConfig.gameMode) },
+                events: evs
+            ))
         }
+        let localFacts = AchievementFactsLocalBuilder.build(
+            userId: uid,
+            trips: factTrips,
+            familyJoinedAt: (try? familyMemberRepository.activeFamilyJoinDates(forAppUserId: uid)) ?? [:]
+        )
 
         let pending = ProgressionLocalEngine.pendingDeltaAcrossSessions(
             sessions: sessionPayloads,
             subjectUserId: uid,
             serverAppliedEventIds: applied
         )
-        let effective = UserProgressionEffectiveTotals.combined(server: server, pending: pending)
+        let effective = UserProgressionEffectiveTotals.combined(
+            server: server,
+            pending: pending,
+            localFacts: localFacts
+        )
 
         let old = previousEffectiveTotals
         previousEffectiveTotals = effective

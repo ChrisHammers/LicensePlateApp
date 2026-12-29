@@ -7,6 +7,7 @@ import Foundation
 import Testing
 @testable import LicensePlateApp
 
+@MainActor
 struct AchievementProgressResolverTests {
 
     private let catalog = ProgressionCatalog.bundledFile
@@ -42,11 +43,14 @@ struct AchievementProgressResolverTests {
         #expect(result.progress == 1)
     }
 
-    @Test func explorerProgressUsesAcceptedRegionCount() {
+    /// Ten finds of one state are one state.
+    @Test func explorerCountsDifferentRegionsNotFinds() {
+        var keys: Set<String> = ["lifetime_unique_region|v1|u1|us-oh"]
+        for game in 0..<10 { keys.insert("xp_scope|v1|u1|s|g\(game)|us-oh|base_region_discovery") }
         let inputs = AchievementProgressInputs(
             progression: UserProgressionEffectiveTotals(
                 totalXp: 0,
-                acceptedRegionFindCount: 7,
+                acceptedRegionFindCount: 10,
                 competitiveFirstPlaceFinishes: 0,
                 everCompetitiveFirstPlace: false,
                 hasPendingLocalProgression: false
@@ -54,14 +58,15 @@ struct AchievementProgressResolverTests {
             lifetimeStats: nil,
             isFamilyMember: false,
             isRoyale: false,
-            isFounder: false
+            isFounder: false,
+            scopes: PlayerScopeFacts(userId: "u1", ledgerEvents: [], serverScopeKeys: keys)
         )
         let result = status(id: "explorer_10", inputs: inputs)
         #expect(!result.isUnlocked)
-        #expect(result.progress == 7)
+        #expect(result.progress == 1)
     }
 
-    @Test func plateSpotterUsesLifetimeDiscoveries() {
+    @Test func hundredClubUsesLifetimeDiscoveries() {
         let inputs = AchievementProgressInputs(
             progression: nil,
             lifetimeStats: UserLifetimeStats(
@@ -103,7 +108,7 @@ struct AchievementProgressResolverTests {
         #expect(status(id: "royale", inputs: inputs).isUnlocked)
     }
 
-    @Test func deferredEvaluatorsStayLocked() {
+    @Test func streakAndFlawlessReadTheirOwnFactsOnly() {
         let inputs = AchievementProgressInputs(
             progression: UserProgressionEffectiveTotals(
                 totalXp: 999_999,
@@ -146,36 +151,5 @@ struct AchievementProgressResolverTests {
         let result = status(id: "trips_10", inputs: inputs)
         #expect(result.isUnlocked)
         #expect(result.progress == 10)
-    }
-
-    @Test func coastToCoastRequiresSixtyThreeRegions() {
-        let short = AchievementProgressInputs(
-            progression: UserProgressionEffectiveTotals(
-                totalXp: 0,
-                acceptedRegionFindCount: 62,
-                competitiveFirstPlaceFinishes: 0,
-                everCompetitiveFirstPlace: false,
-                hasPendingLocalProgression: false
-            ),
-            lifetimeStats: nil,
-            isFamilyMember: false,
-            isRoyale: false,
-            isFounder: false
-        )
-        let complete = AchievementProgressInputs(
-            progression: UserProgressionEffectiveTotals(
-                totalXp: 0,
-                acceptedRegionFindCount: 63,
-                competitiveFirstPlaceFinishes: 0,
-                everCompetitiveFirstPlace: false,
-                hasPendingLocalProgression: false
-            ),
-            lifetimeStats: nil,
-            isFamilyMember: false,
-            isRoyale: false,
-            isFounder: false
-        )
-        #expect(!status(id: "coast_to_coast", inputs: short).isUnlocked)
-        #expect(status(id: "coast_to_coast", inputs: complete).isUnlocked)
     }
 }

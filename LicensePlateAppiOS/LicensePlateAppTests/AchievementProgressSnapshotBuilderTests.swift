@@ -10,7 +10,6 @@ import Testing
 @MainActor
 struct AchievementProgressSnapshotBuilderTests {
 
-    private let user = AppUser(id: "u1", userName: "Tester", firebaseUID: "u1")
     private let catalogProvider = FixedProgressionCatalogProvider()
 
     private var firstWinInputs: AchievementProgressInputs {
@@ -31,8 +30,6 @@ struct AchievementProgressSnapshotBuilderTests {
 
     @Test func emptyPersistenceUsesResolverOnlyStatuses() {
         let snapshot = AchievementProgressSnapshotBuilder.build(
-            user: user,
-            lifetimeStats: nil,
             totalXp: 100,
             catalogProvider: catalogProvider,
             inputs: firstWinInputs
@@ -53,8 +50,6 @@ struct AchievementProgressSnapshotBuilderTests {
             )
         ]
         let snapshot = AchievementProgressSnapshotBuilder.build(
-            user: user,
-            lifetimeStats: nil,
             totalXp: 100,
             catalogProvider: catalogProvider,
             inputs: firstWinInputs,
@@ -87,8 +82,6 @@ struct AchievementProgressSnapshotBuilderTests {
             )
         ]
         let snapshot = AchievementProgressSnapshotBuilder.build(
-            user: user,
-            lifetimeStats: nil,
             totalXp: 100,
             catalogProvider: catalogProvider,
             inputs: firstWinInputs,

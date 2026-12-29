@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import OSLog
+import os
 
 enum ProgressionCatalogValidationResult: Equatable, Sendable {
     case valid
@@ -86,19 +86,43 @@ enum ProgressionCatalogValidator {
             if achievement.xpReward < 0 || achievement.xpReward > maxXpReward {
                 return "achievement_xpReward_out_of_range"
             }
-            if ProgressionCatalogAchievementEvaluator.deferredEvaluators.contains(achievement.evaluator),
-               !achievement.hidden {
-                return "achievement_deferred_evaluator_must_be_hidden"
-            }
-            if let regionIds = achievement.regionIds,
-               let unknown = regionIds.first(where: { id in !PlateRegion.all.contains { $0.id == id } }) {
-                return "achievement_region_unknown:\(unknown)"
+            if let reason = validateEvaluatorParams(achievement) {
+                return reason
             }
             if let item = achievement.item, let reason = validateItem(item) {
                 return "achievement_\(reason)"
             }
         }
         return nil
+    }
+
+    /// Region ids and hours must exist, a list that is given must not be empty, an evaluator that
+    /// cannot work without its list must have it, and the goal must be reachable with it.
+    private static func validateEvaluatorParams(_ achievement: ProgressionCatalogAchievement) -> String? {
+        let regionLists = [achievement.regionIds].compactMap { $0 } + (achievement.regionGroups ?? [])
+        if let unknown = regionLists.joined().first(where: { !LifetimeFoundRegions.catalogRegionIds.contains($0) }) {
+            return "achievement_region_unknown:\(unknown)"
+        }
+        if regionLists.contains(where: \.isEmpty) || achievement.regionGroups?.isEmpty == true {
+            return "achievement_region_list_empty"
+        }
+        if let hours = achievement.hours {
+            if hours.isEmpty { return "achievement_hours_empty" }
+            if let bad = hours.first(where: { !(0...23).contains($0) }) {
+                return "achievement_hour_out_of_range:\(bad)"
+            }
+        }
+        switch achievement.evaluator {
+        case .tripRegionGroups where achievement.regionGroups == nil:
+            return "achievement_region_groups_missing"
+        case .regionSetCount
+            where achievement.goal > Set(achievement.regionIds ?? Array(LifetimeFoundRegions.catalogRegionIds)).count:
+            return "achievement_goal_unreachable"
+        case .findHours where achievement.goal > Set(achievement.hours ?? Array(0...23)).count:
+            return "achievement_goal_unreachable"
+        default:
+            return nil
+        }
     }
 
     private static func validateItem(_ item: ProgressionCatalogItemRef) -> String? {

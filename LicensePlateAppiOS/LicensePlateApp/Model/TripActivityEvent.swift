@@ -89,6 +89,11 @@ enum TripActivityEventPayloadKey {
     static let locationTimestamp = "locationTimestamp"
     /// Client calendar day `YYYY-MM-DD` for first-find-of-day XP.
     static let xpDayKey = "xpDayKey"
+    /// `region_found` only: the phone's local hour at the find, `"0"`...`"23"`, stamped next to
+    /// `xpDayKey` from the same moment, for the time-of-day achievements. The server drops it from a
+    /// child's event (owner 2026-12-29), so a child's copy lives on this phone only and is lost with
+    /// a reinstall.
+    static let xpLocalHour = "xpLocalHour"
 }
 
 /// A single event in the trip lifecycle. Room for analytics and audit.

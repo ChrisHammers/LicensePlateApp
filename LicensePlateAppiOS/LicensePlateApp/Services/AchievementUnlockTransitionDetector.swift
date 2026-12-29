@@ -41,13 +41,9 @@ enum AchievementProgressSnapshotBuilder {
 
     @MainActor
     static func build(
-        user: AppUser,
-        lifetimeStats: UserLifetimeStats?,
         totalXp: Int,
         catalogProvider: ProgressionCatalogProviding = ProgressionCatalogProvider.shared,
-        userProgressionService: UserProgressionService = .shared,
-        entitlementService: EntitlementService = .shared,
-        inputs overrideInputs: AchievementProgressInputs? = nil,
+        inputs: AchievementProgressInputs,
         persistedRecords: [String: UserAchievementRecord] = [:],
         localPersistedRecords: [String: UserAchievementRecord] = [:],
         remotePersistedRecords: [String: UserAchievementRecord] = [:]
@@ -55,13 +51,6 @@ enum AchievementProgressSnapshotBuilder {
         let catalog = catalogProvider.current
         let ladder = ProgressionCatalogProjection.rankLadder(from: catalog)
         let xp = max(0, totalXp)
-        let inputs = overrideInputs ?? AchievementProgressInputs(
-            progression: userProgressionService.effectiveTotals,
-            lifetimeStats: lifetimeStats,
-            isFamilyMember: user.activeFamilyId != nil || user.wasEverInFamily,
-            isRoyale: entitlementService.entitlementState(for: user).effectiveTier >= .royale,
-            isFounder: entitlementService.entitlementState(for: user).hasTag("founder")
-        )
         let computed = AchievementProgressResolver.statuses(
             for: catalog.activeAchievements,
             inputs: inputs

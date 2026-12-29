@@ -970,10 +970,22 @@ struct RestrictedSessionPreemptiveHoldTests {
 
     /// R2b: the server hard-rejects more than 20 candidates per call with
     /// `invalid-argument`, and it counts the RAW array before deduping. The recovery
-    /// chunk size must therefore never exceed 20.
-    @Test func theResendChunkSizeRespectsTheServerCap() {
-        #expect(ConsentRecoverySupport.maxAchievementCandidatesPerCall <= 20)
-        #expect(ConsentRecoverySupport.maxAchievementCandidatesPerCall > 0)
+    /// resend must therefore be split into calls of at most 20.
+    @Test func theResendRespectsTheServerCap() async {
+        var sizes: [Int] = []
+        let service = AchievementUnlockSyncService(
+            remoteCall: { payload in
+                sizes.append((payload["candidates"] as? [[String: Any]])?.count ?? 0)
+                return [:]
+            },
+            isRestrictedUnconsentedChild: { false }
+        )
+        await service.resendAllLocallyUnlockedAchievements(
+            user: makeUser(),
+            entitlement: entitlement,
+            candidates: (0..<45).map { AchievementUnlockSyncCandidate(achievementId: "a-\($0)", lastProgress: 1) }
+        )
+        #expect(sizes == [20, 20, 5])
     }
 
     /// R7: a network drop right after the consent edge must not spend real retry budget.

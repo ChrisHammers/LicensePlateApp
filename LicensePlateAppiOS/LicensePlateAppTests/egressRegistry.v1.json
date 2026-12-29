@@ -598,7 +598,8 @@
     "regionId": "gameplay_content",
     "rejectionReason": "gameplay_content",
     "removedDiscoveryEventId": "gameplay_content",
-    "xpDayKey": "gameplay_content"
+    "xpDayKey": "gameplay_content",
+    "xpLocalHour": "gameplay_content"
   },
   "invariants": {
     "crashlytics": [

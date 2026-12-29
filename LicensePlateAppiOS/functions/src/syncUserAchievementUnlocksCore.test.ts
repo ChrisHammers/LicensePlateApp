@@ -15,7 +15,6 @@ import {
 const baseContext = (): AchievementEvaluationContext => ({
   progression: {
     totalXp: 0,
-    acceptedRegionFindCount: 0,
     competitiveFirstPlaceFinishes: 0,
     everCompetitiveFirstPlace: false,
   },
@@ -44,7 +43,7 @@ describe("parseAchievementCandidates", () => {
     }
   });
 
-  it("ignores hidden and unknown ids", () => {
+  it("keeps a secret id, ignores an unknown one", () => {
     const parsed = parseAchievementCandidates(
       [
         { achievementId: "streak_5", lastProgress: 5 },
@@ -55,7 +54,7 @@ describe("parseAchievementCandidates", () => {
     );
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.deduped.has("streak_5")).toBe(false);
+      expect(parsed.deduped.get("streak_5")).toBe(5);
       expect(parsed.deduped.has("not_real")).toBe(false);
       expect(parsed.deduped.has("first_win")).toBe(true);
     }
@@ -76,7 +75,6 @@ describe("buildEvaluationContextFromFirestore", () => {
     const ctx = buildEvaluationContextFromFirestore(
       {
         totalXp: 500,
-        acceptedRegionFindCount: 12,
         competitiveFirstPlaceFinishes: 2,
         everCompetitiveFirstPlace: true,
       },

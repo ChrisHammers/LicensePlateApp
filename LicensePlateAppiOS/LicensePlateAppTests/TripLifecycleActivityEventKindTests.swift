@@ -15,6 +15,7 @@ struct TripLifecycleActivityEventKindTests {
     @Test func gameCompletedRawValueMatchesServer() {
         #expect(TripActivityEventKind.gameCompleted.rawValue == "game_completed")
         #expect(TripActivityEventPayloadKey.xpDayKey == "xpDayKey")
+        #expect(TripActivityEventPayloadKey.xpLocalHour == "xpLocalHour")
     }
 
     @Test func leaveReasonPayloadKeyIsStable() {

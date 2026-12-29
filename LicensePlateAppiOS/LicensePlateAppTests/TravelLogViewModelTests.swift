@@ -530,6 +530,37 @@ struct TravelLogViewModelTests {
         #expect(analytics.loggedEvents.filter { $0.name == "trip_summary_shared" }.count == 1)
     }
 
+    /// Opening the sheet is no share; the finished share is.
+    @Test func onlyAFinishedShareIsRecorded() async throws {
+        let ledger = MockXpLedgerRepository()
+        let auth = FirebaseAuthService()
+        auth.currentUser = AppUser(id: "user1", userName: "U", firebaseUID: "user1")
+        let viewModel = TravelLogViewModel(
+            travelLogRepository: MockTravelLogRepository(),
+            tripSessionRepository: MockTripSessionRepository(),
+            gameInstanceRepository: MockGameInstanceRepository(),
+            tripActivityEventRepository: MockTripActivityEventRepository(),
+            authService: auth,
+            analytics: AnalyticsLoggingSpy(),
+            recapShares: TripRecapShareService(
+                xpLedger: ledger,
+                remoteCall: { _ in nil },
+                isRestrictedUnconsentedChild: { false },
+                serverScopeKeys: { _ in [] }
+            )
+        )
+        let sessionId = UUID()
+        viewModel.presentTripSummaryShare(sessionId: sessionId, image: UIImage(), tripName: "Trip")
+        viewModel.clearTripSummaryShare()
+        #expect(ledger.stored.isEmpty)
+
+        viewModel.onTripRecapShared(sessionId: sessionId)
+        for _ in 0..<50 where ledger.stored.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ledger.stored.map(\.reasonCode) == [.recapShared])
+        #expect(ledger.stored.first?.sessionId == sessionId)
+        #expect(ledger.stored.first?.userId == "user1")
+    }
+
     @Test func clearSelectionClearsTripSummaryShare() async throws {
         let viewModel = TravelLogViewModel(
             travelLogRepository: MockTravelLogRepository(),

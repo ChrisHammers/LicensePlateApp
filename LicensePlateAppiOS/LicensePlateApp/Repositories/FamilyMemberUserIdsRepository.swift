@@ -32,17 +32,22 @@ final class FamilyMemberUserIdsRepository {
 
     /// All `userId` values in the subject’s active family (from cached `FamilyMember` rows), or empty if none.
     func activeFamilyMemberUserIds(forAppUserId userId: String) throws -> Set<String> {
+        try Set(activeFamilyJoinDates(forAppUserId: userId).keys)
+    }
+
+    /// When each member of the subject’s active family joined it; empty without a family.
+    func activeFamilyJoinDates(forAppUserId userId: String) throws -> [String: Date] {
         guard let ctx = modelContext else { throw FamilyMemberUserIdsRepositoryError.noModelContext }
         let userDescriptor = FetchDescriptor<AppUser>(
             predicate: #Predicate<AppUser> { $0.id == userId }
         )
-        guard let user = try ctx.fetch(userDescriptor).first else { return [] }
-        guard let familyId = user.activeFamilyId, !familyId.isEmpty else { return [] }
+        guard let user = try ctx.fetch(userDescriptor).first else { return [:] }
+        guard let familyId = user.activeFamilyId, !familyId.isEmpty else { return [:] }
 
         let memberDescriptor = FetchDescriptor<FamilyMember>(
             predicate: #Predicate<FamilyMember> { $0.familyId == familyId }
         )
         let members = try ctx.fetch(memberDescriptor)
-        return Set(members.map(\.userId))
+        return Dictionary(members.map { ($0.userId, $0.joinedAt) }, uniquingKeysWith: min)
     }
 }

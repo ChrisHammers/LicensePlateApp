@@ -124,10 +124,6 @@ export function buildEvaluationContextFromFirestore(
   return {
     progression: {
       totalXp: typeof progressionData.totalXp === "number" ? progressionData.totalXp : 0,
-      acceptedRegionFindCount:
-        typeof progressionData.acceptedRegionFindCount === "number"
-          ? progressionData.acceptedRegionFindCount
-          : 0,
       competitiveFirstPlaceFinishes:
         typeof progressionData.competitiveFirstPlaceFinishes === "number"
           ? progressionData.competitiveFirstPlaceFinishes

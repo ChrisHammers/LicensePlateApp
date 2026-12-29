@@ -14,7 +14,6 @@ import {
 
 export type AchievementProgressionSnapshot = {
   totalXp: number;
-  acceptedRegionFindCount: number;
   competitiveFirstPlaceFinishes: number;
   everCompetitiveFirstPlace: boolean;
 };
@@ -57,8 +56,6 @@ function achievementProgress(
   switch (entry.evaluator) {
     case "ever_competitive_first_place":
       return ctx.progression.everCompetitiveFirstPlace ? 1 : 0;
-    case "accepted_region_count":
-      return Math.max(0, ctx.progression.acceptedRegionFindCount);
     case "total_discoveries":
       return Math.max(0, ctx.lifetimeStats?.totalDiscoveries ?? 0);
     case "completed_trips":

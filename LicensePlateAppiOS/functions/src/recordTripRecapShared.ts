@@ -11,11 +11,10 @@ import { normalizeClientMetadata } from "./clientMetadata";
 import { enforcedCallable } from "./callableOptions";
 import { assertNotUnconsentedChild } from "./callableAuth";
 import {
-  normalizeRecapSessionId,
-  planRecapShared,
   RECAP_NOT_TRIP_MEMBER_REASON,
   RECAP_TRIP_NOT_ENDED_REASON,
-} from "./recordTripRecapSharedCore";
+} from "./callableRefusalReasons";
+import { normalizeRecapSessionId, planRecapShared } from "./recordTripRecapSharedCore";
 
 const db = admin.firestore();
 

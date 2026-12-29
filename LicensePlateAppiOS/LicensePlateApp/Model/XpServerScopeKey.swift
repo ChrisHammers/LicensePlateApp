@@ -134,6 +134,11 @@ enum XpServerScopeKey {
         case .returnStreakDaily:
             return nil
 
+        // ---- A mark with no XP: there is no award to retire or announce. The achievements read it
+        //      through `achievementScopes(for:)`.
+        case .recapShared:
+            return nil
+
         // ---- Dead cases. `trip_completion` is legacy and unused as a reason code; `milestone_unlock`
         //      as a REASON has no writer (ReturnStreakService writes the `.milestoneUnlock` grant KIND
         //      under `.returnStreakDaily`), and achievement XP is server-only.
@@ -191,6 +196,33 @@ enum XpServerScopeKey {
               row.gameInstanceId != XpLedgerGlobalScope.gameInstanceId else { return nil }
         return "xp_scope|v1|\(row.userId)|\(row.sessionId.uuidString)|\(row.gameInstanceId.uuidString)"
             + "|\(row.itemId)|base_region_discovery"
+    }
+
+    /// `recap_shared|v1|<uid>|<sessionId>` (`recapSharedScopeKey` in
+    /// `functions/src/recordTripRecapSharedCore.ts`).
+    static func recapShared(userId: String, sessionId: UUID) -> String {
+        "recap_shared|v1|\(userId)|\(sessionId.uuidString)"
+    }
+
+    /// Every server scope key this row stands for when the ACHIEVEMENTS are counted
+    /// (`PlayerScopeFacts`). Wider than the two joins above, which decide money and toasts:
+    ///   * a settled `competitive_first_finder` row is both the base find and the First Finder bonus
+    ///     (the label is only given after the server confirmed the find as first);
+    ///   * a paid streak day and a shared recap have a server scope of their own.
+    static func achievementScopes(for row: XpLedgerEvent) -> [String] {
+        var keys = [mirrored(for: row), baseDiscoveryTotalOnlyScope(for: row)].compactMap { $0 }
+        switch row.reasonCode {
+        case .competitiveFirstFinder:
+            guard let base = baseDiscoveryTotalOnlyScope(for: row) else { break }
+            keys.append(base.dropLast("base_region_discovery".count) + "competitive_first_finder")
+        case .returnStreakDaily:
+            keys.append(ReturnStreakXpScopeKey.daily(userId: row.userId, dayKey: row.itemId))
+        case .recapShared:
+            keys.append(recapShared(userId: row.userId, sessionId: row.sessionId))
+        default:
+            break
+        }
+        return keys
     }
 
     /// The `regionId` segment of a base discovery award scope — the shape

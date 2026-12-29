@@ -125,6 +125,9 @@ struct LicensePlateGameViewModelTests {
         let regionFound = eventRepo.appendedEvents().last { $0.kind == .regionFound && $0.payload?[TripActivityEventPayloadKey.regionId] == "CA" }
         #expect(regionFound != nil)
         #expect(regionFound?.payload?[TripActivityEventPayloadKey.discoveryEventId] == regionFound?.id)
+        #expect(regionFound?.payload?[TripActivityEventPayloadKey.xpDayKey] != nil)
+        let hour = try #require(regionFound?.payload?[TripActivityEventPayloadKey.xpLocalHour])
+        #expect(LocalHourKey.hour(from: hour) != nil, "\(hour)")
     }
 
     @Test func submitDiscoveryWhenOtherParticipantAlreadyFoundSoloReturnsRejectedInvalidParticipant() async throws {

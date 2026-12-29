@@ -669,7 +669,8 @@ final class LicensePlateGameViewModel: ObservableObject {
         let now = Date()
         let applied = UserProgressionRepository.shared.snapshot?.appliedProgressionEventIds ?? []
         let appliedScopes = UserProgressionRepository.shared.snapshot?.appliedProgressionScopeKeys ?? []
-        sessionLedgerEvents = rows
+        // A shared recap is a 0 XP mark, not an award.
+        sessionLedgerEvents = rows.filter { $0.reasonCode != .recapShared }
         localSessionLedgerPending = LedgerPendingXpTotals.openProvisional(
             from: rows,
             appliedProgressionEventIds: applied,
@@ -992,13 +993,15 @@ final class LicensePlateGameViewModel: ObservableObject {
         }()
 
         let discoveryEventId = UUID().uuidString
+        let foundAt = Date()
         var payload: [String: String] = [
             TripActivityEventPayloadKey.regionId: regionID,
             TripActivityEventPayloadKey.gameInstanceId: game.id.uuidString,
             TripActivityEventPayloadKey.participantId: participantId,
             TripActivityEventPayloadKey.inputMethod: inputMethod.rawValue,
             TripActivityEventPayloadKey.discoveryEventId: discoveryEventId,
-            TripActivityEventPayloadKey.xpDayKey: Self.calendarDayKey(for: Date())
+            TripActivityEventPayloadKey.xpDayKey: Self.calendarDayKey(for: foundAt),
+            TripActivityEventPayloadKey.xpLocalHour: LocalHourKey.key(for: foundAt)
         ]
         if let locationFields = locationPayloadFieldsForDiscovery() {
             payload.merge(locationFields) { _, new in new }

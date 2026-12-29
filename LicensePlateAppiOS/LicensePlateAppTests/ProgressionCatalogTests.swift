@@ -5,6 +5,7 @@
 
 import Foundation
 import Testing
+import UIKit
 @testable import LicensePlateApp
 
 struct ProgressionCatalogTests {
@@ -166,15 +167,45 @@ struct ProgressionCatalogTests {
     // MARK: - Hidden and secret
 
     @Test func activeAchievementsExcludeHidden() {
-        let catalog = ProgressionCatalog.bundledFile
-        let activeIds = Set(catalog.activeAchievements.map(\.id))
-        #expect(activeIds == Set(catalog.achievements.filter { !$0.hidden }.map(\.id)))
-        #expect(!activeIds.contains("streak_5"))
+        var catalog = ProgressionCatalog.bundledFile
+        let id = catalog.achievements[0].id
+        catalog.achievements[0].hidden = true
+        #expect(!catalog.activeAchievements.contains { $0.id == id })
+        #expect(catalog.activeAchievements.count == catalog.achievements.count - 1)
+    }
+
+    @Test func releaseListIsComplete() {
+        let achievements = ProgressionCatalog.bundledFile.achievements
+        #expect(achievements.count == 64)
+        #expect(achievements.reduce(0) { $0 + $1.xpReward } == 25_650)
+        #expect(achievements.allSatisfy { !$0.hidden && $0.item == nil })
+        #expect(Set(achievements.filter(\.isSecret).map(\.id)) == [
+            "royale", "gold", "night_owl", "early_bird", "long_day", "blink", "photo_finish",
+            "streak_5", "comeback", "flawless",
+        ])
+        // The sweep is everything but the five US territories.
+        let sweep = Set(achievements.first { $0.id == "north_american_sweep" }?.regionIds ?? [])
+        #expect(LifetimeFoundRegions.catalogRegionIds.subtracting(sweep)
+            == ["us-pr", "us-gu", "us-vi", "us-as", "us-mp"])
+    }
+
+    @Test func everyIconIsAnSFSymbol() {
+        for achievement in ProgressionCatalog.bundledFile.achievements {
+            #expect(UIImage(systemName: achievement.icon) != nil, "\(achievement.id) \(achievement.icon)")
+        }
+    }
+
+    @Test func noTwoAchievementsShareATitleInAnyLanguage() throws {
+        let keys = ProgressionCatalog.bundledFile.achievements.map(\.titleKey)
+        for language in ConsentTextBundles.languages {
+            let titles = try keys.map { try ConsentTextBundles.value(for: $0, language: language) }
+            #expect(Set(titles).count == titles.count, "\(language)")
+        }
     }
 
     @Test func secretAchievementIsEvaluatedButListedOnlyOnceEarned() {
         var catalog = ProgressionCatalog.bundledFile
-        catalog.achievements[0].secret = true
+        for index in catalog.achievements.indices { catalog.achievements[index].secret = index == 0 }
         let id = catalog.achievements[0].id
 
         #expect(catalog.activeAchievements.contains { $0.id == id })
@@ -185,16 +216,6 @@ struct ProgressionCatalogTests {
     }
 
     // MARK: - Other catalog rules
-
-    @Test func deferredAchievementsAreHidden() throws {
-        let catalog = ProgressionCatalog.bundledFile
-        let streak = try #require(catalog.achievements.first { $0.id == "streak_5" })
-        let flawless = try #require(catalog.achievements.first { $0.id == "flawless" })
-        #expect(streak.hidden)
-        #expect(streak.evaluator == .winStreak)
-        #expect(flawless.hidden)
-        #expect(flawless.evaluator == .flawless)
-    }
 
     @Test func returnStreakToastGroupRequiresMinStreakTwo() throws {
         let group = try #require(ProgressionCatalog.bundledFile.xpToastGroup(id: "return_streak"))
@@ -237,15 +258,25 @@ struct ProgressionCatalogTests {
         #expect(ProgressionCatalogValidator.validate(catalog) == .invalid(reason: "achievement_xpReward_out_of_range"))
     }
 
-    @Test func validatorRejectsDeferredEvaluatorWhenVisible() {
-        var catalog = ProgressionCatalog.bundledFile
-        if let index = catalog.achievements.firstIndex(where: { $0.id == "streak_5" }) {
-            catalog.achievements[index].hidden = false
+    @Test func validatorChecksWhatAnEvaluatorNeeds() {
+        func reason(_ id: String, _ edit: (inout ProgressionCatalogAchievement) -> Void) -> String? {
+            var catalog = ProgressionCatalog.bundledFile
+            guard let index = catalog.achievements.firstIndex(where: { $0.id == id }) else { return "no \(id)" }
+            edit(&catalog.achievements[index])
+            if case .invalid(let reason) = ProgressionCatalogValidator.validate(catalog) { return reason }
+            return nil
         }
-        #expect(
-            ProgressionCatalogValidator.validate(catalog)
-                == .invalid(reason: "achievement_deferred_evaluator_must_be_hidden")
-        )
+        #expect(reason("night_owl") { $0.hours = [0, 23] } == nil)
+        #expect(reason("night_owl") { $0.hours = [23, 24] } == "achievement_hour_out_of_range:24")
+        #expect(reason("night_owl") { $0.hours = [-1] } == "achievement_hour_out_of_range:-1")
+        #expect(reason("night_owl") { $0.hours = [] } == "achievement_hours_empty")
+        #expect(reason("night_owl") { $0.goal = 7 } == "achievement_goal_unreachable")
+        #expect(reason("coast_to_coast") { $0.regionGroups = nil } == "achievement_region_groups_missing")
+        #expect(reason("coast_to_coast") { $0.regionGroups = [] } == "achievement_region_list_empty")
+        #expect(reason("coast_to_coast") { $0.regionGroups = [["us-me"], []] } == "achievement_region_list_empty")
+        #expect(reason("coast_to_coast") { $0.regionGroups = [["us-me"], ["us-zz"]] } == "achievement_region_unknown:us-zz")
+        #expect(reason("dc") { $0.goal = 2 } == "achievement_goal_unreachable")
+        #expect(reason("all_101") { $0.goal = 102 } == "achievement_goal_unreachable")
     }
 
     @Test func mergeUpdatesPresentationOnly() {

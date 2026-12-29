@@ -78,7 +78,6 @@ enum ProgressionCatalogAchievementRarity: String, Codable, CaseIterable, Sendabl
 
 enum ProgressionCatalogAchievementEvaluator: String, Codable, CaseIterable, Sendable {
     case everCompetitiveFirstPlace = "ever_competitive_first_place"
-    case acceptedRegionCount = "accepted_region_count"
     case totalDiscoveries = "total_discoveries"
     case winStreak = "win_streak"
     case completedTrips = "completed_trips"
@@ -87,12 +86,38 @@ enum ProgressionCatalogAchievementEvaluator: String, Codable, CaseIterable, Send
     case royaleMember = "royale_member"
     case flawless = "flawless"
     case founder = "founder"
+    case goldMember = "gold_member"
+    case avatarCustomized = "avatar_customized"
 
-    /// Evaluators that require `hidden: true` until data sources ship.
-    static let deferredEvaluators: Set<ProgressionCatalogAchievementEvaluator> = [
-        .winStreak,
-        .flawless,
-    ]
+    // From the player's scope keys (`PlayerScopeFacts`).
+    case regionSetCount = "region_set_count"
+    case completedGames = "completed_games"
+    case fullClears = "full_clears"
+    case tripWins = "trip_wins"
+    case firstFinderCount = "first_finder_count"
+    case tripRegionHaul = "trip_region_haul"
+    case tripCountryCount = "trip_country_count"
+    case tripRegionGroups = "trip_region_groups"
+    case returnStreakBest = "return_streak_best"
+    case daysPlayed = "days_played"
+    case seasonsPlayed = "seasons_played"
+    case podiumFinishes = "podium_finishes"
+    case recapShares = "recap_shares"
+
+    // From `AchievementFacts`.
+    case voiceFinds = "voice_finds"
+    case findHours = "find_hours"
+    case nightDays = "night_days"
+    case photoFinishes = "photo_finishes"
+    case comebacks = "comebacks"
+    case fullCarGames = "full_car_games"
+    case collabGames = "collab_games"
+    case quickFive = "quick_five"
+    case gameDayHaul = "game_day_haul"
+    case longDays = "long_days"
+    case familyTrips = "family_trips"
+    case gamesWonInTrip = "games_won_in_trip"
+    case tripsAllCleared = "trips_all_cleared"
 }
 
 struct ProgressionCatalogAchievement: Codable, Equatable, Sendable, Identifiable {
@@ -109,8 +134,12 @@ struct ProgressionCatalogAchievement: Codable, Equatable, Sendable, Identifiable
     var evaluator: ProgressionCatalogAchievementEvaluator
     /// Not listed until earned, but evaluated, unlocked and synced like any other. Nil treats as false.
     var secret: Bool? = nil
-    /// `PlateRegion` ids for evaluators that count finds within a set.
+    /// `region_set_count`: the `PlateRegion` ids that count; nil counts every region.
     var regionIds: [String]? = nil
+    /// `trip_region_groups`: one trip needs a region of EVERY group.
+    var regionGroups: [[String]]? = nil
+    /// `find_hours`: the phone-local hours (0...23) that count; nil counts all 24.
+    var hours: [Int]? = nil
     var item: ProgressionCatalogItemRef? = nil
 
     var isSecret: Bool { secret ?? false }

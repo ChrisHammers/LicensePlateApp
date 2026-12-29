@@ -58,6 +58,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     private let achievementUnlockSyncService: AchievementUnlockSyncService
     private let rewardPresenter: RewardPresenter
     private let deliveryOutbox: RewardDeliveryOutbox
+    private let avatarCustomization: AvatarCustomizationStore
     private var cancellables = Set<AnyCancellable>()
     private var refreshWorkItem: DispatchWorkItem?
 
@@ -81,6 +82,13 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     /// there, and only there.
     private var processPresentations = CelebrationProcessPresentationLedger()
 
+    /// What the server knew at the last `recheckServerRejectedUnlocks`.
+    private struct ServerRecheckState: Equatable {
+        var progression: UserProgressionSnapshot?
+        var lifetimeStats: UserLifetimeStats?
+    }
+    private var lastRecheckedState: ServerRecheckState?
+
     init(
         catalogProvider: ProgressionCatalogProviding = ProgressionCatalogProvider.shared,
         userProgressionService: UserProgressionService = .shared,
@@ -93,7 +101,8 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         userAchievementRemoteRepository: UserAchievementRemoteRepository = .shared,
         achievementUnlockSyncService: AchievementUnlockSyncService = .shared,
         rewardPresenter: RewardPresenter = .shared,
-        deliveryOutbox: RewardDeliveryOutbox = .shared
+        deliveryOutbox: RewardDeliveryOutbox = .shared,
+        avatarCustomization: AvatarCustomizationStore = .shared
     ) {
         self.catalogProvider = catalogProvider
         self.userProgressionService = userProgressionService
@@ -107,6 +116,12 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         self.achievementUnlockSyncService = achievementUnlockSyncService
         self.rewardPresenter = rewardPresenter
         self.deliveryOutbox = deliveryOutbox
+        self.avatarCustomization = avatarCustomization
+
+        avatarCustomization.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.scheduleRefresh() }
+            .store(in: &cancellables)
 
         userProgressionService.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -149,6 +164,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         self.user = user
         tracker.reset()
         persistedAchievementIds = []
+        lastRecheckedState = nil
         userAchievementRemoteRepository.stopListening()
         guard let user else { return }
         let userId = user.firebaseUID ?? user.id
@@ -167,6 +183,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         user = nil
         tracker.reset()
         persistedAchievementIds = []
+        lastRecheckedState = nil
         userAchievementRemoteRepository.stopListening()
         achievementUnlockSyncService.resetForSignOut()
         rewardPresenter.reset()
@@ -196,16 +213,21 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         let userId = user.firebaseUID ?? user.id
         reloadPersistedAchievementIds(for: userId)
 
-        let lifetimeStats = lifetimeStatsCoordinator.stats
-        let totalXp = resolveTotalXp(for: user)
+        let ledgerEvents = (try? xpLedger.ledgerEvents(userId: userId)) ?? []
+        let totalXp = resolveTotalXp(userId: userId, ledgerEvents: ledgerEvents)
         let localRecords = (try? userAchievementRepository.fetchRecords(forUserId: userId)) ?? [:]
         let snapshot = AchievementProgressSnapshotBuilder.build(
-            user: user,
-            lifetimeStats: lifetimeStats,
             totalXp: totalXp,
             catalogProvider: catalogProvider,
-            userProgressionService: userProgressionService,
-            entitlementService: entitlementService,
+            inputs: AchievementProgressInputs(
+                user: user,
+                entitlement: entitlementService.entitlementState(for: user),
+                progression: userProgressionService.effectiveTotals,
+                lifetimeStats: lifetimeStatsCoordinator.stats,
+                ledgerEvents: ledgerEvents,
+                serverScopeKeys: serverScopeKeys(userId: userId),
+                avatarCustomization: avatarCustomization
+            ),
             localPersistedRecords: localRecords,
             remotePersistedRecords: userAchievementRemoteRepository.records
         )
@@ -256,6 +278,8 @@ final class AchievementUnlockCelebrationService: ObservableObject {
                 unlockedIds,
                 persistedIds: persistedAchievementIds
             )
+            // Sent together: one find can unlock several, and the sync service splits long lists.
+            var syncCandidates: [AchievementUnlockSyncCandidate] = []
             for id in celebrateIds {
                 guard let achievement = achievementsById[id],
                       let status = snapshot.statuses[id] else { continue }
@@ -287,13 +311,19 @@ final class AchievementUnlockCelebrationService: ObservableObject {
                     lastProgress: status.progress
                 )
                 persistedAchievementIds.insert(id)
+                syncCandidates.append(AchievementUnlockSyncCandidate(achievementId: id, lastProgress: status.progress))
+            }
+            if !syncCandidates.isEmpty {
                 let entitlement = entitlementService.entitlementState(for: user)
+                let candidates = syncCandidates
                 Task {
-                    await achievementUnlockSyncService.syncUnlocks(
+                    let attempt = await achievementUnlockSyncService.syncUnlocks(
                         user: user,
                         entitlement: entitlement,
-                        candidates: [AchievementUnlockSyncCandidate(achievementId: id, lastProgress: status.progress)]
+                        candidates: candidates
                     )
+                    // The server may have caught up while the call was on its way.
+                    if attempt == .rejectedPendingServerCatchUp { scheduleRefresh() }
                 }
             }
             for (id, status) in snapshot.statuses where status.isUnlocked && persistedAchievementIds.contains(id) {
@@ -305,7 +335,7 @@ final class AchievementUnlockCelebrationService: ObservableObject {
             }
         }
 
-        recheckServerRejectedUnlocks(user: user)
+        recheckServerRejectedUnlocks(user: user, userId: userId)
     }
 
     // MARK: - Never twice in one process (§3.1.1 item 15)
@@ -371,20 +401,20 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         let entitlement = entitlementService.entitlementState(for: user)
         let serverStats = publicLifetimeStatsRepository.snapshot(forUserId: userId)
             ?? (try? publicLifetimeStatsRepository.cachedStatsFromDisk(forUserId: userId))
-        let inputs = AchievementProgressInputs(
+        var inputs = AchievementProgressInputs(
+            user: user,
+            entitlement: entitlement,
             progression: server.map { UserProgressionEffectiveTotals.combined(server: $0, pending: .zero) },
             lifetimeStats: serverStats,
-            isFamilyMember: user.activeFamilyId != nil || user.wasEverInFamily,
-            isRoyale: entitlement.effectiveTier >= .royale,
-            isFounder: entitlement.hasTag("founder")
+            ledgerEvents: [],
+            serverScopeKeys: serverScopeKeys(userId: userId),
+            avatarCustomization: avatarCustomization
         )
+        // Known to this phone only: a change saved just now is no history.
+        inputs.isAvatarCustomized = false
         return AchievementProgressSnapshotBuilder.build(
-            user: user,
-            lifetimeStats: serverStats,
             totalXp: server?.totalXp ?? 0,
             catalogProvider: catalogProvider,
-            userProgressionService: userProgressionService,
-            entitlementService: entitlementService,
             inputs: inputs,
             remotePersistedRecords: userAchievementRemoteRepository.records
         )
@@ -460,12 +490,20 @@ final class AchievementUnlockCelebrationService: ObservableObject {
     ///
     /// This service already refreshes on `userProgressionRepository.objectWillChange`, i.e. on every
     /// new server progression snapshot — and a new snapshot is precisely the state a rejected
-    /// candidate was waiting for (the server evaluates `explorer_10` against its own
-    /// `acceptedRegionFindCount`, which trails the local total that fired the popup). Rechecking
+    /// candidate was waiting for (the server evaluates `explorer_10` against its own scope keys,
+    /// which trail the local rows that fired the popup). Rechecking
     /// here is what makes the XP and the cloud `user_achievements` row land in the same session
-    /// instead of on the next cold start. Bounded by the sync service's recheck budget.
-    private func recheckServerRejectedUnlocks(user: AppUser) {
+    /// instead of on the next cold start. Bounded by the sync service's recheck budget, so it asks
+    /// again only when the server's progression or lifetime stats changed since the last time: other
+    /// refreshes (a find made offline) would spend that budget on an answer that cannot differ.
+    private func recheckServerRejectedUnlocks(user: AppUser, userId: String) {
         guard achievementUnlockSyncService.hasPendingCandidates else { return }
+        let state = ServerRecheckState(
+            progression: userProgressionRepository.snapshot,
+            lifetimeStats: publicLifetimeStatsRepository.snapshot(forUserId: userId)
+        )
+        guard state != lastRecheckedState else { return }
+        lastRecheckedState = state
         let entitlement = entitlementService.entitlementState(for: user)
         Task {
             await achievementUnlockSyncService.retryPendingIfNeeded(user: user, entitlement: entitlement)
@@ -508,12 +546,15 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         )
     }
 
-    private func resolveTotalXp(for user: AppUser) -> Int {
-        let userId = user.firebaseUID ?? user.id
-        let events = (try? xpLedger.ledgerEvents(userId: userId)) ?? []
+    private func serverScopeKeys(userId: String) -> Set<String> {
+        guard userProgressionRepository.boundUserId == userId else { return [] }
+        return userProgressionRepository.snapshot?.appliedProgressionScopeKeys ?? []
+    }
+
+    private func resolveTotalXp(userId: String, ledgerEvents: [XpLedgerEvent]) -> Int {
         let display = ProgressionDisplayTotalsResolver.resolve(
             userId: userId,
-            ledgerEvents: events,
+            ledgerEvents: ledgerEvents,
             serverSnapshot: userProgressionRepository.snapshot,
             verifiedGrantSum: nil,
             hasReceivedGrantSnapshot: false
