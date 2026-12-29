@@ -2,138 +2,33 @@
 //  SchemaVersions.swift
 //  LicensePlateApp
 //
-//  Pre-release: V1 baseline frozen; V2 adds AppUser.equippedLicenseCosmeticId.
+//  One schema version, the current one, and no hand-written migration stage.
+//
+//  Why (found 2026-12-29 on a simulator, a store of the build before opened with this one):
+//  the earlier arrangement kept older versions as frozen copies of the user row
+//  (`SchemaVersion1.AppUser`, `SchemaVersion2.AppUser`) beside the live `AppUser`. SwiftData
+//  resolved all of them to the live class, so every version had the same model and the first
+//  real migration stopped the app at launch with "Duplicate version checksums detected".
+//  With one version and no stage, SwiftData migrates an older store by itself when a change is
+//  an added optional value or a value with a default (checked the same day: the store of the
+//  previous build opened and got its two new columns).
+//
+//  Rule for the next change of a @Model: keep it to an added optional value or one with a
+//  default, raise the version number below, and run `.claude/tools/migration_open_check.sh`
+//  with a store of the previous build before it reaches a device. Anything else (a rename, a
+//  removed value, a changed type) needs a real migration and its own design.
+//
+//  Version 3 added `AppUser.equippedRingId` and `AppUser.equippedAvatarVariantId`.
 //
 
 import Foundation
 import SwiftData
 
-// MARK: - Schema Version 1 (Frozen pre-release baseline)
+// MARK: - Schema Version 3 (equippedRingId and equippedAvatarVariantId on AppUser)
 
-enum SchemaVersion1: VersionedSchema {
+enum SchemaVersion3: VersionedSchema {
     static var versionIdentifier: Schema.Version {
-        Schema.Version(1, 0, 0)
-    }
-
-    static var models: [any PersistentModel.Type] {
-        [
-            SchemaVersion1.AppUser.self,
-            Friendship.self,
-            Invite.self,
-            Family.self,
-            FamilyMember.self,
-            PendingJoinRequest.self,
-            ShareCode.self,
-            TripSessionEntity.self,
-            GameInstanceEntity.self,
-            GameScoreSnapshotEntity.self,
-            TripInvite.self,
-            TripActivityEventEntity.self,
-            SyncQueueItemEntity.self,
-            RemoteSyncMetadataEntity.self,
-            PendingTripLeaveEntity.self,
-            UserLifetimeStatsEntity.self,
-            PublicLifetimeStatsCacheEntity.self,
-            XpLedgerEventEntity.self,
-            DiscoveryResolutionEntity.self,
-            UserAchievementEntity.self,
-            TripRoutePointEntity.self
-        ]
-    }
-
-    /// Frozen V1 user row (no `equippedLicenseCosmeticId`). Keeps the V1 fingerprint stable.
-    @Model
-    final class AppUser {
-        @Attribute(.unique) var id: String
-        var userName: String
-        var firstName: String?
-        var lastName: String?
-        var email: String?
-        var phoneNumber: String?
-        var createdAt: Date
-        var lastUpdated: Date
-        var userImageURL: String?
-        var deviceIdentifier: String?
-        var isUsernameManuallyChanged: Bool = false
-        var isEmailPublic: Bool = false
-        var isPhonePublic: Bool = false
-        var avatarId: String?
-        var equippedBadgeId: String?
-        var wasEverInFamily: Bool = false
-        var isRetiredGeneral: Bool = false
-        var activeFamilyId: String?
-        var friendCount: Int = 0
-        var linkedPlatforms: [LinkedPlatform]
-        var firebaseUID: String?
-        var lastSyncedToFirebase: Date?
-        var needsSync: Bool = false
-        var localIDBeforeFirebase: String?
-        var lastDateLoggedIn: Date?
-        var lastLoginLocation: [LoginLocation]
-
-        init(
-            id: String = UUID().uuidString,
-            userName: String = "User",
-            firstName: String? = nil,
-            lastName: String? = nil,
-            email: String? = nil,
-            phoneNumber: String? = nil,
-            createdAt: Date = .now,
-            lastUpdated: Date = .now,
-            userImageURL: String? = nil,
-            deviceIdentifier: String? = nil,
-            isUsernameManuallyChanged: Bool = false,
-            isEmailPublic: Bool = false,
-            isPhonePublic: Bool = false,
-            avatarId: String? = nil,
-            equippedBadgeId: String? = nil,
-            wasEverInFamily: Bool = false,
-            isRetiredGeneral: Bool = false,
-            activeFamilyId: String? = nil,
-            friendCount: Int = 0,
-            linkedPlatforms: [LinkedPlatform] = [],
-            firebaseUID: String? = nil,
-            lastSyncedToFirebase: Date? = nil,
-            needsSync: Bool = false,
-            localIDBeforeFirebase: String? = nil,
-            lastDateLoggedIn: Date? = nil,
-            lastLoginLocation: [LoginLocation] = []
-        ) {
-            self.id = id
-            self.userName = userName
-            self.firstName = firstName
-            self.lastName = lastName
-            self.email = email
-            self.phoneNumber = phoneNumber
-            self.createdAt = createdAt
-            self.lastUpdated = lastUpdated
-            self.userImageURL = userImageURL
-            self.deviceIdentifier = deviceIdentifier
-            self.isUsernameManuallyChanged = isUsernameManuallyChanged
-            self.isEmailPublic = isEmailPublic
-            self.isPhonePublic = isPhonePublic
-            self.avatarId = avatarId
-            self.equippedBadgeId = equippedBadgeId
-            self.wasEverInFamily = wasEverInFamily
-            self.isRetiredGeneral = isRetiredGeneral
-            self.activeFamilyId = activeFamilyId
-            self.friendCount = friendCount
-            self.linkedPlatforms = linkedPlatforms
-            self.firebaseUID = firebaseUID
-            self.lastSyncedToFirebase = lastSyncedToFirebase
-            self.needsSync = needsSync
-            self.localIDBeforeFirebase = localIDBeforeFirebase
-            self.lastDateLoggedIn = lastDateLoggedIn
-            self.lastLoginLocation = lastLoginLocation
-        }
-    }
-}
-
-// MARK: - Schema Version 2 (equippedLicenseCosmeticId on AppUser)
-
-enum SchemaVersion2: VersionedSchema {
-    static var versionIdentifier: Schema.Version {
-        Schema.Version(2, 0, 0)
+        Schema.Version(3, 0, 0)
     }
 
     static var models: [any PersistentModel.Type] {
@@ -167,16 +62,14 @@ enum SchemaVersion2: VersionedSchema {
 
 enum AppMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaVersion1.self, SchemaVersion2.self]
+        [SchemaVersion3.self]
     }
 
     static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaVersion1.self, toVersion: SchemaVersion2.self)
-        ]
+        []
     }
 }
 
 // MARK: - Current Schema
 
-typealias CurrentSchema = SchemaVersion2
+typealias CurrentSchema = SchemaVersion3

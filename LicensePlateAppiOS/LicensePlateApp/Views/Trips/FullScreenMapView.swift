@@ -119,7 +119,7 @@ struct FullScreenGoogleMapView: View {
     private var finderPinIcons: [String: UIImage] {
         finderIdentities.compactMapValues { identity in
             FinderPinBadge.markerIcon(
-                avatarImage: AvatarCatalog.image(forAvatarId: identity.avatarId),
+                avatarImage: AvatarCatalog.image(forAvatarId: identity.avatarId, variantId: identity.avatarVariantId),
                 displayName: identity.displayName
             )
         }
@@ -160,7 +160,10 @@ struct FullScreenGoogleMapView: View {
     }
     
     private var userAvatarImage: UIImage? {
-        AvatarCatalog.image(forAvatarId: authService.currentUser?.avatarId)
+        AvatarCatalog.image(
+            forAvatarId: authService.currentUser?.avatarId,
+            variantId: authService.currentUser?.equippedAvatarVariantId
+        )
     }
     
     var body: some View {
@@ -547,7 +550,9 @@ struct FullScreenAppleMapView: View {
                             longitude: locationData.longitude
                         )) {
                             FinderPinBadgeView(
-                                avatarImage: AvatarCatalog.image(forAvatarId: finderIdentity?.avatarId),
+                                avatarImage: AvatarCatalog.image(
+                                    forAvatarId: finderIdentity?.avatarId, variantId: finderIdentity?.avatarVariantId
+                                ),
                                 displayName: finderIdentity?.displayName
                             )
                             .accessibilityLabel("\(regionName), \(foundText)")
@@ -568,7 +573,10 @@ struct FullScreenAppleMapView: View {
                             UserLocationPulseView(avatarVisible: appShowUserAvatarOnMap)
                             // Avatar — front layer, always on top of green
                             if appShowUserAvatarOnMap,
-                               let avatarImage = AvatarCatalog.image(forAvatarId: authService.currentUser?.avatarId) {
+                               let avatarImage = AvatarCatalog.image(
+                                forAvatarId: authService.currentUser?.avatarId,
+                                variantId: authService.currentUser?.equippedAvatarVariantId
+                               ) {
                                 Image(uiImage: avatarImage)
                                     .resizable()
                                     .scaledToFill()

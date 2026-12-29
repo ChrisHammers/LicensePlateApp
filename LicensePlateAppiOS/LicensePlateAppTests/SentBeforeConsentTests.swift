@@ -31,12 +31,14 @@ struct SentBeforeConsentPolicyTests {
             avatarId: "fox",
             equippedBadgeId: "compass",
             equippedLicenseCosmeticId: "neon",
+            equippedRingId: "teal",
+            equippedAvatarVariantId: "steel",
             firebaseUID: "kid",
             lastDateLoggedIn: .now
         )
         let full = auth.firestoreDataFromAppUser(child)
         // The full map carries what must wait: dates, flags, the license style.
-        for held in ["lastUpdated", "lastDateLoggedIn", "equippedLicenseCosmeticId", "equippedBadgeId", "isUsernameManuallyChanged", "userNameLower", "isRegistered"] {
+        for held in ["lastUpdated", "lastDateLoggedIn", "equippedLicenseCosmeticId", "equippedBadgeId", "equippedRingId", "equippedAvatarVariantId", "isUsernameManuallyChanged", "userNameLower", "isRegistered"] {
             #expect(full.keys.contains(held), "the full profile no longer carries \(held)")
         }
 
@@ -81,6 +83,8 @@ struct HeldProfileMergeTests {
             avatarId: "fox",
             equippedBadgeId: "compass",
             equippedLicenseCosmeticId: "neon",
+            equippedRingId: "teal",
+            equippedAvatarVariantId: "steel",
             firebaseUID: "kid",
             needsSync: true
         )
@@ -95,6 +99,8 @@ struct HeldProfileMergeTests {
 
         #expect(local.equippedLicenseCosmeticId == "neon")
         #expect(local.equippedBadgeId == "compass")
+        #expect(local.equippedRingId == "teal")
+        #expect(local.equippedAvatarVariantId == "steel")
         #expect(local.isUsernameManuallyChanged)
         #expect(local.needsSync)
         // What the server does hold still follows the server.
@@ -110,6 +116,8 @@ struct HeldProfileMergeTests {
 
         #expect(local.equippedLicenseCosmeticId == nil)
         #expect(local.equippedBadgeId == nil)
+        #expect(local.equippedRingId == nil)
+        #expect(local.equippedAvatarVariantId == nil)
         #expect(local.isUsernameManuallyChanged == false)
         #expect(local.needsSync == false)
     }
@@ -212,6 +220,8 @@ struct SentBeforeConsentWiringPinTests {
                     if !keepsHeld {
                         existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId
                         existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
+                        existingUser.equippedRingId = firestoreUser.equippedRingId
+                        existingUser.equippedAvatarVariantId = firestoreUser.equippedAvatarVariantId
                     }
         """))
         #expect(refresh.contains("""
@@ -221,6 +231,8 @@ struct SentBeforeConsentWiringPinTests {
         """))
         #expect(Self.count("existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId", in: refresh) == 1)
         #expect(Self.count("existingUser.equippedBadgeId = ", in: refresh) == 1)
+        #expect(Self.count("existingUser.equippedRingId = ", in: refresh) == 1)
+        #expect(Self.count("existingUser.equippedAvatarVariantId = ", in: refresh) == 1)
         #expect(Self.count("existingUser.needsSync = false", in: refresh) == 1)
 
         // The listener merge writes the style only inside the rule.
@@ -231,10 +243,14 @@ struct SentBeforeConsentWiringPinTests {
                         ) {
                             existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId
                             existing.equippedBadgeId = user.equippedBadgeId
+                            existing.equippedRingId = user.equippedRingId
+                            existing.equippedAvatarVariantId = user.equippedAvatarVariantId
                         }
         """))
         #expect(Self.count("existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId", in: repository) == 1)
         #expect(Self.count("existing.equippedBadgeId = ", in: repository) == 1)
+        #expect(Self.count("existing.equippedRingId = ", in: repository) == 1)
+        #expect(Self.count("existing.equippedAvatarVariantId = ", in: repository) == 1)
 
         // The child signal comes from the three stores keyed by uid, not from the session
         // service, whose current user may not be set yet at a start-up load.

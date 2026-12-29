@@ -806,6 +806,8 @@ final class LicensePlateGameViewModel: ObservableObject {
                     participantId: id,
                     displayName: displayName,
                     avatarId: identity?.avatarId,
+                    ringId: identity?.ringId,
+                    avatarVariantId: identity?.avatarVariantId,
                     legacyFallbackImageName: identity?.legacyFallbackImageName,
                     foundAt: discovery.discoveredAt
                 )

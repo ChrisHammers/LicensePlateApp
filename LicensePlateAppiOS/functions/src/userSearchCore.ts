@@ -12,6 +12,9 @@ export interface PublicSearchHit {
   userName: string;
   displayName: string;
   avatarId: string | null;
+  /** The ring and the avatar color are drawn wherever the avatar is. null: none picked. */
+  equippedRingId: string | null;
+  equippedAvatarVariantId: string | null;
   matchedField: SearchMatchField;
 }
 
@@ -133,10 +136,8 @@ export function toPublicSearchHit(
     "";
   if (!userName) return null;
 
-  const avatarId =
-    typeof data.avatarId === "string" && data.avatarId.length > 0
-      ? data.avatarId
-      : null;
+  const stringOrNull = (value: unknown): string | null =>
+    typeof value === "string" && value.length > 0 ? value : null;
 
   return {
     userId,
@@ -146,7 +147,9 @@ export function toPublicSearchHit(
       firstName: typeof data.firstName === "string" ? data.firstName : null,
       lastName: typeof data.lastName === "string" ? data.lastName : null,
     }),
-    avatarId,
+    avatarId: stringOrNull(data.avatarId),
+    equippedRingId: stringOrNull(data.equippedRingId),
+    equippedAvatarVariantId: stringOrNull(data.equippedAvatarVariantId),
     matchedField,
   };
 }

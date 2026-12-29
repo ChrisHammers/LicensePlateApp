@@ -2,7 +2,8 @@
 //  ProfileDriversLicensePortraitView.swift
 //  LicensePlateApp
 //
-//  Rectangular portrait fill for `UserDriversLicenseCard` (catalog avatar).
+//  Rectangular portrait fill for `UserDriversLicenseCard` (catalog avatar in its picked color;
+//  the card draws the ring around it).
 //
 
 import SwiftUI
@@ -34,7 +35,7 @@ struct ProfileDriversLicensePortraitView: View {
         guard let avatarId = user.avatarId,
               let item = AvatarCatalog.avatar(byId: avatarId),
               item.assetSource == .bundled,
-              let uiImage = UIImage(named: item.assetName) else {
+              let uiImage = AvatarCatalog.image(forAvatarId: avatarId, variantId: user.equippedAvatarVariantId) else {
             return nil
         }
         return Image(uiImage: uiImage)

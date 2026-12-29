@@ -186,10 +186,13 @@ enum AvatarCatalog {
     }
     
     #if canImport(UIKit)
-    /// Resolve bundled avatar image for map/profile use. Returns nil if id is nil or asset not found.
-    static func image(forAvatarId id: String?) -> UIImage? {
+    /// The bundled avatar picture in the picked color (`AvatarVariantCatalog`; nil is the original).
+    /// Returns nil if id is nil or asset not found.
+    static func image(forAvatarId id: String?, variantId: String? = nil) -> UIImage? {
         guard let id = id, let item = avatar(byId: id) else { return nil }
-        return UIImage(named: item.assetName)
+        return AvatarVariantImages.image(
+            of: item, in: AvatarVariantCatalog.shown(variantId: variantId, onAvatarId: id)
+        )
     }
     #endif
 }

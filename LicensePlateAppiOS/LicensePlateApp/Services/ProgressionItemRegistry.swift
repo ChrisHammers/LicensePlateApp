@@ -9,7 +9,6 @@ import Foundation
 
 enum ProgressionItemRegistry {
 
-    /// Kinds without a registry yet accept any id; add their lookup here when the registry exists.
     static func exists(kind: ProgressionCatalogItemKind, id: String) -> Bool {
         switch kind {
         case .avatar:
@@ -20,8 +19,10 @@ enum ProgressionItemRegistry {
             return UserBadgeCatalog.definition(byId: id) != nil
         case .background:
             return AppBackgroundStyle(rawValue: id) != nil
-        case .ring, .avatarVariant:
-            return true
+        case .ring:
+            return AvatarRingCatalog.definition(byId: id) != nil
+        case .avatarVariant:
+            return AvatarVariantCatalog.definition(byId: id) != nil
         }
     }
 }

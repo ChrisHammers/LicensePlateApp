@@ -1139,6 +1139,9 @@
 "rank.unlock.midnight_drive" = "Midnight Drive";
 "rank.unlock.compass_badge" = "Compass badge";
 "rank.unlock.blue_paths" = "Blue Paths background";
+"rank.unlock.teal_ring" = "Teal ring";
+"rank.unlock.navy_double_ring" = "Navy double ring";
+"rank.unlock.steel_variant" = "Steel avatar color";
 
 "rank.progression.title" = "Rank progression";
 "rank.progression.rank_label" = "RANK %d";
@@ -1159,6 +1162,8 @@
 "reward.popup.item.avatar" = "New avatar";
 "reward.popup.item.badge" = "New badge";
 "reward.popup.item.background" = "New background";
+"reward.popup.item.ring" = "New avatar ring";
+"reward.popup.item.avatar_variant" = "New avatar color";
 "reward.popup.item.other" = "New item";
 "reward.popup.item.a11y" = "%@: %@";
 "reward.popup.rank_row" = "Rank %d: %@";
@@ -1764,6 +1769,9 @@
 "family.child.inventory.username" = "Username";
 "family.child.inventory.avatar" = "Avatar";
 "family.child.inventory.badge" = "Badge";
+"family.child.inventory.ring" = "Avatar ring";
+"family.child.inventory.avatar_variant" = "Avatar color";
+"family.child.inventory.license_style" = "License style";
 "family.child.inventory.age_out" = "Turns %d";
 "family.child.inventory.age_out.not_known" = "Turns 13 (14 in Quebec)";
 "family.child.inventory.home_region" = "Home state or province";
@@ -2090,6 +2098,14 @@
 "badge_picker.lock.captain.title" = "Become a family Captain to unlock";
 "badge_picker.lock.captain" = "This badge is for the Captains of a family.";
 "item_picker.locked.hint" = "Double tap to find out how to earn it";
+"avatar_ring.none.name" = "No ring";
+"avatar_ring.blue.name" = "Blue ring";
+"avatar_ring.teal.name" = "Teal ring";
+"avatar_ring.navy_double.name" = "Navy double ring";
+"avatar_variant.original.name" = "Original";
+"avatar_variant.steel.name" = "Steel";
+"avatar_picker.variants.title" = "Avatar color";
+"avatar_picker.rings.title" = "Avatar ring";
 "Weak password" = "Weak password";
 "Good password" = "Good password";
 "Strong password" = "Strong password";

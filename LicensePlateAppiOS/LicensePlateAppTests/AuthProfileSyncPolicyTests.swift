@@ -137,6 +137,17 @@ struct AuthProfileSyncPolicyTests {
         #expect(local.equippedLicenseCosmeticId == "neon")
     }
 
+    /// The server's picks win, and "nothing picked" on the server takes the local pick off.
+    @Test func applyCloudProfileCopiesTheRingAndTheAvatarColor() {
+        let local = AppUser(id: "uid-2", userName: "Local", equippedRingId: "blue")
+        let cloud = AppUser(id: "uid-2", userName: "Cloud", equippedAvatarVariantId: "steel")
+
+        AuthProfileSyncPolicy.applyCloudProfile(cloud, to: local, isAnonymous: false)
+
+        #expect(local.equippedRingId == nil)
+        #expect(local.equippedAvatarVariantId == "steel")
+    }
+
     @Test func applyCloudProfileSkipsEmailForAnonymous() {
         let local = AppUser(
             id: "uid-anon",

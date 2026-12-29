@@ -245,6 +245,8 @@ struct UserDriversLicense {
     var isRoyale: Bool
     var isFamilyMember: Bool
     var badges: [LicenseBadge]
+    /// The ring around the photo; nil draws the style's own border.
+    var photoRing: AvatarRing?
 
     var licenseNumber: String?
 
@@ -264,6 +266,7 @@ struct UserDriversLicense {
          isRoyale: Bool = false,
          isFamilyMember: Bool = false,
          badges: [LicenseBadge] = [],
+         photoRing: AvatarRing? = nil,
          licenseNumber: String? = nil) {
         self.holderName = holderName
         self.userName = userName
@@ -281,6 +284,7 @@ struct UserDriversLicense {
         self.isRoyale = isRoyale
         self.isFamilyMember = isFamilyMember
         self.badges = badges
+        self.photoRing = photoRing
         self.licenseNumber = licenseNumber
     }
 }
@@ -604,8 +608,14 @@ struct UserDriversLicenseCard<Portrait: View>: View {
             portrait
                 .frame(width: 78 * s, height: 96 * s)
                 .clipShape(RoundedRectangle(cornerRadius: 10 * s, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
-                    .strokeBorder(accent.opacity(0.6), lineWidth: 1.5 * s))
+                .overlay {
+                    let shape = RoundedRectangle(cornerRadius: 10 * s, style: .continuous)
+                    if let ring = license.photoRing {
+                        AvatarRingOverlay(ring: ring, shape: shape, avatarSize: 78 * s)
+                    } else {
+                        shape.strokeBorder(accent.opacity(0.6), lineWidth: 1.5 * s)
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     Text("license_card.level".localized(license.rankLevel))
                         .font(.system(size: 9 * s, weight: .heavy, design: .rounded))

@@ -109,6 +109,12 @@ class AnalyticsService: AnalyticsLogging {
         /// `badgeId` is "none" when the player takes the badge off.
         case badgeEquipped(badgeId: String)
         case badgeLockedTapped(badgeId: String, unlockSource: String)
+        /// `ringId` is "none" when the player takes the ring off.
+        case ringEquipped(ringId: String)
+        case ringLockedTapped(ringId: String, unlockSource: String)
+        /// `variantId` is "original" when the player goes back to the avatar's own colors.
+        case avatarVariantEquipped(variantId: String)
+        case avatarVariantLockedTapped(variantId: String, unlockSource: String)
         case backgroundSelected(backgroundId: String)
         case backgroundLockedTapped(backgroundId: String, unlockSource: String)
         case licenseCosmeticEquipped(cosmeticId: String, source: String)
@@ -440,6 +446,10 @@ class AnalyticsService: AnalyticsLogging {
             case .badgeUnlocked: return "badge_unlocked"
             case .badgeEquipped: return "badge_equipped"
             case .badgeLockedTapped: return "badge_locked_tapped"
+            case .ringEquipped: return "ring_equipped"
+            case .ringLockedTapped: return "ring_locked_tapped"
+            case .avatarVariantEquipped: return "avatar_variant_equipped"
+            case .avatarVariantLockedTapped: return "avatar_variant_locked_tapped"
             case .backgroundSelected: return "background_selected"
             case .backgroundLockedTapped: return "background_locked_tapped"
             case .licenseCosmeticEquipped: return "license_cosmetic_equipped"
@@ -669,6 +679,14 @@ class AnalyticsService: AnalyticsLogging {
                 return ["badge_id": badgeId]
             case .badgeLockedTapped(let badgeId, let unlockSource):
                 return ["badge_id": badgeId, "unlock_source": unlockSource]
+            case .ringEquipped(let ringId):
+                return ["ring_id": ringId]
+            case .ringLockedTapped(let ringId, let unlockSource):
+                return ["ring_id": ringId, "unlock_source": unlockSource]
+            case .avatarVariantEquipped(let variantId):
+                return ["avatar_variant_id": variantId]
+            case .avatarVariantLockedTapped(let variantId, let unlockSource):
+                return ["avatar_variant_id": variantId, "unlock_source": unlockSource]
             case .backgroundSelected(let backgroundId):
                 return ["background_id": backgroundId]
             case .backgroundLockedTapped(let backgroundId, let unlockSource):

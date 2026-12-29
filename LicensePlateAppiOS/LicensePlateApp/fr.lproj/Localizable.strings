@@ -1108,6 +1108,9 @@
 "rank.unlock.midnight_drive" = "Conduite de minuit";
 "rank.unlock.compass_badge" = "Badge Boussole";
 "rank.unlock.blue_paths" = "Arrière-plan Chemins bleus";
+"rank.unlock.teal_ring" = "Anneau sarcelle";
+"rank.unlock.navy_double_ring" = "Double anneau marine";
+"rank.unlock.steel_variant" = "Couleur d’avatar Acier";
 
 "rank.progression.title" = "Progression de rang";
 "rank.progression.rank_label" = "RANG %d";
@@ -1128,6 +1131,8 @@
 "reward.popup.item.avatar" = "Nouvel avatar";
 "reward.popup.item.badge" = "Nouveau badge";
 "reward.popup.item.background" = "Nouvel arrière-plan";
+"reward.popup.item.ring" = "Nouvel anneau d’avatar";
+"reward.popup.item.avatar_variant" = "Nouvelle couleur d’avatar";
 "reward.popup.item.other" = "Nouvel élément";
 "reward.popup.item.a11y" = "%@ : %@";
 "reward.popup.rank_row" = "Rang %d : %@";
@@ -1735,6 +1740,9 @@
 "family.child.inventory.username" = "Nom d'utilisateur";
 "family.child.inventory.avatar" = "Avatar";
 "family.child.inventory.badge" = "Badge";
+"family.child.inventory.ring" = "Anneau de l’avatar";
+"family.child.inventory.avatar_variant" = "Couleur de l’avatar";
+"family.child.inventory.license_style" = "Style de permis";
 "family.child.inventory.age_out" = "Aura %d ans";
 "family.child.inventory.age_out.not_known" = "Aura 13 ans (14 ans au Québec)";
 "family.child.inventory.home_region" = "État ou province de résidence";
@@ -2075,6 +2083,14 @@
 "badge_picker.lock.captain.title" = "Devenez capitaine d’une famille pour le débloquer";
 "badge_picker.lock.captain" = "Ce badge est réservé aux capitaines d’une famille.";
 "item_picker.locked.hint" = "Appuyez deux fois pour savoir comment l’obtenir";
+"avatar_ring.none.name" = "Aucun anneau";
+"avatar_ring.blue.name" = "Anneau bleu";
+"avatar_ring.teal.name" = "Anneau sarcelle";
+"avatar_ring.navy_double.name" = "Double anneau marine";
+"avatar_variant.original.name" = "Original";
+"avatar_variant.steel.name" = "Acier";
+"avatar_picker.variants.title" = "Couleur de l’avatar";
+"avatar_picker.rings.title" = "Anneau de l’avatar";
 "Weak password" = "Mot de passe faible";
 "Good password" = "Bon mot de passe";
 "Strong password" = "Mot de passe fort";

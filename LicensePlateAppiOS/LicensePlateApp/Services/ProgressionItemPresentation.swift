@@ -15,13 +15,15 @@ struct ProgressionItemPresentation: Equatable, Sendable {
         case licenseStyle(id: String)
         case badge(id: String)
         case background(AppBackgroundStyle)
+        case ring(id: String)
+        case avatarVariant(id: String)
     }
 
     /// In the app's language.
     let name: String
     /// "New license style".
     let kindLabel: String
-    /// Nil for a kind that has no picture yet.
+    /// Nil for an unlock that names no item.
     let picture: Picture?
 
     /// One spoken line: "New license style: Carbon Edition".
@@ -30,13 +32,8 @@ struct ProgressionItemPresentation: Equatable, Sendable {
 
 extension ProgressionItemRegistry {
 
-    /// - Parameter catalogName: the name the progression catalog gives, for a kind whose items have
-    ///   no names of their own yet.
-    /// - Returns: nil when there is no name to show.
-    static func presentation(
-        for item: ProgressionCatalogItemRef,
-        catalogName: String? = nil
-    ) -> ProgressionItemPresentation? {
+    /// - Returns: nil for an item that does not exist.
+    static func presentation(for item: ProgressionCatalogItemRef) -> ProgressionItemPresentation? {
         switch item.kind {
         case .avatar:
             guard let avatar = AvatarCatalog.avatar(byId: item.id) else { return nil }
@@ -66,8 +63,20 @@ extension ProgressionItemRegistry {
                 kindLabel: "reward.popup.item.background".localized,
                 picture: .background(background)
             )
-        case .ring, .avatarVariant:
-            return catalogName.map { nameOnly($0) }
+        case .ring:
+            guard let ring = AvatarRingCatalog.definition(byId: item.id) else { return nil }
+            return ProgressionItemPresentation(
+                name: ring.localizedName,
+                kindLabel: "reward.popup.item.ring".localized,
+                picture: .ring(id: ring.id)
+            )
+        case .avatarVariant:
+            guard let variant = AvatarVariantCatalog.definition(byId: item.id) else { return nil }
+            return ProgressionItemPresentation(
+                name: variant.localizedName,
+                kindLabel: "reward.popup.item.avatar_variant".localized,
+                picture: .avatarVariant(id: variant.id)
+            )
         }
     }
 
@@ -80,7 +89,7 @@ extension Rank {
     /// Everything the rank gives, named.
     var itemPresentations: [ProgressionItemPresentation] {
         unlocks.map { unlock in
-            unlock.item.flatMap { ProgressionItemRegistry.presentation(for: $0, catalogName: unlock.title) }
+            unlock.item.flatMap { ProgressionItemRegistry.presentation(for: $0) }
                 ?? ProgressionItemRegistry.nameOnly(unlock.title)
         }
     }

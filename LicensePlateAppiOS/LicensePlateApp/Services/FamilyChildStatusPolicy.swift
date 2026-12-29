@@ -1002,6 +1002,10 @@ struct ChildDataInventory: Equatable, Sendable {
         var avatarId: String?
         /// The badge shown with the avatar; nil when the child picked none.
         var equippedBadgeId: String?
+        /// The ring, the avatar color and the license style; nil when the child picked none.
+        var equippedRingId: String?
+        var equippedAvatarVariantId: String?
+        var equippedLicenseCosmeticId: String?
         var ageOutYearMonth: Int?
         /// SRS L110: the saved home state or province (a region id, or "other"); nil when
         /// the server holds none.
@@ -1012,6 +1016,37 @@ struct ChildDataInventory: Equatable, Sendable {
         /// The badge's name in the app's language, or its stored id when this build does not know it.
         var badgeName: String? {
             equippedBadgeId.map { UserBadgeCatalog.definition(byId: $0)?.localizedName ?? $0 }
+        }
+
+        var ringName: String? {
+            equippedRingId.map { AvatarRingCatalog.definition(byId: $0)?.localizedName ?? $0 }
+        }
+
+        var avatarVariantName: String? {
+            equippedAvatarVariantId.map { AvatarVariantCatalog.definition(byId: $0)?.localizedName ?? $0 }
+        }
+
+        var licenseStyleName: String? {
+            equippedLicenseCosmeticId.map { id in
+                LicenseCosmetic.catalog.first { $0.id == id }?.localizedName ?? id
+            }
+        }
+
+        struct PickRow: Equatable, Sendable, Identifiable {
+            let labelKey: String
+            let value: String
+            var id: String { labelKey }
+        }
+
+        /// What the child picked to show on their profile, for the screen and the export.
+        var pickRows: [PickRow] {
+            let picks: [(String, String?)] = [
+                ("family.child.inventory.badge", badgeName),
+                ("family.child.inventory.ring", ringName),
+                ("family.child.inventory.avatar_variant", avatarVariantName),
+                ("family.child.inventory.license_style", licenseStyleName),
+            ]
+            return picks.compactMap { key, value in value.map { PickRow(labelKey: key, value: $0) } }
         }
     }
 
@@ -1089,6 +1124,9 @@ struct ChildDataInventory: Equatable, Sendable {
                 userName: profile["userName"] as? String,
                 avatarId: profile["avatarId"] as? String,
                 equippedBadgeId: profile["equippedBadgeId"] as? String,
+                equippedRingId: profile["equippedRingId"] as? String,
+                equippedAvatarVariantId: profile["equippedAvatarVariantId"] as? String,
+                equippedLicenseCosmeticId: profile["equippedLicenseCosmeticId"] as? String,
                 ageOutYearMonth: int(profile["ageOutYearMonth"]),
                 // The server returns the profile field under its own name.
                 homeRegionId: profile[HomeRegion.profileFieldKey] as? String,

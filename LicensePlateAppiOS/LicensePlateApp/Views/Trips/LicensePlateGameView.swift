@@ -1645,6 +1645,8 @@ struct RegionCellView: View {
             AvatarStackView.AvatarEntry(
                 id: $0.participantId,
                 avatarId: $0.avatarId,
+                ringId: $0.ringId,
+                avatarVariantId: $0.avatarVariantId,
                 legacyFallbackImageName: $0.legacyFallbackImageName,
                 displayName: $0.displayName
             )
@@ -1758,6 +1760,8 @@ private struct FinderOrderPopoverView: View {
                 HStack(spacing: 10) {
                     AvatarImageView(
                         avatarId: finder.avatarId,
+                        ringId: finder.ringId,
+                        variantId: finder.avatarVariantId,
                         size: 24,
                         showRing: true,
                         legacyFallbackImageName: finder.legacyFallbackImageName

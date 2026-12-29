@@ -40,6 +40,8 @@ struct SocialIdentityHydrationTests {
             firebaseUID: "uid-1"
         )
         user.avatarId = "scout_otter"
+        user.equippedRingId = "teal"
+        user.equippedAvatarVariantId = "steel"
         context.insert(user)
         try context.save()
 
@@ -49,6 +51,8 @@ struct SocialIdentityHydrationTests {
         let map = repository.cachedIdentityMap(forUserIds: ["uid-1"])
         #expect(map["uid-1"]?.displayName == "scoutotter")
         #expect(map["uid-1"]?.avatarId == "scout_otter")
+        #expect(map["uid-1"]?.ringId == "teal")
+        #expect(map["uid-1"]?.avatarVariantId == "steel")
         #expect(map["uid-1"]?.displayName != "Alex Scout")
     }
 

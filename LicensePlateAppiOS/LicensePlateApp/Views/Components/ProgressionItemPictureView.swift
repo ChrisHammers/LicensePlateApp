@@ -32,6 +32,12 @@ struct ProgressionItemPictureView: View {
                 UserBadgePillView(badgeId: id, size: width / 2, isFilled: isEarned)
             case .background(let style):
                 AppBackgroundThumbnailView(style: style, width: width / 2)
+            case .ring(let id):
+                AvatarImageView(avatarId: AvatarCatalog.guestAvatarIds.first, ringId: id, size: width / 2)
+            case .avatarVariant(let id):
+                AvatarImageView(
+                    avatarId: AvatarVariantCatalog.definition(byId: id)?.sampleAvatarId, variantId: id, size: width / 2
+                )
             }
         }
         .accessibilityHidden(true)
@@ -64,6 +70,8 @@ private extension UserDriversLicense {
         ProgressionItemPictureView(picture: .avatar(id: "raccoon"))
         ProgressionItemPictureView(picture: .badge(id: "compass"))
         ProgressionItemPictureView(picture: .background(.bluePaths))
+        ProgressionItemPictureView(picture: .ring(id: "navy_double"))
+        ProgressionItemPictureView(picture: .avatarVariant(id: "steel"))
     }
     .padding()
 }

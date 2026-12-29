@@ -64,6 +64,8 @@ class UserRepository: ObservableObject {
         var userId: String
         var displayName: String
         var avatarId: String?
+        var ringId: String? = nil
+        var avatarVariantId: String? = nil
         var legacyFallbackImageName: String?
     }
     
@@ -309,6 +311,8 @@ class UserRepository: ObservableObject {
                     userId: id,
                     displayName: user.displayName,
                     avatarId: user.avatarId,
+                    ringId: user.equippedRingId,
+                    avatarVariantId: user.equippedAvatarVariantId,
                     legacyFallbackImageName: nil
                 )
             }
@@ -330,6 +334,8 @@ class UserRepository: ObservableObject {
                     userId: id,
                     displayName: user.displayName,
                     avatarId: user.avatarId,
+                    ringId: user.equippedRingId,
+                    avatarVariantId: user.equippedAvatarVariantId,
                     legacyFallbackImageName: nil
                 )
             }
@@ -533,6 +539,8 @@ class UserRepository: ObservableObject {
                 id: hit.userId,
                 userName: hit.userName,
                 avatarId: hit.avatarId,
+                equippedRingId: hit.equippedRingId,
+                equippedAvatarVariantId: hit.equippedAvatarVariantId,
                 firebaseUID: hit.userId
             )
             results.append(UserSearchResult(user: user, matchedField: hit.matchedField))
@@ -616,6 +624,8 @@ class UserRepository: ObservableObject {
         let userName: String
         let displayName: String
         let avatarId: String?
+        let equippedRingId: String?
+        let equippedAvatarVariantId: String?
         let matchedField: UserSearchResult.MatchField
 
         init?(firestoreValue data: [String: Any]) {
@@ -627,6 +637,8 @@ class UserRepository: ObservableObject {
             self.userName = userName
             self.displayName = (data["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? userName
             self.avatarId = data["avatarId"] as? String
+            self.equippedRingId = data["equippedRingId"] as? String
+            self.equippedAvatarVariantId = data["equippedAvatarVariantId"] as? String
             let raw = data["matchedField"] as? String ?? "username"
             switch raw {
             case "email": self.matchedField = .email
@@ -667,6 +679,8 @@ class UserRepository: ObservableObject {
         
         user.avatarId = data["avatarId"] as? String
         user.equippedBadgeId = data["equippedBadgeId"] as? String
+        user.equippedRingId = data["equippedRingId"] as? String
+        user.equippedAvatarVariantId = data["equippedAvatarVariantId"] as? String
         user.equippedLicenseCosmeticId = data["equippedLicenseCosmeticId"] as? String
         user.wasEverInFamily = data["wasEverInFamily"] as? Bool ?? false
         
@@ -724,12 +738,15 @@ class UserRepository: ObservableObject {
                 existing.friendCount = user.friendCount
                 existing.avatarId = user.avatarId
                 // SRS L121, point 2 B: a child's own row that still owes its full profile to
-                // the server keeps the license style and the badge the server record does not hold yet.
+                // the server keeps the license style, the badge, the ring and the avatar color
+                // the server record does not hold yet.
                 if !UnconsentedChildCloudWritePolicy.keepsHeldLocalValuesNow(
                     of: existing, userId: existing.firebaseUID ?? existing.id
                 ) {
                     existing.equippedLicenseCosmeticId = user.equippedLicenseCosmeticId
                     existing.equippedBadgeId = user.equippedBadgeId
+                    existing.equippedRingId = user.equippedRingId
+                    existing.equippedAvatarVariantId = user.equippedAvatarVariantId
                 }
                 existing.wasEverInFamily = user.wasEverInFamily
                 if existing.firebaseUID == nil, let f = user.firebaseUID {

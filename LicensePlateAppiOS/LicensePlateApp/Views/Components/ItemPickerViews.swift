@@ -2,8 +2,8 @@
 //  ItemPickerViews.swift
 //  LicensePlateApp
 //
-//  The cards of an item picker (badges, backgrounds) and the popup that says how to earn a locked
-//  one. Picked and locked are always said with an icon and words, never only by the drawing.
+//  The cards of an item picker (badges, backgrounds, rings, avatar colors) and the popup that says
+//  how to earn a locked one. Picked and locked are always said with an icon and words, never only by the drawing.
 //
 
 import SwiftUI
@@ -26,6 +26,31 @@ struct ItemPickerGrid<Picture: View>: View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(tiles) { tile in
                 ItemPickerTileView(tile: tile, onTap: { onTap(tile) }) { picture(tile) }
+            }
+        }
+    }
+}
+
+/// A few cards side by side that scroll sideways; one per row at accessibility text sizes.
+struct ItemPickerRow<Picture: View>: View {
+    let tiles: [ItemPickerTile]
+    let onTap: (ItemPickerTile) -> Void
+    @ViewBuilder let picture: (ItemPickerTile) -> Picture
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var tileWidth: CGFloat = 124
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ItemPickerGrid(tiles: tiles, onTap: onTap, picture: picture)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(tiles) { tile in
+                        ItemPickerTileView(tile: tile, onTap: { onTap(tile) }) { picture(tile) }
+                            .frame(width: tileWidth)
+                    }
+                }
             }
         }
     }

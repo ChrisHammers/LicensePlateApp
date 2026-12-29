@@ -41,21 +41,21 @@ struct ProgressionItemPresentationTests {
         let background = ProgressionItemRegistry.presentation(for: .init(kind: .background, id: "paths_blue"))
         #expect(background?.name == "background.paths_blue.name".localized)
         #expect(background?.picture == .background(.bluePaths))
-        for kind in [ProgressionCatalogItemKind.badge, .background] {
-            #expect(ProgressionItemRegistry.presentation(for: .init(kind: kind, id: "x"), catalogName: "X") == nil)
+        let ring = ProgressionItemRegistry.presentation(for: .init(kind: .ring, id: "teal"))
+        #expect(ring?.name == "avatar_ring.teal.name".localized)
+        #expect(ring?.picture == .ring(id: "teal"))
+        let variant = ProgressionItemRegistry.presentation(for: .init(kind: .avatarVariant, id: "steel"))
+        #expect(variant?.name == "avatar_variant.steel.name".localized)
+        #expect(variant?.picture == .avatarVariant(id: "steel"))
+        for kind in ProgressionCatalogItemKind.allCases {
+            #expect(ProgressionItemRegistry.presentation(for: .init(kind: kind, id: "nothing")) == nil, "\(kind.rawValue)")
         }
-        #expect(ProgressionItemRegistry.presentation(for: .init(kind: .avatar, id: "nobody")) == nil)
-        #expect(ProgressionItemRegistry.presentation(for: .init(kind: .licenseStyle, id: "nothing")) == nil)
     }
 
-    @Test func aKindWithoutAPictureHasTheCatalogsNameOnly() {
-        for kind in [ProgressionCatalogItemKind.ring, .avatarVariant] {
-            let item = ProgressionCatalogItemRef(kind: kind, id: "x")
-            #expect(ProgressionItemRegistry.presentation(for: item, catalogName: "Compass")
-                == ProgressionItemRegistry.nameOnly("Compass"))
-            #expect(ProgressionItemRegistry.presentation(for: item) == nil)
-        }
-        #expect(ProgressionItemRegistry.nameOnly("Compass").picture == nil)
+    @Test func anUnlockWithoutAnItemHasItsOwnNameAndNoPicture() {
+        let unlock = RankUnlock(title: "Something", icon: "star", kind: .cosmetic)
+        #expect(rank(2, unlock: unlock).itemPresentations == [ProgressionItemRegistry.nameOnly("Something")])
+        #expect(ProgressionItemRegistry.nameOnly("Something").picture == nil)
     }
 
     @Test func thePopupShowsTheItemOfARankAndOfAnAchievement() throws {

@@ -1630,6 +1630,8 @@ struct FR60UnconsentedChildCloudFootprintTests {
             avatarId: "old-avatar",
             equippedBadgeId: "old-badge",
             equippedLicenseCosmeticId: "old-skin",
+            equippedRingId: "old-ring",
+            equippedAvatarVariantId: "old-color",
             wasEverInFamily: true,
             isRetiredGeneral: true,
             friendCount: 7
@@ -1648,6 +1650,8 @@ struct FR60UnconsentedChildCloudFootprintTests {
         #expect(user.wasEverInFamily == false)
         #expect(user.equippedLicenseCosmeticId == nil)
         #expect(user.equippedBadgeId == nil)
+        #expect(user.equippedRingId == nil)
+        #expect(user.equippedAvatarVariantId == nil)
         #expect(user.isEmailPublic == false)
         #expect(user.isPhonePublic == false)
         #expect(user.isRetiredGeneral == false)

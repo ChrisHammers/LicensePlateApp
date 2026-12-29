@@ -54,7 +54,8 @@ enum UserDriversLicenseBuilder {
             score: Int((stats?.totalWeightedScore ?? 0).rounded()),
             isRoyale: inputs.isRoyale,
             isFamilyMember: isFamily,
-            badges: licenseBadges(for: inputs.user, ownership: inputs.badgeOwnership)
+            badges: licenseBadges(for: inputs.user, ownership: inputs.badgeOwnership),
+            photoRing: AvatarRingCatalog.drawn(id: inputs.user.equippedRingId)
         )
     }
 

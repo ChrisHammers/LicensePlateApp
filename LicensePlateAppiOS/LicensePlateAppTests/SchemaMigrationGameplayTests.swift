@@ -32,6 +32,23 @@ struct SchemaMigrationGameplayTests {
         #expect(container != nil)
     }
 
+    /// One version, the current one, and no hand-written stage: SwiftData migrates an added
+    /// optional value by itself. Older "frozen" copies of the user row made every version the same
+    /// model and stopped the app at the first real migration (see `SchemaVersions.swift`). The real
+    /// path is checked on a simulator with `.claude/tools/migration_open_check.sh`.
+    @Test func thePlanHoldsOnlyTheCurrentVersion() {
+        #expect(AppMigrationPlan.schemas.count == 1)
+        #expect(AppMigrationPlan.stages.isEmpty)
+        #expect(CurrentSchema.versionIdentifier == Schema.Version(3, 0, 0))
+    }
+
+    /// The live user row has the two picks this version added.
+    @Test func theUserRowHasTheNewPicks() throws {
+        let user = try #require(Schema(versionedSchema: CurrentSchema.self).entities.first { $0.name == "AppUser" })
+        let names = Set(user.attributes.map(\.name))
+        #expect(names.isSuperset(of: ["equippedRingId", "equippedAvatarVariantId", "equippedLicenseCosmeticId", "equippedBadgeId"]))
+    }
+
     @Test func insertAndFetchTripSessionEntity() async throws {
         let container = try makeContainer()
         let context = ModelContext(container)

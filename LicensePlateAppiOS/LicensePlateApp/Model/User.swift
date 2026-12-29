@@ -49,6 +49,8 @@ final class AppUser {
     var avatarId: String? // Catalog avatar ID (source of truth for display)
     var equippedBadgeId: String? // MVP: one equipped badge slot
     var equippedLicenseCosmeticId: String? // Catalog Explorers license skin id (public profile)
+    var equippedRingId: String? // `AvatarRingCatalog` id; nil is no ring (public profile)
+    var equippedAvatarVariantId: String? // `AvatarVariantCatalog` id; nil is the original (public profile)
     var wasEverInFamily: Bool = false // Keeps family unlocks after leaving
     
     // Friends & Family fields
@@ -86,6 +88,8 @@ final class AppUser {
         avatarId: String? = nil,
         equippedBadgeId: String? = nil,
         equippedLicenseCosmeticId: String? = nil,
+        equippedRingId: String? = nil,
+        equippedAvatarVariantId: String? = nil,
         wasEverInFamily: Bool = false,
         isRetiredGeneral: Bool = false,
         activeFamilyId: String? = nil,
@@ -114,6 +118,8 @@ final class AppUser {
         self.avatarId = avatarId
         self.equippedBadgeId = equippedBadgeId
         self.equippedLicenseCosmeticId = equippedLicenseCosmeticId
+        self.equippedRingId = equippedRingId
+        self.equippedAvatarVariantId = equippedAvatarVariantId
         self.wasEverInFamily = wasEverInFamily
         self.isRetiredGeneral = isRetiredGeneral
         self.activeFamilyId = activeFamilyId
@@ -143,6 +149,7 @@ final class AppUser {
         userName
     }
 }
+
 
 // Platform linking structure
 struct LinkedPlatform: Codable {

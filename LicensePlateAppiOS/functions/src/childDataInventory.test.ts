@@ -40,6 +40,9 @@ function seedChildWorld(): void {
     userName: "KidRacer",
     avatarId: "fox",
     equippedBadgeId: "compass",
+    equippedRingId: "teal",
+    equippedAvatarVariantId: "steel",
+    equippedLicenseCosmeticId: "carbon",
     isChildAccount: true,
     ageOutYearMonth: 203107,
     homeRegion: "ca-nl",
@@ -223,6 +226,22 @@ describe("FR-61 authorization (FR-62 ladder, same as the deletion right)", () =>
 });
 
 describe("FR-61 section synthesis", () => {
+  it("reports a pick the child has not made as null", async () => {
+    seedChildWorld();
+    db.seed(`users/${CHILD}`, { userName: "KidRacer", isChildAccount: true, equippedRingId: 7 });
+    const result = await buildChildDataInventoryFlow(asFirestore(db), {
+      actorId: GUARDIAN,
+      familyId: FAMILY,
+      childUserId: CHILD,
+    });
+    expect(result.sections.user_profile).toMatchObject({
+      equippedBadgeId: null,
+      equippedRingId: null,
+      equippedAvatarVariantId: null,
+      equippedLicenseCosmeticId: null,
+    });
+  });
+
   it("assembles every manifest section from the seeded world", async () => {
     seedChildWorld();
     const result = await buildChildDataInventoryFlow(asFirestore(db), {
@@ -237,6 +256,9 @@ describe("FR-61 section synthesis", () => {
       userName: "KidRacer",
       avatarId: "fox",
       equippedBadgeId: "compass",
+      equippedRingId: "teal",
+      equippedAvatarVariantId: "steel",
+      equippedLicenseCosmeticId: "carbon",
       ageOutYearMonth: 203107,
       homeRegion: "ca-nl",
     });

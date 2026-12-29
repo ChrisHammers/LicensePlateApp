@@ -875,7 +875,17 @@
         "level": 8,
         "titleKey": "rank.state_line_hopper.title",
         "xpRequired": 4400,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.teal_ring",
+            "icon": "circle.circle",
+            "kind": "cosmetic",
+            "item": {
+              "kind": "ring",
+              "id": "teal"
+            }
+          }
+        ]
       },
       {
         "level": 9,
@@ -899,13 +909,33 @@
         "level": 12,
         "titleKey": "rank.road_warrior.title",
         "xpRequired": 13500,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.steel_variant",
+            "icon": "paintpalette.fill",
+            "kind": "cosmetic",
+            "item": {
+              "kind": "avatar_variant",
+              "id": "steel"
+            }
+          }
+        ]
       },
       {
         "level": 13,
         "titleKey": "rank.turnpike_pro.title",
         "xpRequired": 17500,
-        "unlocks": []
+        "unlocks": [
+          {
+            "titleKey": "rank.unlock.navy_double_ring",
+            "icon": "circle.circle.fill",
+            "kind": "cosmetic",
+            "item": {
+              "kind": "ring",
+              "id": "navy_double"
+            }
+          }
+        ]
       },
       {
         "level": 14,

@@ -180,6 +180,17 @@ export async function buildChildDataInventoryFlow(
     // The badge the child picked to show with the avatar. null when none is picked.
     equippedBadgeId:
       typeof userData.equippedBadgeId === "string" ? userData.equippedBadgeId : null,
+    // The ring around the avatar, the avatar's color and the license style the child picked.
+    equippedRingId:
+      typeof userData.equippedRingId === "string" ? userData.equippedRingId : null,
+    equippedAvatarVariantId:
+      typeof userData.equippedAvatarVariantId === "string"
+        ? userData.equippedAvatarVariantId
+        : null,
+    equippedLicenseCosmeticId:
+      typeof userData.equippedLicenseCosmeticId === "string"
+        ? userData.equippedLicenseCosmeticId
+        : null,
     isChildAccount: true,
     ageOutYearMonth:
       typeof userData.ageOutYearMonth === "number" ? userData.ageOutYearMonth : null,

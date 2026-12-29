@@ -2,7 +2,7 @@
 //  ItemPickerTile.swift
 //  LicensePlateApp
 //
-//  One card of an item picker (badges, backgrounds) and the words on a locked one. A lock only
+//  One card of an item picker (badges, backgrounds, rings, avatar colors) and the words on a locked one. A lock only
 //  explains: it has no field for an offer, so an earned item can never show a purchase button.
 //
 

@@ -756,6 +756,8 @@ class FirebaseAuthService: ObservableObject {
         user.wasEverInFamily = false
         user.equippedLicenseCosmeticId = nil
         user.equippedBadgeId = nil
+        user.equippedRingId = nil
+        user.equippedAvatarVariantId = nil
         user.isEmailPublic = false
         user.isPhonePublic = false
         user.isRetiredGeneral = false
@@ -3444,6 +3446,8 @@ class FirebaseAuthService: ObservableObject {
             ?? localPlayer?.userName
             ?? DeviceIdentifier.generateDefaultUsername(deviceId: deviceId)
         let carriedAvatarId = localPlayer?.avatarId
+        let carriedRingId = localPlayer?.equippedRingId
+        let carriedAvatarVariantId = localPlayer?.equippedAvatarVariantId
         let carriedManualUsername = userName != nil
             || (localPlayer?.isUsernameManuallyChanged ?? false)
         let previousPlayIdentity = localPlayer.map { $0.firebaseUID ?? $0.id }
@@ -3474,6 +3478,8 @@ class FirebaseAuthService: ObservableObject {
             firebaseUID: firebaseUID
         )
         newUser.avatarId = carriedAvatarId
+        newUser.equippedRingId = carriedRingId
+        newUser.equippedAvatarVariantId = carriedAvatarVariantId
         newUser.localIDBeforeFirebase = previousPlayIdentity
 
         modelContext.insert(newUser)
@@ -3953,6 +3959,8 @@ class FirebaseAuthService: ObservableObject {
             if !keepsHeld {
                 existingUser.equippedLicenseCosmeticId = firestoreUser.equippedLicenseCosmeticId
                 existingUser.equippedBadgeId = firestoreUser.equippedBadgeId
+                existingUser.equippedRingId = firestoreUser.equippedRingId
+                existingUser.equippedAvatarVariantId = firestoreUser.equippedAvatarVariantId
             }
             existingUser.wasEverInFamily = firestoreUser.wasEverInFamily
             // Friends & Family fields
@@ -4013,8 +4021,10 @@ class FirebaseAuthService: ObservableObject {
         if let avatarId = user.avatarId {
             data["avatarId"] = avatarId
         }
-        // "No badge" is a pick too: it takes the old one off the record.
+        // "No badge", "no ring" and "original" are picks too: they take the old one off the record.
         data["equippedBadgeId"] = user.equippedBadgeId.map { $0 as Any } ?? FieldValue.delete()
+        data["equippedRingId"] = user.equippedRingId.map { $0 as Any } ?? FieldValue.delete()
+        data["equippedAvatarVariantId"] = user.equippedAvatarVariantId.map { $0 as Any } ?? FieldValue.delete()
         if let equippedLicenseCosmeticId = user.equippedLicenseCosmeticId {
             data["equippedLicenseCosmeticId"] = equippedLicenseCosmeticId
         }
@@ -4058,6 +4068,8 @@ class FirebaseAuthService: ObservableObject {
         // N3: `phoneNumber` is never read (an old dev document may still carry one).
         let avatarId = data["avatarId"] as? String
         let equippedBadgeId = data["equippedBadgeId"] as? String
+        let equippedRingId = data["equippedRingId"] as? String
+        let equippedAvatarVariantId = data["equippedAvatarVariantId"] as? String
         let equippedLicenseCosmeticId = data["equippedLicenseCosmeticId"] as? String
         let wasEverInFamily = data["wasEverInFamily"] as? Bool ?? false
         let deviceIdentifier = data["deviceIdentifier"] as? String
@@ -4142,6 +4154,8 @@ class FirebaseAuthService: ObservableObject {
             avatarId: avatarId,
             equippedBadgeId: equippedBadgeId,
             equippedLicenseCosmeticId: equippedLicenseCosmeticId,
+            equippedRingId: equippedRingId,
+            equippedAvatarVariantId: equippedAvatarVariantId,
             wasEverInFamily: wasEverInFamily,
             isRetiredGeneral: isRetiredGeneral,
             activeFamilyId: activeFamilyId,

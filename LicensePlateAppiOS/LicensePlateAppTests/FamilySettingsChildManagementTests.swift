@@ -941,6 +941,9 @@ struct ChildDataInventoryParsingTests {
                     "userName": "KidRacer",
                     "avatarId": "fox",
                     "equippedBadgeId": "compass",
+                    "equippedRingId": "teal",
+                    "equippedAvatarVariantId": "steel",
+                    "equippedLicenseCosmeticId": "carbon",
                     "ageOutYearMonth": 203107,
                     "homeRegion": "ca-nl",
                 ],
@@ -990,6 +993,21 @@ struct ChildDataInventoryParsingTests {
         ]
     }
 
+    @Test func theExportNamesEveryPickAndLeavesOutWhatIsNotPicked() throws {
+        var inventory = try #require(ChildDataInventory.parse(serverPayload()))
+        let rows = try #require(inventory.profile?.pickRows)
+        let full = ChildDataInventoryExportBuilder.text(
+            childDisplayName: "Sam", inventory: inventory, scopeSection: nil, consentRecords: []
+        )
+        for row in rows {
+            #expect(full.contains(row.labelKey.localized), "\(row.labelKey)")
+            #expect(full.contains(row.value), "\(row.value)")
+        }
+        // A pick this build does not know is reported by its stored id.
+        inventory.profile = .init(userName: "KidRacer", equippedRingId: "ring_from_later")
+        #expect(inventory.profile?.pickRows.map(\.value) == ["ring_from_later"])
+    }
+
     @Test func parsesTheFullServerShape() throws {
         let inventory = ChildDataInventory.parse(serverPayload())
         let parsed = try #require(inventory)
@@ -999,6 +1017,12 @@ struct ChildDataInventoryParsingTests {
         #expect(parsed.profile?.userName == "KidRacer")
         #expect(parsed.profile?.equippedBadgeId == "compass")
         #expect(parsed.profile?.badgeName == "user_badge.compass.name".localized)
+        #expect(parsed.profile?.pickRows.map(\.value) == [
+            "user_badge.compass.name".localized,
+            "avatar_ring.teal.name".localized,
+            "avatar_variant.steel.name".localized,
+            LicenseCosmetic.first("carbon").localizedName,
+        ])
         #expect(parsed.profile?.ageOutYearMonth == 203107)
         #expect(parsed.profile?.homeRegionId == "ca-nl")
         #expect(parsed.privateData?.hasEmail == true)

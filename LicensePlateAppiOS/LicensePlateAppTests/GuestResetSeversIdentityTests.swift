@@ -78,6 +78,8 @@ struct GuestResetSeversIdentityTests {
         row.wasEverInFamily = true
         row.equippedLicenseCosmeticId = "license_old"
         row.equippedBadgeId = "badge_old"
+        row.equippedRingId = "ring_old"
+        row.equippedAvatarVariantId = "color_old"
         row.isEmailPublic = true
         row.isPhonePublic = true
         row.isRetiredGeneral = true
@@ -105,6 +107,8 @@ struct GuestResetSeversIdentityTests {
         #expect(row.wasEverInFamily == false)
         #expect(row.equippedLicenseCosmeticId == nil)
         #expect(row.equippedBadgeId == nil)
+        #expect(row.equippedRingId == nil)
+        #expect(row.equippedAvatarVariantId == nil)
         #expect(row.isEmailPublic == false)
         #expect(row.isPhonePublic == false)
         #expect(row.isRetiredGeneral == false)

@@ -334,4 +334,19 @@ struct UserSearchInviteMethodTests {
         ]))
         #expect(hit.matchedField == .username)
     }
+
+    @MainActor
+    @Test func aSearchHitCarriesTheRingAndTheAvatarColor() throws {
+        let hit = try #require(UserRepository.PublicUserSearchHit(firestoreValue: [
+            "userId": "u1", "userName": "Racer", "equippedRingId": "teal", "equippedAvatarVariantId": "steel",
+        ]))
+        #expect(hit.equippedRingId == "teal")
+        #expect(hit.equippedAvatarVariantId == "steel")
+        // The callable answers null for a pick that is not made.
+        let plain = try #require(UserRepository.PublicUserSearchHit(firestoreValue: [
+            "userId": "u1", "userName": "Racer", "equippedRingId": NSNull(), "equippedAvatarVariantId": NSNull(),
+        ]))
+        #expect(plain.equippedRingId == nil)
+        #expect(plain.equippedAvatarVariantId == nil)
+    }
 }

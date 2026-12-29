@@ -11,6 +11,8 @@ struct AvatarStackView: View {
     struct AvatarEntry: Identifiable, Equatable {
         var id: String
         var avatarId: String?
+        var ringId: String? = nil
+        var avatarVariantId: String? = nil
         var legacyFallbackImageName: String?
         var displayName: String
     }
@@ -35,6 +37,8 @@ struct AvatarStackView: View {
             AvatarEntry(
                 id: $0.id,
                 avatarId: $0.avatarId,
+                ringId: $0.equippedRingId,
+                avatarVariantId: $0.equippedAvatarVariantId,
                 legacyFallbackImageName: nil,
                 displayName: $0.userName
             )
@@ -94,12 +98,16 @@ struct AvatarStackView: View {
     private func avatarBubble(for entry: AvatarEntry, index: Int) -> some View {
         AvatarImageView(
             avatarId: entry.avatarId,
+            ringId: entry.ringId,
+            variantId: entry.avatarVariantId,
             size: avatarSize,
             showRing: true,
             legacyFallbackImageName: entry.legacyFallbackImageName
         )
         .overlay(
+            // The gap between two avatars. Around a picked ring it stays outside, or it would hide the ring.
             Circle()
+                .inset(by: AvatarRingCatalog.drawn(id: entry.ringId) == nil ? 0 : -0.75)
                 .stroke(Color.Theme.background, lineWidth: 1.5)
         )
         .opacity(index == 0 ? 1.0 : 0.8)

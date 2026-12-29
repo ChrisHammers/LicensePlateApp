@@ -87,6 +87,8 @@ describe("userSearchCore", () => {
           firstName: "Al",
           lastName: "Ph",
           avatarId: "avatar_1",
+          equippedRingId: "teal",
+          equippedAvatarVariantId: "steel",
           email: "secret@x.com",
           isRegistered: true,
         },
@@ -97,9 +99,17 @@ describe("userSearchCore", () => {
         userName: "Alpha",
         displayName: "Al Ph",
         avatarId: "avatar_1",
+        equippedRingId: "teal",
+        equippedAvatarVariantId: "steel",
         matchedField: "email",
       });
       expect(hit && "email" in hit).toBe(false);
+    });
+
+    it("gives null for a ring or an avatar color that is not picked", () => {
+      expect(
+        toPublicSearchHit("u2", { userName: "Beta", equippedRingId: "", equippedAvatarVariantId: 3 }, "username")
+      ).toMatchObject({ avatarId: null, equippedRingId: null, equippedAvatarVariantId: null });
     });
 
     it("treats missing isRegistered as discoverable", () => {

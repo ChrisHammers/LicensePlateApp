@@ -9,6 +9,8 @@ import SwiftUI
 
 struct UserIdentityRowView: View {
     let avatarId: String?
+    let ringId: String?
+    let avatarVariantId: String?
     let legacyFallbackImageName: String?
     let displayName: String
     let subtitle: String?
@@ -22,6 +24,8 @@ struct UserIdentityRowView: View {
 
     init(
         avatarId: String? = nil,
+        ringId: String? = nil,
+        avatarVariantId: String? = nil,
         legacyFallbackImageName: String? = nil,
         displayName: String,
         subtitle: String? = nil,
@@ -30,6 +34,8 @@ struct UserIdentityRowView: View {
         isCurrentUser: Bool = false
     ) {
         self.avatarId = avatarId
+        self.ringId = ringId
+        self.avatarVariantId = avatarVariantId
         self.legacyFallbackImageName = legacyFallbackImageName
         self.displayName = displayName
         self.subtitle = subtitle
@@ -40,6 +46,8 @@ struct UserIdentityRowView: View {
 
     init(user: AppUser, subtitle: String? = nil, avatarSize: CGFloat = 44, isCurrentUser: Bool = false) {
         self.avatarId = user.avatarId
+        self.ringId = user.equippedRingId
+        self.avatarVariantId = user.equippedAvatarVariantId
         self.legacyFallbackImageName = nil
         self.displayName = user.displayName
         self.subtitle = subtitle ?? (user.userName.isEmpty ? nil : "@\(user.userName)")
@@ -52,6 +60,8 @@ struct UserIdentityRowView: View {
         HStack(spacing: 12) {
             AvatarBadgeView(
                 avatarId: avatarId,
+                ringId: ringId,
+                avatarVariantId: avatarVariantId,
                 legacyFallbackImageName: legacyFallbackImageName,
                 equippedBadgeId: equippedBadgeId,
                 avatarSize: avatarSize,

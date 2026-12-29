@@ -9,6 +9,8 @@ import SwiftUI
 
 struct AvatarBadgeView: View {
     let avatarId: String?
+    let ringId: String?
+    let avatarVariantId: String?
     let legacyFallbackImageName: String?
     let equippedBadgeId: String?
     let avatarSize: CGFloat
@@ -16,12 +18,16 @@ struct AvatarBadgeView: View {
     
     init(
         avatarId: String? = nil,
+        ringId: String? = nil,
+        avatarVariantId: String? = nil,
         legacyFallbackImageName: String? = nil,
         equippedBadgeId: String? = nil,
         avatarSize: CGFloat = 80,
         badgeSize: CGFloat = 28
     ) {
         self.avatarId = avatarId
+        self.ringId = ringId
+        self.avatarVariantId = avatarVariantId
         self.legacyFallbackImageName = legacyFallbackImageName
         self.equippedBadgeId = equippedBadgeId
         self.avatarSize = avatarSize
@@ -30,6 +36,8 @@ struct AvatarBadgeView: View {
     
     init(user: AppUser, avatarSize: CGFloat = 80, badgeSize: CGFloat = 28) {
         self.avatarId = user.avatarId
+        self.ringId = user.equippedRingId
+        self.avatarVariantId = user.equippedAvatarVariantId
         self.legacyFallbackImageName = nil
         self.equippedBadgeId = user.equippedBadgeId
         self.avatarSize = avatarSize
@@ -40,6 +48,8 @@ struct AvatarBadgeView: View {
         ZStack(alignment: .bottomTrailing) {
             AvatarImageView(
                 avatarId: avatarId,
+                ringId: ringId,
+                variantId: avatarVariantId,
                 size: avatarSize,
                 showRing: true,
                 legacyFallbackImageName: legacyFallbackImageName

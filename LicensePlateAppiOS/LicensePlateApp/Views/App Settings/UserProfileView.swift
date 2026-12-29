@@ -1146,7 +1146,9 @@ struct UserProfileView: View {
     private func applyItemGrants(_ grants: ProgressionItemGrants) {
         licenseCosmeticStore.configure(user: user, grants: grants)
         AppBackgroundStore.shared.reconcile(userId: user.firebaseUID ?? user.id, grants: grants)
-        if UserBadgeOwnership(user: user, grants: grants).reconcile(user) {
+        let badgeChanged = UserBadgeOwnership(user: user, grants: grants).reconcile(user)
+        let extrasChanged = AvatarExtraOwnership(user: user, grants: grants).reconcile(user)
+        if badgeChanged || extrasChanged {
             try? modelContext.save()
             syncProfileToFirestoreIfNeeded()
         }
@@ -1285,8 +1287,24 @@ private struct ProfileAvatarPickerSheet: View {
     @State private var showCreateAccountSheet = false
     @State private var paywallUnlockSource: AvatarUnlockSource?
     @StateObject private var paywallViewModel = PaywallViewModel()
+    @StateObject private var extras: AvatarExtrasPickerViewModel
 
     private let catalogService = AvatarCatalogService.shared
+
+    init(
+        user: AppUser,
+        authService: FirebaseAuthService,
+        grants: ProgressionItemGrants,
+        onSave: @escaping () -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.user = user
+        self.authService = authService
+        self.grants = grants
+        self.onSave = onSave
+        self.onDismiss = onDismiss
+        _extras = StateObject(wrappedValue: AvatarExtrasPickerViewModel(user: user, grants: grants))
+    }
     
     private var displayItems: [AvatarDisplayItem] {
         catalogService.displayItems(for: user, grants: grants)
@@ -1301,7 +1319,8 @@ private struct ProfileAvatarPickerSheet: View {
                         selectedId: $selectedId,
                         onLockedTap: { item, source in
                             unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName, lockText: item.lockText)
-                        }
+                        },
+                        extras: extras
                     )
                     .padding(16)
                 }
@@ -1323,6 +1342,7 @@ private struct ProfileAvatarPickerSheet: View {
                             )
                             user.avatarId = id
                             user.lastUpdated = .now
+                            extras.apply()
                             onSave()
                         } else {
                             onDismiss()
@@ -1332,6 +1352,8 @@ private struct ProfileAvatarPickerSheet: View {
                     .foregroundStyle(Color.Theme.primaryBlue)
                 }
             }
+            .lockedItemExplanation($extras.explained)
+            .onChange(of: grants) { _, grants in extras.refresh(grants: grants) }
             .onAppear {
                 selectedId = user.avatarId ?? AvatarCatalog.guestAvatarIds.first
                 DeferredProfileSetupStore.shared.markTouched(.avatar, source: "profile")

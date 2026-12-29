@@ -92,6 +92,8 @@ enum AuthProfileSyncPolicy {
         if !keepsHeldLocalValues {
             local.equippedLicenseCosmeticId = cloud.equippedLicenseCosmeticId
             local.equippedBadgeId = cloud.equippedBadgeId
+            local.equippedRingId = cloud.equippedRingId
+            local.equippedAvatarVariantId = cloud.equippedAvatarVariantId
         }
         local.wasEverInFamily = cloud.wasEverInFamily
         local.activeFamilyId = cloud.activeFamilyId

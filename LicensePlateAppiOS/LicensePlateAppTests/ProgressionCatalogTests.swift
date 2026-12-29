@@ -88,11 +88,17 @@ struct ProgressionCatalogTests {
         }
     }
 
-    /// One badge and one background, so each kind can be tried from the rank to the picker.
-    @Test func theSampleBadgeAndBackgroundAreOnTheLadder() {
+    /// A few samples, so each kind can be tried from the rank to the picker.
+    @Test func theSampleItemsAreOnTheLadder() {
         let ranks = ProgressionCatalog.bundledFile.rankLadder.ranks
         #expect(ranks.first { $0.level == 4 }?.unlocks.compactMap(\.item) == [.init(kind: .badge, id: "compass")])
         #expect(ranks.first { $0.level == 6 }?.unlocks.compactMap(\.item) == [.init(kind: .background, id: "paths_blue")])
+        #expect(ranks.first { $0.level == 8 }?.unlocks.compactMap(\.item) == [.init(kind: .ring, id: "teal")])
+        #expect(ranks.first { $0.level == 12 }?.unlocks.compactMap(\.item) == [.init(kind: .avatarVariant, id: "steel")])
+        #expect(ranks.first { $0.level == 13 }?.unlocks.compactMap(\.item) == [.init(kind: .ring, id: "navy_double")])
+        for unlock in ranks.flatMap(\.unlocks) {
+            #expect(UIImage(systemName: unlock.icon) != nil, "\(unlock.icon)")
+        }
     }
 
     @Test func ladderIsConsecutiveAndStrictlyIncreasing() {
@@ -137,6 +143,10 @@ struct ProgressionCatalogTests {
         #expect(failureReason(style) == "achievement_item_unknown:license_style/nope")
         let badge = try editFirstAchievement("item", ["kind": "badge", "id": "nope"])
         #expect(failureReason(badge) == "achievement_item_unknown:badge/nope")
+        let ring = try editFirstAchievement("item", ["kind": "ring", "id": "nope"])
+        #expect(failureReason(ring) == "achievement_item_unknown:ring/nope")
+        let variant = try editFirstAchievement("item", ["kind": "avatar_variant", "id": "nope"])
+        #expect(failureReason(variant) == "achievement_item_unknown:avatar_variant/nope")
         let background = try editFirstAchievement("item", ["kind": "background", "id": "nope"])
         #expect(failureReason(background) == "achievement_item_unknown:background/nope")
         let blank = try editFirstAchievement("item", ["kind": "ring", "id": " "])

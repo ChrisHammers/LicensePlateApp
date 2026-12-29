@@ -17,6 +17,9 @@ struct AvatarPickerView: View {
     let items: [AvatarDisplayItem]
     @Binding var selectedId: String?
     let onLockedTap: (AvatarDisplayItem, AvatarUnlockSource) -> Void
+    /// The colors and rings under the picked avatar. Nil (onboarding) shows neither. The caller
+    /// observes it, so the picture on top follows a pick.
+    var extras: AvatarExtrasPickerViewModel? = nil
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, unlocked, locked
@@ -61,6 +64,12 @@ struct AvatarPickerView: View {
         items.first { $0.id == selectedId }
     }
 
+    /// The avatar's name, then its color and its ring when they are not the plain ones.
+    private var selectedText: String {
+        ([selectedItem?.displayName ?? "None".localized] + (extras?.pickedNames(onAvatarId: selectedId) ?? []))
+            .joined(separator: ", ")
+    }
+
     private var unlockedCount: Int {
         items.filter(\.isUnlocked).count
     }
@@ -71,6 +80,10 @@ struct AvatarPickerView: View {
                 .padding(.top, 4)
 
             header
+
+            if let extras {
+                AvatarExtrasPickerView(viewModel: extras, avatarId: selectedId)
+            }
 
             Picker("Filter".localized, selection: $filter) {
                 ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
@@ -100,8 +113,14 @@ struct AvatarPickerView: View {
 
     private var hero: some View {
         let tint = selectedItem?.rarity.color ?? Color.Theme.primaryBlue
-        return AvatarCircleImage(item: selectedItem, size: 150)
-            .overlay(Circle().strokeBorder(tint, lineWidth: 3))
+        return AvatarCircleImage(item: selectedItem, size: 150, variantId: extras?.pickedVariantId)
+            .overlay {
+                if let ring = AvatarRingCatalog.drawn(id: extras?.pickedRingId) {
+                    AvatarRingOverlay(ring: ring, shape: Circle(), avatarSize: 150)
+                } else {
+                    Circle().strokeBorder(tint, lineWidth: 3)
+                }
+            }
             .shadow(color: tint.opacity(0.45), radius: 14)
             .accessibilityHidden(true)   // the header reads the selected name
     }
@@ -119,7 +138,7 @@ struct AvatarPickerView: View {
                 Text(selectedItem?.displayName ?? "None".localized)
                     .font(.subheadline)
                     .foregroundStyle(selectedItem?.rarity.color ?? .secondary)
-                    .accessibilityLabel("\("Selected".localized): \(selectedItem?.displayName ?? "None".localized)")
+                    .accessibilityLabel("\("Selected".localized): \(selectedText)")
             }
             if !stacked { Spacer() }
             VStack(alignment: stacked ? .leading : .trailing, spacing: 1) {
@@ -144,10 +163,11 @@ struct AvatarPickerView: View {
 struct AvatarCircleImage: View {
     let item: AvatarDisplayItem?
     let size: CGFloat
+    var variantId: String? = nil
 
     private var image: UIImage? {
         guard let item, item.assetSource == .bundled else { return nil }
-        return UIImage(named: item.assetName)
+        return AvatarCatalog.image(forAvatarId: item.id, variantId: variantId)
     }
 
     var body: some View {

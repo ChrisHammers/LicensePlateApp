@@ -19,6 +19,8 @@ struct FinderAvatarPresentation: Equatable, Sendable, Identifiable {
     var participantId: String
     var displayName: String
     var avatarId: String?
+    var ringId: String? = nil
+    var avatarVariantId: String? = nil
     var legacyFallbackImageName: String?
     var foundAt: Date
 }

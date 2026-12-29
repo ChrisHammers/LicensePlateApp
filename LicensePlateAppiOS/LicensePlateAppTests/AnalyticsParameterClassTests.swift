@@ -33,7 +33,7 @@ struct AnalyticsParameterClassTests {
     static let gameplayContentKeys: Set<String> = [
         "accepted_region_find_count", "achievement_id", "achievements_enabled",
         "active_trip_count", "already_claimed", "already_synced_count", "attempt_count",
-        "avatar_id", "background_id", "badge_id", "candidate_count", "category", "change_surface", "choice", "coalesced",
+        "avatar_id", "avatar_variant_id", "background_id", "badge_id", "candidate_count", "category", "change_surface", "choice", "coalesced",
         "combined_game_count", "combined_game_types", "combined_primary_game_type",
         "competitive_first_place_finishes", "completed_trip_count", "config_lock_reason",
         "config_locked", "cosmetic_id", "current_streak", "day_key", "delta", "discovery_id",
@@ -51,7 +51,7 @@ struct AnalyticsParameterClassTests {
         "participant_id_length", "pending_local_xp_delta", "pending_steps", "previous_streak",
         "progress", "progression_trigger_confirmed", "query_type", "rank_level",
         "rank_progression_enabled", "rarity", "recently_accepted_count", "recorded_count",
-        "rejected_count", "remaining_game_count", "risk_flags", "saved_trip_count", "screen_class",
+        "rejected_count", "remaining_game_count", "ring_id", "risk_flags", "saved_trip_count", "screen_class",
         "screen_name", "server_rejection_event_id", "server_total_xp", "session_id", "setting_key",
         "settle_wait_ms", "sort_key", "source", "source_mix", "step_id", "step_index", "surface",
         "target_id", "team_count_after_join", "timeout_seconds", "total_xp",
