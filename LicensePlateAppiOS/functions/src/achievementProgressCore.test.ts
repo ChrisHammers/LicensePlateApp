@@ -4,6 +4,7 @@ import {
   AchievementEvaluationContext,
   evaluateAchievement,
 } from "./achievementProgressCore";
+import { parseAchievementFacts } from "./achievementFactsCore";
 import { achievementUnlockScopeKey } from "./progressionCore";
 
 const baseContext = (): AchievementEvaluationContext => ({
@@ -15,7 +16,11 @@ const baseContext = (): AchievementEvaluationContext => ({
   },
   lifetimeStats: null,
   isFamilyMember: false,
+  scopeKeys: [],
+  facts: parseAchievementFacts(undefined),
   isRoyale: false,
+  isGold: false,
+  isAvatarCustomized: false,
   isFounder: false,
 });
 
@@ -51,7 +56,7 @@ describe("achievementProgressCore", () => {
     expect(evaluateAchievement(entry!, complete).unlocked).toBe(true);
   });
 
-  it("hidden deferred evaluators stay locked", () => {
+  it("streak_5 and flawless read their own facts only, never the other counters", () => {
     const streak = achievementCatalogEntry("streak_5");
     const flawless = achievementCatalogEntry("flawless");
     expect(streak).toBeTruthy();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { achievementCatalogEntry } from "./achievementCatalogCore";
+import { parseAchievementFacts } from "./achievementFactsCore";
 import {
   AchievementEvaluationContext,
   evaluateAchievement,
@@ -20,7 +21,11 @@ const baseContext = (): AchievementEvaluationContext => ({
   },
   lifetimeStats: null,
   isFamilyMember: false,
+  scopeKeys: [],
+  facts: parseAchievementFacts(undefined),
   isRoyale: false,
+  isGold: false,
+  isAvatarCustomized: false,
   isFounder: false,
 });
 

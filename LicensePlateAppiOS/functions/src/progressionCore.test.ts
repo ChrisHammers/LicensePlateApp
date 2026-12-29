@@ -1521,3 +1521,23 @@ describe("pc12 — a game end pays once, the first committed", () => {
     );
   });
 });
+
+describe("trip end facts: a full clear the member was not there for", () => {
+  it("a member who joined after a game was completed does not have every game cleared", () => {
+    const completed = (id: string, game: string, commitSeconds: number) =>
+      mockEventDoc(id, KIND_GAME_COMPLETED, 10, { [PK.gameInstanceId]: game }, "u1", commitSeconds);
+    const byUser = previewProgressionComponentsForActivityEvent({
+      kind: KIND_TRIP_ENDED,
+      actorId: "u1",
+      payload: {},
+      memberUserIds: ["u1", "u2"],
+      sessionId: "s",
+      gameDocs: [mockGameDoc("g1", "collaborative"), mockGameDoc("g2", "collaborative")],
+      activityEventDocs: [completed("c1", "g1", 100), completed("c2", "g2", 200)],
+      memberJoinedAt: { u1: mockTs(100), u2: mockTs(101) },
+    });
+    const factsOf = (uid: string) => byUser[uid].find((c) => c.scopeKey.startsWith("trip_ended|"))?.facts;
+    expect(factsOf("u1")).toEqual({ counters: ["tripsAllCleared"] });
+    expect(factsOf("u2")).toBeUndefined();
+  });
+});

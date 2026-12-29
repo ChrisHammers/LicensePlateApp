@@ -90,6 +90,14 @@ describe("FR-76(a) — per-event-type allowlist", () => {
     expect(sanitize(KIND_REGION_FOUND, legitimateFind)).toEqual(legitimateFind);
   });
 
+  it("keeps a well-formed local hour, drops a malformed one, and strips a child's", () => {
+    const withHour = (hour: string) => ({ ...legitimateFind, [PK.xpLocalHour]: hour });
+    expect(sanitize(KIND_REGION_FOUND, withHour("23"))).toEqual(withHour("23"));
+    expect(sanitize(KIND_REGION_FOUND, withHour("24"))).toEqual(legitimateFind);
+    expect(sanitize(KIND_REGION_FOUND, withHour("23"), true)).toEqual(legitimateFind);
+    expect(sanitize(KIND_DISCOVERY_REJECTED, withHour("23"))[PK.xpLocalHour]).toBeUndefined();
+  });
+
   /** Fuzz: 20 junk keys alongside a legitimate find. Dropped silently, never an error. */
   it("drops unknown keys and keeps only the allowlisted ones", () => {
     const junk: Record<string, string> = {};
@@ -374,6 +382,24 @@ describe("FR-76 — appendTripActivityEvent persists only the allowlist", () => 
     expect(payload[PK.regionId]).toBe("CA");
     expect(payload[PK.inputMethod]).toBe("voice");
     expect(payload[PK.participantId]).toBe(CHILD);
+  });
+
+  it("a child's local hour is stripped without any location key, and an adult's is stored", async () => {
+    seedTrip({ members: [CHILD] });
+    const find = (uid: string) => ({
+      [PK.regionId]: "CA",
+      [PK.gameInstanceId]: GAME,
+      [PK.participantId]: uid,
+      [PK.inputMethod]: "list",
+      [PK.xpLocalHour]: "23",
+    });
+    await append(CHILD, find(CHILD));
+    expect(storedPayload()[PK.xpLocalHour]).toBeUndefined();
+    db.store.clear();
+    db.seed(`users/${ADULT}`, { isChildAccount: false });
+    seedTrip({ members: [ADULT] });
+    await append(ADULT, find(ADULT));
+    expect(storedPayload()[PK.xpLocalHour]).toBe("23");
   });
 
   it("the child flag comes from users/{uid}, not from the payload or the client", async () => {

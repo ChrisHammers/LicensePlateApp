@@ -7,6 +7,7 @@ import {
   AchievementEvaluationResult,
   evaluateAchievement,
 } from "./achievementProgressCore";
+import { parseAchievementFacts } from "./achievementFactsCore";
 import { achievementUnlockScopeKey } from "./progressionCore";
 import { hasFounderTag } from "./founderEntitlementCore";
 
@@ -17,6 +18,9 @@ export type CandidateWire = {
 
 export type EntitlementHintsWire = {
   isRoyale?: unknown;
+  isGold?: unknown;
+  /** The player saved an avatar themselves. The server cannot tell: a new account gets a RANDOM one. */
+  avatarCustomized?: unknown;
 };
 
 export type ParseCandidatesResult =
@@ -143,7 +147,11 @@ export function buildEvaluationContextFromFirestore(
         }
       : null,
     isFamilyMember: !!activeFamilyId || wasEverInFamily,
+    scopeKeys: Object.keys(getMergedStringKeyMap(progressionData, "appliedProgressionScopes") ?? {}),
+    facts: parseAchievementFacts(progressionData.achievementFacts),
     isRoyale: boolValue(entitlementHints?.isRoyale),
+    isGold: boolValue(entitlementHints?.isGold),
+    isAvatarCustomized: boolValue(entitlementHints?.avatarCustomized),
     isFounder: hasFounderTag(userData),
   };
 }

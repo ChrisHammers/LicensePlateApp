@@ -98,6 +98,7 @@ describe("SRS item 18 — the late-competitive rejection carries the device's xp
     regionId: string;
     timestampSec: number;
     xpDayKey?: string;
+    xpLocalHour?: string;
   }) {
     const payload: Record<string, string> = {
       [PK.regionId]: options.regionId,
@@ -106,6 +107,7 @@ describe("SRS item 18 — the late-competitive rejection carries the device's xp
       [PK.inputMethod]: "list",
     };
     if (options.xpDayKey !== undefined) payload[PK.xpDayKey] = options.xpDayKey;
+    if (options.xpLocalHour !== undefined) payload[PK.xpLocalHour] = options.xpLocalHour;
     return resolveGameplayAppendTransaction(
       db as unknown as admin.firestore.Firestore,
       SESSION,
@@ -225,6 +227,27 @@ describe("SRS item 18 — the late-competitive rejection carries the device's xp
     expect(fresh.reduce((sum, c) => sum + c.amount, 0)).toBe(
       XP_AMOUNTS.baseDiscoveryXp + XP_AMOUNTS.lifetimeUniqueRegionFindBonusXp
     );
+  });
+
+  it("carries the device's local hour with the device's day, never beside a server-made day", async () => {
+    await submitFind({
+      userId: U_FIRST,
+      eventId: "evt-first",
+      regionId: "US-CA",
+      timestampSec: CA_FIRST_SEC,
+    });
+    for (const [eventId, xpDayKey] of [["evt-day", LOCAL_DAY], ["evt-no-day", undefined]] as const) {
+      await submitFind({
+        userId: U_LATE,
+        eventId,
+        regionId: "US-CA",
+        timestampSec: CA_LATE_SEC,
+        xpDayKey,
+        xpLocalHour: "20",
+      });
+    }
+    expect(storedEvent("srvrej_evt-day").payload[PK.xpLocalHour]).toBe("20");
+    expect(storedEvent("srvrej_evt-no-day").payload[PK.xpLocalHour]).toBeUndefined();
   });
 
   it("stamps the client's well-formed xpDayKey onto the rejection payload", async () => {

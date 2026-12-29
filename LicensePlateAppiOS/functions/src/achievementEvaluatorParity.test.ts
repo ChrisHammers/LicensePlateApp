@@ -3,6 +3,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { achievementCatalogEntry } from "./achievementCatalogCore";
+import { parseAchievementFacts } from "./achievementFactsCore";
 import {
   AchievementEvaluationContext,
   evaluateAchievement,
@@ -50,7 +51,11 @@ function toEvaluationContext(inputs: FixtureCase["inputs"]): AchievementEvaluati
         }
       : null,
     isFamilyMember: inputs.isFamilyMember,
+    scopeKeys: [],
+    facts: parseAchievementFacts(undefined),
     isRoyale: inputs.isRoyale,
+    isGold: false,
+    isAvatarCustomized: false,
     isFounder: inputs.isFounder,
   };
 }

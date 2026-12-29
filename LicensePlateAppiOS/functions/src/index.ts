@@ -72,6 +72,7 @@ export { ensureFounderEntitlementIfEligible } from "./founderEntitlement";
 export { syncUserAchievementUnlocks } from "./syncUserAchievementUnlocks";
 export { claimReturnStreakDailyXp } from "./claimReturnStreakDailyXp";
 export { reconcileXpGrantLedger } from "./reconcileXpGrantLedger";
+export { recordTripRecapShared } from "./recordTripRecapShared";
 
 export {
   searchUsers,

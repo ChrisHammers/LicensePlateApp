@@ -21,6 +21,14 @@ import {
 } from "./progressionXpAmounts";
 import { XP_GRANT_REASON, type XpGrantReason } from "./xpGrantLedgerCore";
 import { normalizeXpDayKey, utcDayKeyFromUnixSeconds } from "./xpDayKey";
+import {
+  COMEBACK_MIN_FINDS,
+  findFacts,
+  gameEndFacts,
+  tripEndFacts,
+  type AchievementFactGrant,
+  type GameFind,
+} from "./achievementFactsCore";
 import { isDeletedUserTombstoneId } from "./accountDeletionDeidentifyCore";
 
 export {
@@ -65,6 +73,14 @@ export type ProgressionComponentGrant = {
   acceptedRegionFindCount?: number;
   competitiveFirstPlaceFinishes?: number;
   awardEverCompetitiveFirstPlace?: boolean;
+  /** Achievement facts that land with this component (`user_progression.achievementFacts`). */
+  facts?: AchievementFactGrant;
+  /**
+   * The facts belong to this EVENT, not to the scope. Set at the first committed end of a game: a
+   * later end of the same game may be handled first and take the `game_ended` scope without facts
+   * (pc12). Only one event ever carries them, and `appliedProgressionEvents` stops its replay.
+   */
+  factsOncePerEvent?: boolean;
 };
 
 export type ProgressionUserDelta = {
@@ -366,6 +382,16 @@ function rejectionPaysFind(payload: Record<string, string>): boolean {
   return reason === REJECTION_INVALID_PARTICIPANT && Boolean(payload[PK.serverResolvedAt]);
 }
 
+/** The facts to write for an event not applied yet, given the scopes already on the document. */
+export function factGrantsToApply(
+  planned: readonly ProgressionComponentGrant[],
+  appliedScopes: Readonly<Record<string, unknown>>
+): AchievementFactGrant[] {
+  return planned.flatMap((c) =>
+    c.facts && (c.factsOncePerEvent || appliedScopes[c.scopeKey] == null) ? [c.facts] : []
+  );
+}
+
 function appendFindBonuses(input: {
   uid: string;
   sessionId: string;
@@ -385,6 +411,11 @@ function appendFindBonuses(input: {
       amount: XP_AMOUNTS.baseDiscoveryXp,
       reason: XP_GRANT_REASON.REGION_FOUND,
       acceptedRegionFindCount: 1,
+      facts: findFacts({
+        inputMethod: input.payload[PK.inputMethod],
+        xpLocalHour: input.payload[PK.xpLocalHour],
+        xpDayKey: input.payload[PK.xpDayKey],
+      }),
     });
   }
 
@@ -750,6 +781,156 @@ function appendTripVictory(
 }
 
 /**
+ * One game's scores over `rows`, the roster included at zero. Placement, wins and the game facts
+ * all rank from this.
+ */
+function gameStandings(
+  gameDoc: admin.firestore.QueryDocumentSnapshot,
+  rows: DiscoveryRow[],
+  memberUserIds: string[]
+): ParticipantContribution[] {
+  const data = gameDoc.data();
+  const byTarget = new Map<string, DiscoveryRow[]>();
+  for (const d of rows) {
+    byTarget.set(d.targetId, [...(byTarget.get(d.targetId) || []), d]);
+  }
+  const credits = creditsForGameDiscoveries(
+    parseCommonConfigGameMode(data.commonConfigDataBase64 as string | undefined),
+    byTarget,
+    parseTeamsDataBase64(data.teamsDataBase64 as string | undefined)
+  );
+  return mergeWithRoster(memberUserIds, contributionSummary(rows, credits));
+}
+
+/**
+ * Outcome-eligible finds of one game in discovery order. The same plate logged twice by one player
+ * in one game counts once, at its earliest time (owner 2026-12-04, `platesFoundByParticipant`).
+ */
+function eligibleGameFinds(allDiscoveries: DiscoveryRow[], gameInstanceId: string): DiscoveryRow[] {
+  const seen = new Set<string>();
+  return outcomeEligibleDiscoveries(
+    allDiscoveries.filter((d) => d.gameInstanceId === gameInstanceId)
+  )
+    .sort(discoveryOrderingAscending)
+    .filter((d) => {
+      const key = JSON.stringify([d.participantId, d.targetId]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/** Achievement facts of every member at the first committed end of a game. */
+function gameEndFactsByUser(
+  gameDoc: admin.firestore.QueryDocumentSnapshot,
+  memberUserIds: string[],
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[]
+): Record<string, AchievementFactGrant | undefined> {
+  const isCompetitive =
+    parseCommonConfigGameMode(gameDoc.data().commonConfigDataBase64 as string | undefined) ===
+    "competitive";
+  const rows = eligibleGameFinds(replayAllDiscoveries(activityEventDocs), gameDoc.id);
+  const hasResult =
+    isCompetitive && hasCompetitiveOpponentAtEnd(memberUserIds) && rows.length > 0;
+  const finalScores = hasResult ? gameStandings(gameDoc, rows, memberUserIds) : [];
+  const halfScores =
+    hasResult && rows.length >= COMEBACK_MIN_FINDS
+      ? gameStandings(gameDoc, rows.slice(0, Math.floor(rows.length / 2)), memberUserIds)
+      : null;
+
+  const dayKeyByEventId = new Map(
+    activityEventDocs.map((doc) => [
+      doc.id,
+      normalizeXpDayKey(
+        stringifyPayload(doc.data().payload as Record<string, unknown> | undefined)[PK.xpDayKey]
+      ),
+    ])
+  );
+  const finds: GameFind[] = rows.map((d) => ({
+    participantId: d.participantId,
+    regionId: d.targetId,
+    atMs: d.discoveredAt.seconds * 1000 + Math.floor(d.discoveredAt.nanoseconds / 1e6),
+    dayKey: dayKeyByEventId.get(d.id) ?? null,
+  }));
+
+  return Object.fromEntries(
+    memberUserIds.map((uid) => [
+      uid,
+      gameEndFacts({
+        uid,
+        isCompetitive,
+        memberCount: new Set(memberUserIds.filter((id) => id.length > 0)).size,
+        finds,
+        winners: competitiveFirstPlaceParticipantIds(finalScores),
+        finalScores,
+        halfScores,
+      }),
+    ])
+  );
+}
+
+/**
+ * Achievement facts of every member at the trip end. Reads every event the trigger can see, so a
+ * game end or full clear committed just after the trip end still counts when it is there in time.
+ * "Cleared" is read from the `game_completed` events, not from the user's full-clear scopes: those
+ * are written by other trigger runs that may not have finished. A member who joined after a game
+ * was completed was not paid for it and does not have it.
+ */
+function tripEndFactsByUser(input: {
+  memberUserIds: string[];
+  gameDocs: admin.firestore.QueryDocumentSnapshot[];
+  activityEventDocs: admin.firestore.QueryDocumentSnapshot[];
+  memberJoinedAt?: Record<string, unknown>;
+  familyIdByUserId?: Record<string, string>;
+}): Record<string, AchievementFactGrant | undefined> {
+  const { memberUserIds, gameDocs, activityEventDocs } = input;
+  const gameIdOf = (doc: admin.firestore.QueryDocumentSnapshot): string =>
+    stringifyPayload(doc.data().payload as Record<string, unknown> | undefined)[
+      PK.gameInstanceId
+    ] ?? "";
+
+  const allDiscoveries = replayAllDiscoveries(activityEventDocs);
+  const endedGameIds = new Set(qualifyingCompetitiveGameEnds(gameDocs, activityEventDocs).map(gameIdOf));
+  const winnersByCompetitiveGame = gameDocs
+    .filter((g) => endedGameIds.has(g.id))
+    .map((g) => {
+      const rows = eligibleGameFinds(allDiscoveries, g.id);
+      return rows.length === 0
+        ? []
+        : competitiveFirstPlaceParticipantIds(gameStandings(g, rows, memberUserIds));
+    });
+
+  const completions = activityEventDocs.filter((doc) => doc.data().kind === KIND_GAME_COMPLETED);
+  const clearedGameIdsOf = (uid: string): Set<string> => {
+    const joinedAt = input.memberJoinedAt?.[uid] as admin.firestore.Timestamp | undefined;
+    return new Set(
+      completions
+        .filter(
+          (doc) =>
+            typeof joinedAt?.seconds !== "number" ||
+            !doc.createTime ||
+            joinedAt.seconds <= doc.createTime.seconds
+        )
+        .map(gameIdOf)
+    );
+  };
+
+  return Object.fromEntries(
+    memberUserIds.map((uid) => [
+      uid,
+      tripEndFacts({
+        uid,
+        winnersByCompetitiveGame,
+        tripGameIds: gameDocs.map((g) => g.id),
+        clearedGameIds: clearedGameIdsOf(uid),
+        memberUserIds,
+        familyIdByUserId: input.familyIdByUserId ?? {},
+      }),
+    ])
+  );
+}
+
+/**
  * Planned component grants for one activity event (caller filters already-applied scopes).
  */
 export function previewProgressionComponentsForActivityEvent(input: {
@@ -767,6 +948,10 @@ export function previewProgressionComponentsForActivityEvent(input: {
   eventId?: string;
   gameDocs: admin.firestore.QueryDocumentSnapshot[];
   activityEventDocs: admin.firestore.QueryDocumentSnapshot[];
+  /** Trip end only: `members/{uid}.joinedAt`. A member without one counts as there all along. */
+  memberJoinedAt?: Record<string, unknown>;
+  /** Trip end only: `users/{uid}.activeFamilyId` of the members who are in a family. */
+  familyIdByUserId?: Record<string, string>;
 }): Record<string, ProgressionComponentGrant[]> {
   const payload = stringifyPayload(input.payload);
   const out: Record<string, ProgressionComponentGrant[]> = {};
@@ -845,12 +1030,20 @@ export function previewProgressionComponentsForActivityEvent(input: {
     const gameDoc = input.gameDocs.find((d) => d.id === gameInstanceId);
     if (!gameDoc) return {};
 
+    // Achievement facts, like placements, come from the first committed end only (pc12).
+    const isLaterEnd = isLaterGameEndOfItsGame(input.eventId, input.activityEventDocs);
+    const factsByUser = isLaterEnd
+      ? {}
+      : gameEndFactsByUser(gameDoc, input.memberUserIds, input.activityEventDocs);
+
     for (const uid of input.memberUserIds) {
       push(uid, [
         {
           scopeKey: gameEndedScopeKey(uid, gameInstanceId),
           amount: XP_AMOUNTS.gameEndedBonusXp,
           reason: XP_GRANT_REASON.GAME_ENDED,
+          facts: factsByUser[uid],
+          factsOncePerEvent: true,
         },
       ]);
     }
@@ -861,7 +1054,7 @@ export function previewProgressionComponentsForActivityEvent(input: {
     // plans no placement, no win and no "Trip victory": only the first committed end decides
     // those. Its event id is still recorded for every planned member, which retires the phones'
     // pending XP for it.
-    if (isLaterGameEndOfItsGame(input.eventId, input.activityEventDocs)) {
+    if (isLaterEnd) {
       return out;
     }
 
@@ -892,7 +1085,6 @@ export function previewProgressionComponentsForActivityEvent(input: {
       return out;
     }
 
-    const teams = parseTeamsDataBase64(data.teamsDataBase64 as string | undefined);
     const allDiscoveries = replayAllDiscoveries(input.activityEventDocs);
     // FR-28h: placement is an OUTCOME — late replays are excluded from BOTH the discovery
     // set and the credits built from it. Filtering only the discoveries would leave
@@ -904,15 +1096,7 @@ export function previewProgressionComponentsForActivityEvent(input: {
       // No frozen result to award: everyone would tie at zero and all take first place.
       return out;
     }
-    const byTarget = new Map<string, DiscoveryRow[]>();
-    for (const d of gameDisco) {
-      const arr = byTarget.get(d.targetId) || [];
-      arr.push(d);
-      byTarget.set(d.targetId, arr);
-    }
-    const credits = creditsForGameDiscoveries(mode, byTarget, teams);
-    const raw = contributionSummary(gameDisco, credits);
-    const merged = mergeWithRoster(input.memberUserIds, raw);
+    const merged = gameStandings(gameDoc, gameDisco, input.memberUserIds);
 
     const placeAmounts: Record<1 | 2 | 3, { amount: number; reason: XpGrantReason }> = {
       1: {
@@ -948,12 +1132,14 @@ export function previewProgressionComponentsForActivityEvent(input: {
 
   if (input.kind === KIND_TRIP_ENDED) {
     const sessionId = input.sessionId;
+    const factsByUser = tripEndFactsByUser(input);
     for (const uid of input.memberUserIds) {
       push(uid, [
         {
           scopeKey: tripEndedScopeKey(uid, sessionId),
           amount: XP_AMOUNTS.tripEndedBonusXp,
           reason: XP_GRANT_REASON.TRIP_ENDED,
+          facts: factsByUser[uid],
         },
       ]);
     }

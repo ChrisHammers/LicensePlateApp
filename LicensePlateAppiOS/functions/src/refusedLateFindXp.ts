@@ -39,7 +39,10 @@ import {
   type GameplayAppendCallableResult,
   type WireEventInput,
 } from "./gameplayEventResolver";
-import { shownFindXpComponentsForRefusedLateFind } from "./progressionCore";
+import { achievementFactsUpdate } from "./achievementFactsCore";
+import { isChildAccountUserData } from "./childAccountCore";
+import { PK } from "./payloadKeys";
+import { factGrantsToApply, shownFindXpComponentsForRefusedLateFind } from "./progressionCore";
 import {
   activityEventComponentXpGrantId,
   stageXpGrantsIfAbsent,
@@ -114,10 +117,16 @@ async function payShownXpForRefusedLateFind(
     payload: Record<string, unknown> | null | undefined;
   }
 ): Promise<void> {
+  // This payload never went through the resolver's sanitize pass: strip a child's hour here too.
+  const payload = { ...(input.payload ?? {}) };
+  if (payload[PK.xpLocalHour] !== undefined) {
+    const user = await db.collection("users").doc(input.userId).get();
+    if (isChildAccountUserData(user.data())) delete payload[PK.xpLocalHour];
+  }
   const planned = shownFindXpComponentsForRefusedLateFind({
     uid: input.userId,
     sessionId: input.sessionId,
-    payload: input.payload,
+    payload,
   });
   if (planned.length === 0) {
     return; // never shown on the device: nothing to honour
@@ -168,6 +177,11 @@ async function payShownXpForRefusedLateFind(
       if (acceptedRegionFindCount !== 0) {
         update.acceptedRegionFindCount = admin.firestore.FieldValue.increment(acceptedRegionFindCount);
       }
+      const facts = achievementFactsUpdate(
+        docData.achievementFacts,
+        factGrantsToApply(planned, scopesMap)
+      );
+      if (facts) update.achievementFacts = facts;
     }
 
     tx.set(ref, update, { merge: true });

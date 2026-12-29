@@ -6,11 +6,13 @@
 
 import * as functions from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { achievementFactsUpdate, FAMILY_TRIP_MIN_MEMBERS } from "./achievementFactsCore";
 import { KIND_REGION_FOUND, KIND_DISCOVERY_REJECTED } from "./gameplayEventResolver";
 import {
   KIND_GAME_ENDED,
   KIND_GAME_COMPLETED,
   KIND_TRIP_ENDED,
+  factGrantsToApply,
   payableMemberIds,
   previewProgressionComponentsForActivityEvent,
 } from "./progressionCore";
@@ -63,6 +65,26 @@ function eventTimestampSeconds(data: admin.firestore.DocumentData): number | und
   return undefined;
 }
 
+/**
+ * `users/{uid}.activeFamilyId` of each member, for the "family trip" fact. Read only at a trip end
+ * with enough members; the field is written by the server only.
+ */
+async function familyIdsForTripEnd(
+  kind: string,
+  memberUserIds: string[]
+): Promise<Record<string, string>> {
+  if (kind !== KIND_TRIP_ENDED || memberUserIds.length < FAMILY_TRIP_MIN_MEMBERS) return {};
+  const docs = await Promise.all(
+    memberUserIds.map((uid) => db.collection("users").doc(uid).get())
+  );
+  const out: Record<string, string> = {};
+  for (const doc of docs) {
+    const familyId = doc.data()?.activeFamilyId;
+    if (typeof familyId === "string" && familyId.length > 0) out[doc.id] = familyId;
+  }
+  return out;
+}
+
 export const onActivityEventUpdateUserProgression = functions.firestore
   .document("trip_sessions/{sessionId}/activity_events/{eventId}")
   .onCreate(async (snap, context) => {
@@ -98,6 +120,8 @@ export const onActivityEventUpdateUserProgression = functions.firestore
       eventId,
       gameDocs: gamesSnap.docs,
       activityEventDocs: eventsSnap.docs,
+      memberJoinedAt: Object.fromEntries(membersSnap.docs.map((d) => [d.id, d.data().joinedAt])),
+      familyIdByUserId: await familyIdsForTripEnd(kind, memberUserIds),
     });
 
     const deltaKeys = Object.keys(componentsByUser).sort();
@@ -130,6 +154,12 @@ export const onActivityEventUpdateUserProgression = functions.firestore
               [eventId]: admin.firestore.FieldValue.serverTimestamp(),
             },
           };
+
+          const facts = achievementFactsUpdate(
+            docData.achievementFacts,
+            factGrantsToApply(planned, scopesMap)
+          );
+          if (facts) update.achievementFacts = facts;
 
           if (fresh.length === 0) {
             tx.set(ref, update, { merge: true });

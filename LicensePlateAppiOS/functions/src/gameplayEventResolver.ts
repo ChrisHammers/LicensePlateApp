@@ -19,7 +19,7 @@ import {
   KIND_PARTICIPANT_INVITED,
   KIND_PARTICIPANT_JOINED,
   KIND_DISCOVERY_REJECTED,
-  payloadCarriesCoarseLocation,
+  payloadNeedsActorChildCheck,
   sanitizeIncomingEventPayload,
 } from "./payloadKeys";
 import { normalizeXpDayKey, utcDayKeyFromUnixSeconds } from "./xpDayKey";
@@ -540,10 +540,11 @@ export async function resolveGameplayAppendTransaction(
     const rawIncomingPayload = stringifyPayload(event.payload || undefined);
 
     // FR-76: is the ACTOR a child? Server-resolved, never a client claim. One read, and
-    // only when it can change the outcome — a find that carries location keys at all.
+    // only when it can change the outcome — a find that carries location keys or the phone's
+    // local hour (`xpLocalHour`), which a child's event may not keep.
     // Everything else is decided by the allowlist, which needs no I/O.
     const actorIsChild =
-      kind === KIND_REGION_FOUND && payloadCarriesCoarseLocation(rawIncomingPayload)
+      kind === KIND_REGION_FOUND && payloadNeedsActorChildCheck(rawIncomingPayload)
         ? isChildAccountUserData(
             (await tx.get(db.collection("users").doc(userId))).data() as
               | Record<string, unknown>
@@ -823,6 +824,10 @@ export async function resolveGameplayAppendTransaction(
         rejPayload[PK.xpDayKey] =
           normalizeXpDayKey(incomingPayload[PK.xpDayKey]) ??
           utcDayKeyFromUnixSeconds(event.timestamp);
+        // The hour travels with the device's day only: never beside a day the server worked out.
+        if (incomingPayload[PK.xpLocalHour] && normalizeXpDayKey(incomingPayload[PK.xpDayKey])) {
+          rejPayload[PK.xpLocalHour] = incomingPayload[PK.xpLocalHour];
+        }
         rejPayload[PK.gameMode] = gameMode;
         rejPayload[PK.participantCount] = String(participants.length);
 

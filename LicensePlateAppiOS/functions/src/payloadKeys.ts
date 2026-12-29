@@ -17,6 +17,8 @@
  * handed into a document every trip member can read.
  */
 
+import { normalizeXpLocalHour } from "./xpDayKey";
+
 /* ------------------------------------------------------------------ *
  * Event kinds (wire strings — mirror `TripActivityEventKind`)
  * ------------------------------------------------------------------ */
@@ -66,6 +68,12 @@ export const PK = {
   supersededRegionFoundEventId: "supersededRegionFoundEventId",
   /** Optional client calendar day `YYYY-MM-DD` for first-find-of-day XP (local device calendar). */
   xpDayKey: "xpDayKey",
+  /**
+   * The phone's local hour at the find, `"0"`..`"23"`, for the time-of-day achievements. Never
+   * kept for a child (`sanitizeIncomingEventPayload`): with the event's own time it tells the
+   * phone's time zone.
+   */
+  xpLocalHour: "xpLocalHour",
   /**
    * FR-28h: server-stamped `"true"` on a `region_found` accepted into an already-ended
    * game (offline/consent replay). SERVER-SET ONLY — any client-supplied value is
@@ -154,6 +162,7 @@ export const PAYLOAD_ALLOWLIST_BY_EVENT_KIND: Readonly<Record<string, readonly s
     PK.inputMethod,
     PK.discoveryEventId,
     PK.xpDayKey,
+    PK.xpLocalHour,
     ...COARSE_LOCATION_PAYLOAD_KEYS,
   ],
   [KIND_REGION_REMOVED]: [PK.regionId, PK.gameInstanceId, PK.removedDiscoveryEventId],
@@ -216,6 +225,11 @@ export function payloadCarriesCoarseLocation(payload: Record<string, string>): b
   return COARSE_LOCATION_PAYLOAD_KEYS.some((key) => payload[key] !== undefined);
 }
 
+/** True when the payload carries a key a child's event may not keep (gates the actor read). */
+export function payloadNeedsActorChildCheck(payload: Record<string, string>): boolean {
+  return payloadCarriesCoarseLocation(payload) || payload[PK.xpLocalHour] !== undefined;
+}
+
 export interface SanitizeIncomingPayloadInput {
   kind: string;
   payload: Record<string, string>;
@@ -233,6 +247,10 @@ export interface SanitizeIncomingPayloadInput {
  *     client should never have sent them; the server stops taking that on trust), and for
  *     everyone else validated numeric and re-rounded to 3 decimals server-side. Altitude
  *     and horizontal/vertical accuracy are not on any allowlist, so they drop with (2).
+ *  4. `xpLocalHour`: dropped when malformed, and STRIPPED when the actor is a child. Owner
+ *     2026-12-29: a child's time of day stays on the phone until the Privacy Policy and the
+ *     parent's notice name it. Lifting that is the `actorIsChild` test below and the same one
+ *     in `refusedLateFindXp.ts`.
  */
 export function sanitizeIncomingEventPayload(
   input: SanitizeIncomingPayloadInput
@@ -247,6 +265,9 @@ export function sanitizeIncomingEventPayload(
       const normalized = normalizeCoarseLocationValue(key, value);
       if (normalized === null) continue;
       out[key] = normalized;
+      continue;
+    }
+    if (key === PK.xpLocalHour && (input.actorIsChild || normalizeXpLocalHour(value) === null)) {
       continue;
     }
     out[key] = value;

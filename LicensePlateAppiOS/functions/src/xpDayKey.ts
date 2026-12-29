@@ -27,3 +27,12 @@ export function utcDayKeyFromUnixSeconds(seconds: number): string {
   const day = String(d.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+/**
+ * The phone's local hour at the find, `"0"`..`"23"` without a leading zero, stamped by the DEVICE
+ * next to the day key. `null` for absent or malformed: there is no server fallback.
+ */
+export function normalizeXpLocalHour(raw: string | undefined | null): string | null {
+  if (!raw || !/^(\d|1\d|2[0-3])$/.test(raw)) return null;
+  return raw;
+}
