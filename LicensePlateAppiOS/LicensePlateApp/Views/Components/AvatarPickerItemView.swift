@@ -43,7 +43,7 @@ struct AvatarPickerItemView: View {
                         .minimumScaleFactor(0.8)
                     CardRarityLine(rarity: item.rarity, stateText: isSelected ? "Selected".localized : nil)
                     // Grayed on a locked card, like the avatar above it and the license screen's tag.
-                    UnlockSourceTag(item.unlockSource)
+                    UnlockSourceTag(item.unlockSource, label: item.sourceLabel)
                         .saturation(item.isUnlocked ? 1 : 0)
                         .opacity(item.isUnlocked ? 1 : 0.5)
                 }
@@ -59,7 +59,7 @@ struct AvatarPickerItemView: View {
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(item.displayName), \(item.rarity.title), \(item.unlockSource.localizedLabel)")
+        .accessibilityLabel("\(item.displayName), \(item.rarity.title), \(item.lockLabel)")
         .accessibilityValue(
             item.isUnlocked
                 ? (isSelected ? "Selected".localized : "Unlocked".localized)
@@ -75,9 +75,10 @@ struct AvatarPickerItemView: View {
             VStack(spacing: 4) {
                 Image(systemName: item.unlockSource.lockIconName)
                     .font(.system(size: 16, weight: .bold))
-                Text(item.unlockSource.localizedLabel)
+                Text(item.lockLabel)
                     .font(.caption2.weight(.semibold))
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(item.lockText == nil ? 2 : 3).minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white)
             .padding(6)
@@ -111,6 +112,14 @@ struct AvatarPickerItemView: View {
 
 #Preview("Unlocked founder") {
     let item = AvatarDisplayItem(from: AvatarCatalog.founderAvatars[0], isUnlocked: true)
+    return AvatarPickerItemView(item: item, isSelected: false, onTap: {})
+        .frame(width: 170)
+        .padding()
+}
+
+#Preview("Locked - rank reward") {
+    let avatar = AvatarItem(id: "raccoon", displayName: "Navigator Raccoon", unlockSource: .progression, rarity: .epic)
+    let item = AvatarDisplayItem(from: avatar, isUnlocked: false, lockText: .previewRank)
     return AvatarPickerItemView(item: item, isSelected: false, onTap: {})
         .frame(width: 170)
         .padding()

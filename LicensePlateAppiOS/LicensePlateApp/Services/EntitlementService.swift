@@ -164,6 +164,8 @@ final class EntitlementService: ObservableObject {
             return entitlement.hasTag("seasonal")
         case .specialPromotion:
             return entitlement.hasTag("specialPromotion")
+        case .progression:
+            return false   // no account rule: only `ProgressionItemGrants` gives it
         }
     }
 }

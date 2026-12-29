@@ -158,6 +158,45 @@ struct AchievementProgressPersistenceTests {
         #expect(merged["trips_10"]?.unlockedDate == nil)
     }
 
+    /// Earned is sticky: the Royale achievement after the plan ended keeps its state and its item.
+    @MainActor @Test func aSavedRecordKeepsAnAchievementAndItsItem() throws {
+        var catalog = ProgressionCatalog.bundledFile
+        let index = try #require(catalog.achievements.firstIndex { $0.id == "royale" })
+        let item = ProgressionCatalogItemRef(kind: .licenseStyle, id: "carbon")
+        catalog.rankLadder.ranks.indices.forEach { catalog.rankLadder.ranks[$0].unlocks = [] }
+        catalog.achievements[index].item = item
+        catalog.achievements[index].secret = true
+
+        let computed = ["royale": AchievementStatus(), "family": AchievementStatus()]
+        let records = [
+            "royale": UserAchievementRecord(
+                userId: "u1",
+                achievementId: "royale",
+                unlockedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                lastProgress: 1,
+                isBackfilled: false,
+                storedXpReward: nil
+            )
+        ]
+        // The record may be the local row or the server's.
+        let none: [String: UserAchievementRecord] = [:]
+        for (local, remote) in [(records, none), (none, records)] {
+            let merged = AchievementProgressPersistence.applyPersistedRecords(
+                statuses: computed, local: local, remote: remote
+            )
+            #expect(merged["royale"]?.isUnlocked == true)
+            #expect(merged["royale"]?.isUnlockedByRecordOnly == true)
+            #expect(merged["family"]?.isUnlocked == false)
+
+            let earned = AchievementProgressPersistence.earnedIds(statuses: merged, local: local, remote: remote)
+            #expect(earned == ["royale"])
+            #expect(catalog.listedAchievements(earnedIds: earned).contains { $0.id == "royale" })
+
+            let grants = ProgressionItemGrants(catalog: catalog, rankLevel: 1, earnedAchievementIds: earned)
+            #expect(LicenseCosmeticStore.computeOwnedIDs(grants: grants, isUnlocked: { _ in false }).contains("carbon"))
+        }
+    }
+
     @Test func applyPersistedRecordsPrefersRemoteUnlockDate() {
         let computed: [String: AchievementStatus] = [
             "first_win": AchievementStatus(isUnlocked: true, progress: 1)

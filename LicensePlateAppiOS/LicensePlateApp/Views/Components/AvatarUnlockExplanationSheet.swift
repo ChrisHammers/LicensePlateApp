@@ -12,6 +12,8 @@ struct AvatarUnlockSheetPayload: Identifiable, Equatable {
     let id = UUID()
     let unlockSource: AvatarUnlockSource
     let avatarName: String
+    /// Set for an avatar earned through a rank or an achievement.
+    var lockText: ProgressionItemLockText? = nil
 }
 
 struct AvatarUnlockExplanationSheet: View {
@@ -25,6 +27,8 @@ struct AvatarUnlockExplanationSheet: View {
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
     /// Called by "Create Account" when `offer == .createAccount`.
     var onCreateAccount: (() -> Void)? = nil
+    /// What to do for a `.progression` avatar.
+    var lockText: ProgressionItemLockText? = nil
 
     private var title: String {
         switch unlockSource {
@@ -39,6 +43,7 @@ struct AvatarUnlockExplanationSheet: View {
         case .achievement: return "Achievement unlock".localized
         case .seasonal: return "Seasonal unlock".localized
         case .specialPromotion: return "Special promotion".localized
+        case .progression: return (lockText ?? .unavailable).instruction
         }
     }
 
@@ -54,6 +59,7 @@ struct AvatarUnlockExplanationSheet: View {
         case .achievement: return "This avatar unlocks by completing an achievement.".localized
         case .seasonal, .specialPromotion: return "This avatar is available through a limited-time offer.".localized
         case .guest: return "This avatar is available to everyone.".localized
+        case .progression: return (lockText ?? .unavailable).message
         }
     }
     
@@ -63,7 +69,7 @@ struct AvatarUnlockExplanationSheet: View {
                 Text(avatarName)
                     .font(.system(.title3, design: .rounded))
                     .fontWeight(.bold)
-                AvatarLockOverlayView(unlockSource: unlockSource, style: .detailed)
+                AvatarLockOverlayView(unlockSource: unlockSource, style: .detailed, label: lockText?.label)
                 Text(title)
                     .font(.system(.title2, design: .rounded))
                     .fontWeight(.semibold)
@@ -144,6 +150,8 @@ struct AvatarUnlockPopupView: View {
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
     /// Called by "Create Account" when `offer == .createAccount`.
     var onCreateAccount: (() -> Void)? = nil
+    /// What to do for a `.progression` avatar.
+    var lockText: ProgressionItemLockText? = nil
 
     private var title: String {
         switch unlockSource {
@@ -158,6 +166,7 @@ struct AvatarUnlockPopupView: View {
         case .achievement: return "Achievement unlock".localized
         case .seasonal: return "Seasonal unlock".localized
         case .specialPromotion: return "Special promotion".localized
+        case .progression: return (lockText ?? .unavailable).instruction
         }
     }
 
@@ -173,6 +182,7 @@ struct AvatarUnlockPopupView: View {
         case .achievement: return "This avatar unlocks by completing an achievement.".localized
         case .seasonal, .specialPromotion: return "This avatar is available through a limited-time offer.".localized
         case .guest: return "This avatar is available to everyone.".localized
+        case .progression: return (lockText ?? .unavailable).message
         }
     }
 
@@ -186,7 +196,7 @@ struct AvatarUnlockPopupView: View {
                 Text(avatarName)
                     .font(.system(.headline, design: .rounded))
                     .fontWeight(.bold)
-                AvatarLockOverlayView(unlockSource: unlockSource, style: .detailed)
+                AvatarLockOverlayView(unlockSource: unlockSource, style: .detailed, label: lockText?.label)
                 Text(title)
                     .font(.system(.subheadline, design: .rounded))
                     .fontWeight(.semibold)
@@ -301,6 +311,16 @@ struct UnlockPopupButtonRow<Content: View>: View {
     }
 }
 
+extension ProgressionItemLockText {
+    /// Previews only: the shipped catalog's Carbon Edition reward.
+    static var previewRank: ProgressionItemLockText {
+        ProgressionItemGrants(
+            catalog: ProgressionCatalogProvider.shared.current, rankLevel: 1, earnedAchievementIds: []
+        )
+        .lockText(for: ProgressionCatalogItemRef(kind: .licenseStyle, id: "carbon"))
+    }
+}
+
 #Preview("Popup - Gold") {
     ZStack {
         Color.gray.opacity(0.3).ignoresSafeArea()
@@ -353,6 +373,19 @@ struct UnlockPopupButtonRow<Content: View>: View {
         )
     }
     .dynamicTypeSize(.accessibility3)
+}
+
+#Preview("Popup - Rank reward (explain only)") {
+    ZStack {
+        Color.gray.opacity(0.3).ignoresSafeArea()
+        AvatarUnlockPopupView(
+            unlockSource: .progression,
+            avatarName: "Scout Fox",
+            onDismiss: {},
+            offer: .explainOnly,
+            lockText: .previewRank
+        )
+    }
 }
 
 #Preview("Popup - Founder (explain only)") {

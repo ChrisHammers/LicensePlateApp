@@ -33,6 +33,7 @@ extension AvatarUnlockSource {
         case .achievement: return .teal
         case .seasonal: return .cyan
         case .specialPromotion: return .pink
+        case .progression: return .indigo   // as the rank license styles
         }
     }
 
@@ -49,6 +50,7 @@ extension AvatarUnlockSource {
         case .achievement: return "Achievement".localized
         case .seasonal: return "Season".localized
         case .specialPromotion: return "Promo".localized
+        case .progression: return "Reward".localized
         }
     }
 
@@ -144,8 +146,9 @@ struct CardRarityLine: View {
 }
 
 extension UnlockSourceTag {
-    init(_ source: AvatarUnlockSource) {
-        self.init(label: source.localizedLabel, systemImage: source.lockIconName,
+    /// `label` replaces the source's own name, e.g. "Rank 5" for a progression avatar.
+    init(_ source: AvatarUnlockSource, label: String? = nil) {
+        self.init(label: label ?? source.localizedLabel, systemImage: source.lockIconName,
                   tint: source.tint, glyph: source.badgeGlyph)
     }
 }
@@ -154,9 +157,13 @@ struct AvatarLockOverlayView: View {
     let unlockSource: AvatarUnlockSource
     let size: CGFloat
     let style: AvatarLockBadgeStyle
+    /// Replaces the source's own name in the `.detailed` capsule.
+    let label: String?
     
-    init(unlockSource: AvatarUnlockSource, size: CGFloat = 24, style: AvatarLockBadgeStyle = .overlay) {
+    init(unlockSource: AvatarUnlockSource, size: CGFloat = 24, style: AvatarLockBadgeStyle = .overlay,
+         label: String? = nil) {
         self.unlockSource = unlockSource
+        self.label = label
         self.size = size
         self.style = style
     }
@@ -177,7 +184,7 @@ struct AvatarLockOverlayView: View {
             HStack(spacing: 6) {
                 Image(systemName: unlockSource.lockIconName)
                     .accessibilityHidden(true)   // VoiceOver read the star as "Favorite"; the text names the group
-                Text(unlockSource.localizedLabel)
+                Text(label ?? unlockSource.localizedLabel)
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(unlockSource.badgeGlyph)

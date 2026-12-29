@@ -16,6 +16,9 @@ final class AchievementProgressViewModel: ObservableObject {
     @Published private(set) var totalXp: Int = 0
     @Published private(set) var achievementsEnabled: Bool = true
     @Published private(set) var rankProgressionEnabled: Bool = true
+    /// The catalog items this player's rank and earned achievements give, from the same refresh as
+    /// `totalXp` and `statuses`. The one live value for every screen that locks or unlocks items.
+    @Published private(set) var itemGrants: ProgressionItemGrants = .empty
 
     private let user: AppUser
     private let catalogProvider: ProgressionCatalogProviding
@@ -142,9 +145,21 @@ final class AchievementProgressViewModel: ObservableObject {
             local: local,
             remote: remote
         )
-        achievements = ProgressionCatalogProjection.listedAchievements(
-            from: catalog,
-            earnedIds: Set(statuses.filter { $0.value.isUnlocked }.keys)
+        let earnedIds = AchievementProgressPersistence.earnedIds(
+            statuses: statuses,
+            local: local,
+            remote: remote
         )
+        achievements = ProgressionCatalogProjection.listedAchievements(from: catalog, earnedIds: earnedIds)
+
+        let grants = ProgressionItemGrants(
+            catalog: catalog,
+            rankLevel: rankLadder.currentRank(xp: totalXp).level,
+            earnedAchievementIds: earnedIds,
+            isProgressionKnown: xpProgressViewModel.serverConfirmedUserId == userId
+                && userAchievementRemoteRepository.boundUserId == userId
+                && userAchievementRemoteRepository.hasReceivedServerSnapshot
+        )
+        if grants != itemGrants { itemGrants = grants }
     }
 }

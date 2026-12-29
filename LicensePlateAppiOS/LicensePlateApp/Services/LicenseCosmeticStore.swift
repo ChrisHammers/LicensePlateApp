@@ -17,6 +17,9 @@ final class LicenseCosmeticStore: ObservableObject {
     @Published private(set) var equippedID: String = LicenseCosmetic.catalog[0].id
     @Published private(set) var ownedIDs: Set<String> = [LicenseCosmetic.catalog[0].id]
 
+    /// How to earn each rank style, from the progression catalog; other styles have no entry.
+    @Published private(set) var lockTexts: [String: ProgressionItemLockText] = [:]
+
     private var userId: String?
     private weak var boundUser: AppUser?
     private let defaults = UserDefaults.standard
@@ -26,12 +29,13 @@ final class LicenseCosmeticStore: ObservableObject {
     /// Bind store to the signed-in user, hydrate equipped id from AppUser, and recompute ownership.
     /// Account styles (sign up, Gold, Royale, family, founder) follow the same rule as avatars
     /// of that source (`EntitlementService.isUnlocked(source:entitlement:)`).
-    func configure(user: AppUser, rankLevel: Int) {
+    /// `grants`: what the player's rank and achievements give (`AchievementProgressViewModel.itemGrants`).
+    func configure(user: AppUser, grants: ProgressionItemGrants) {
         let entitlements = EntitlementService.shared
         let state = entitlements.entitlementState(for: user)
         configure(
             user: user,
-            rankLevel: rankLevel,
+            grants: grants,
             isUnlocked: { entitlements.isUnlocked(source: $0, entitlement: state) },
             entitlementsKnown: entitlements.hasLoadedEntitlementTags(for: user)
         )
@@ -39,22 +43,24 @@ final class LicenseCosmeticStore: ObservableObject {
 
     /// `isUnlocked`: the account rule per source. `entitlementsKnown`: this session has read the
     /// user's tags. Until it has, an account style already on the user stays theirs, so a slow
-    /// profile read never swaps a founder's (or member's) license back to Standard.
+    /// profile read never swaps a founder's (or member's) license back to Standard. A style the
+    /// progression catalog names is kept the same way until `grants.isProgressionKnown`.
     func configure(
         user: AppUser,
-        rankLevel: Int,
+        grants: ProgressionItemGrants,
         isUnlocked: (AvatarUnlockSource) -> Bool,
         entitlementsKnown: Bool
     ) {
-        let normalizedRank = max(1, rankLevel)
         let userChanged = self.userId != user.id
         self.userId = user.id
         self.boundUser = user
-        var owned = Self.computeOwnedIDs(rankLevel: normalizedRank, isUnlocked: isUnlocked)
-        if !entitlementsKnown, let current = user.equippedLicenseCosmeticId, Self.isAccountStyle(current) {
+        var owned = Self.computeOwnedIDs(grants: grants, isUnlocked: isUnlocked)
+        if let current = user.equippedLicenseCosmeticId,
+           (!entitlementsKnown && Self.isAccountStyle(current)) || grants.keepsEquipped(Self.itemRef(current)) {
             owned.insert(current)
         }
         ownedIDs = owned
+        lockTexts = Self.lockTexts(grants: grants)
         if userChanged {
             equippedID = resolveEquippedID(for: user)
         } else if let current = user.equippedLicenseCosmeticId, ownedIDs.contains(current) {
@@ -104,17 +110,41 @@ final class LicenseCosmeticStore: ObservableObject {
 
     // MARK: - Ownership
 
-    /// Starter, rank and season styles: tryout ownership — all owned so the wallet is
-    /// exercisable (`rankLevel` is reserved for the eventual progression-gated path).
-    /// Account styles (`UnlockSource.membership`): owned only when the account rule says so.
-    static func computeOwnedIDs(rankLevel: Int, isUnlocked: (AvatarUnlockSource) -> Bool) -> Set<String> {
-        _ = rankLevel
+    /// Starter and season styles are everyone's. Account styles (`UnlockSource.membership`) follow
+    /// the account rule. Rank styles have no rule of their own. On top of that, any style is owned
+    /// once the progression catalog grants it.
+    static func computeOwnedIDs(
+        grants: ProgressionItemGrants,
+        isUnlocked: (AvatarUnlockSource) -> Bool
+    ) -> Set<String> {
         var owned: Set<String> = []
         for cosmetic in LicenseCosmetic.catalog {
-            if let membership = cosmetic.source.membership, !isUnlocked(membership) { continue }
-            owned.insert(cosmetic.id)
+            let unlockedByAccount: Bool
+            if case .rankUp = cosmetic.source {
+                unlockedByAccount = false
+            } else if let membership = cosmetic.source.membership {
+                unlockedByAccount = isUnlocked(membership)
+            } else {
+                unlockedByAccount = true
+            }
+            if grants.owns(itemRef(cosmetic.id), unlockedByAccount: unlockedByAccount) {
+                owned.insert(cosmetic.id)
+            }
         }
         return owned
+    }
+
+    private static func itemRef(_ id: String) -> ProgressionCatalogItemRef {
+        ProgressionCatalogItemRef(kind: .licenseStyle, id: id)
+    }
+
+    private static func lockTexts(grants: ProgressionItemGrants) -> [String: ProgressionItemLockText] {
+        var texts: [String: ProgressionItemLockText] = [:]
+        for cosmetic in LicenseCosmetic.catalog {
+            guard case .rankUp = cosmetic.source else { continue }
+            texts[cosmetic.id] = grants.lockText(for: itemRef(cosmetic.id))
+        }
+        return texts
     }
 
     /// Whether `id` names a style that needs an account source (sign up, Gold, Royale, family, founder).

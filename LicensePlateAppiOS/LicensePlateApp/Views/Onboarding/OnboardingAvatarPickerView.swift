@@ -46,7 +46,7 @@ struct OnboardingAvatarPickerView: View {
                         ),
                         onLockedTap: { item, source in
                             AnalyticsService.shared.log(.avatarLockedTapped(avatarId: item.id, unlockSource: source.rawValue))
-                            unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName)
+                            unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName, lockText: item.lockText)
                         }
                     )
                 }
@@ -95,7 +95,8 @@ struct OnboardingAvatarPickerView: View {
                     onCreateAccount: {
                         unlockSheetPayload = nil
                         showCreateAccountSheet = true
-                    }
+                    },
+                    lockText: payload.lockText
                 )
             }
         }

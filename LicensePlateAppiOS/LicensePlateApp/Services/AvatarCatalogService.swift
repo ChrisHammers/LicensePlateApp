@@ -18,8 +18,15 @@ struct AvatarDisplayItem: Identifiable, Equatable {
     let unlockSource: AvatarUnlockSource
     let rarity: LicenseRarity
     let isUnlocked: Bool
+    /// How to earn an avatar of the `.progression` source; nil for the account sources.
+    let lockText: ProgressionItemLockText?
+
+    /// Where the avatar comes from, short: "Founder", "Rank 5".
+    var sourceLabel: String { lockText?.label ?? unlockSource.localizedLabel }
+    /// The words on the lock and in VoiceOver: what to do while it is locked, else `sourceLabel`.
+    var lockLabel: String { isUnlocked ? sourceLabel : (lockText?.instruction ?? sourceLabel) }
     
-    init(from item: AvatarItem, isUnlocked: Bool) {
+    init(from item: AvatarItem, isUnlocked: Bool, lockText: ProgressionItemLockText? = nil) {
         self.id = item.id
         self.displayName = item.localizedDisplayName
         self.assetName = item.assetName
@@ -27,6 +34,7 @@ struct AvatarDisplayItem: Identifiable, Equatable {
         self.unlockSource = item.unlockSource
         self.rarity = item.rarity
         self.isUnlocked = isUnlocked
+        self.lockText = lockText
     }
 }
 
@@ -56,12 +64,24 @@ final class AvatarCatalogService: ObservableObject {
         AvatarCatalog.avatar(byId: id)
     }
     
-    /// Display items for picker with unlock state for given user
-    func displayItems(for user: AppUser?) -> [AvatarDisplayItem] {
+    /// Display items for picker with unlock state for given user: the account rule of the avatar's
+    /// source, or a grant from the progression catalog.
+    func displayItems(
+        for user: AppUser?,
+        grants: ProgressionItemGrants,
+        avatars: [AvatarItem] = AvatarCatalog.allAvatars
+    ) -> [AvatarDisplayItem] {
         let entitlement = user.map { entitlementService.entitlementState(for: $0) } ?? EntitlementState(userTier: .guest, familyId: nil, wasEverInFamily: false, familyRole: nil, tags: [], creatorTierForFamily: nil)
-        return AvatarCatalog.allAvatars.map { item in
-            let unlocked = entitlementService.isUnlocked(avatar: item, entitlement: entitlement)
-            return AvatarDisplayItem(from: item, isUnlocked: unlocked)
+        return avatars.map { item in
+            let ref = ProgressionCatalogItemRef(kind: .avatar, id: item.id)
+            return AvatarDisplayItem(
+                from: item,
+                isUnlocked: grants.owns(
+                    ref,
+                    unlockedByAccount: entitlementService.isUnlocked(avatar: item, entitlement: entitlement)
+                ),
+                lockText: item.unlockSource == .progression ? grants.lockText(for: ref) : nil
+            )
         }
     }
     

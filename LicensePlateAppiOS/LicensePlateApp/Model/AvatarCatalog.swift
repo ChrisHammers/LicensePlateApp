@@ -31,6 +31,8 @@ enum AvatarUnlockSource: String, Codable, CaseIterable {
     case achievement
     case seasonal
     case specialPromotion
+    /// Earned through a rank or an achievement that names the avatar in the progression catalog.
+    case progression
     
     var lockIconName: String {
         switch self {
@@ -45,6 +47,7 @@ enum AvatarUnlockSource: String, Codable, CaseIterable {
         case .achievement: return "rosette"
         case .seasonal: return "leaf"
         case .specialPromotion: return "tag"
+        case .progression: return "chevron.up.circle.fill"
         }
     }
     
@@ -61,6 +64,7 @@ enum AvatarUnlockSource: String, Codable, CaseIterable {
         case .achievement: return 8
         case .seasonal: return 9
         case .specialPromotion: return 10
+        case .progression: return 11
         }
     }
 }

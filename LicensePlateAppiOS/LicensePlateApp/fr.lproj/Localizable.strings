@@ -619,7 +619,13 @@
 "Choose an explorers license skin" = "Choisir un style de permis d'explorateur";
 "Explorers license styles" = "Styles de permis d'explorateur";
 "Avatars" = "Avatars";
-"Reach rank %d to unlock" = "Atteignez le rang %d pour débloquer";
+"Reach Rank %d: %@" = "Atteignez le rang %d : %@";
+"Earn the achievement %@" = "Obtenez le jalon %@";
+"Earn a secret achievement" = "Obtenez un jalon secret";
+"Keep playing to discover it." = "Continuez à jouer pour le découvrir.";
+"Not available yet" = "Pas encore disponible";
+"There is no way to earn this yet." = "Il n'y a pas encore de façon de l'obtenir.";
+"Reward" = "Récompense";
 "Earn XP on your trips to rank up." = "Gagnez des XP pendant vos voyages pour monter de rang.";
 "This style comes with the %@ season." = "Ce style vient avec la saison %@.";
 "This style is for our founding members." = "Ce style est réservé à nos membres fondateurs.";

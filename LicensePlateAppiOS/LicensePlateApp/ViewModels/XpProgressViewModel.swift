@@ -25,6 +25,10 @@ final class XpProgressViewModel: ObservableObject {
     /// from the same ledger rows and server snapshot as `displayedTotalXp`, so it moves with the XP.
     @Published private(set) var foundRegionCount: Int = 0
 
+    /// The uid whose server XP `displayedTotalXp` already includes; nil until the server answered
+    /// (a cached or missing document alone does not count). Set in the same `refresh()`.
+    @Published private(set) var serverConfirmedUserId: String?
+
     var isUsingLocalFallback: Bool {
         UserProgressionRepository.shared.snapshot == nil
     }
@@ -34,6 +38,7 @@ final class XpProgressViewModel: ObservableObject {
     private let snapshotProvider: () -> Int?
     private let verifiedProvider: () -> (verified: Int?, matchesServerTotal: Bool)
     private let appliedScopeKeysProvider: () -> Set<String>
+    private let serverConfirmedUserIdProvider: () -> String?
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -42,6 +47,7 @@ final class XpProgressViewModel: ObservableObject {
         snapshotProvider: (() -> Int?)? = nil,
         verifiedProvider: (() -> (verified: Int?, matchesServerTotal: Bool))? = nil,
         appliedScopeKeysProvider: (() -> Set<String>)? = nil,
+        serverConfirmedUserIdProvider: (() -> String?)? = nil,
         wiresLiveUpdates: Bool = true
     ) {
         self.userId = userId
@@ -49,6 +55,10 @@ final class XpProgressViewModel: ObservableObject {
         self.snapshotProvider = snapshotProvider ?? { UserProgressionRepository.shared.snapshot?.totalXp }
         self.appliedScopeKeysProvider = appliedScopeKeysProvider ?? {
             UserProgressionRepository.shared.snapshot?.appliedProgressionScopeKeys ?? []
+        }
+        self.serverConfirmedUserIdProvider = serverConfirmedUserIdProvider ?? {
+            let repo = UserProgressionRepository.shared
+            return repo.hasReceivedServerSnapshot ? repo.boundUserId : nil
         }
         self.verifiedProvider = verifiedProvider ?? {
             let repo = XpGrantRemoteRepository.shared
@@ -109,6 +119,7 @@ final class XpProgressViewModel: ObservableObject {
         )
         ledgerProvisionalPending = totals.openProvisionalXp
         displayedTotalXp = totals.displayedTotalXp
+        serverConfirmedUserId = serverConfirmedUserIdProvider()
         foundRegionCount = LifetimeFoundRegions.regionIds(
             userId: userId,
             ledgerEvents: events,

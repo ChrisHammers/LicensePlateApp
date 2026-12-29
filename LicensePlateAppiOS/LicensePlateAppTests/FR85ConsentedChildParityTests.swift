@@ -239,7 +239,7 @@ struct FR85ConsentedChildParityTests {
         #expect(resolved.effectiveTier == .signedUp)
 
         let catalog = AvatarCatalogService(entitlementService: service)
-        let items = catalog.displayItems(for: child)
+        let items = catalog.displayItems(for: child, grants: .empty)
         let signedUp = items.filter { $0.unlockSource == .signedUp }
         #expect(!signedUp.isEmpty)
         #expect(signedUp.allSatisfy { $0.isUnlocked })
@@ -272,7 +272,7 @@ struct FR85ConsentedChildParityTests {
         #expect(resolved.effectiveTier == .guest)
         let catalog = AvatarCatalogService(entitlementService: service)
         #expect(
-            catalog.displayItems(for: stranger)
+            catalog.displayItems(for: stranger, grants: .empty)
                 .filter { $0.unlockSource == .signedUp }
                 .allSatisfy { !$0.isUnlocked }
         )

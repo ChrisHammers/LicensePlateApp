@@ -630,7 +630,13 @@
 "Choose an explorers license skin" = "Choose an explorers license skin";
 "Explorers license styles" = "Explorers license styles";
 "Avatars" = "Avatars";
-"Reach rank %d to unlock" = "Reach rank %d to unlock";
+"Reach Rank %d: %@" = "Reach Rank %d: %@";
+"Earn the achievement %@" = "Earn the milestone %@";
+"Earn a secret achievement" = "Earn a secret milestone";
+"Keep playing to discover it." = "Keep playing to discover it.";
+"Not available yet" = "Not available yet";
+"There is no way to earn this yet." = "There is no way to earn this yet.";
+"Reward" = "Reward";
 "Earn XP on your trips to rank up." = "Earn XP on your trips to rank up.";
 "This style comes with the %@ season." = "This style comes with the %@ season.";
 "This style is for our founding members." = "This style is for our founding members.";

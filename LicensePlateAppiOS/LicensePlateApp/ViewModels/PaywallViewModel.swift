@@ -124,6 +124,8 @@ final class PaywallViewModel: ObservableObject {
         case .achievement: return "Achievement unlock".localized
         case .seasonal: return "Seasonal unlock".localized
         case .specialPromotion: return "Special promotion".localized
+        // Not for sale (`LockedItemOfferPolicy` only explains it), so the paywall never opens for it.
+        case .progression: return "Upgrade to Premium".localized
         }
     }
 
@@ -157,6 +159,7 @@ final class PaywallViewModel: ObservableObject {
         case .achievement: return "This avatar unlocks by completing an achievement.".localized
         case .seasonal, .specialPromotion: return "This avatar is available through a limited-time offer.".localized
         case .guest: return "This avatar is available to everyone.".localized
+        case .progression: return "Get more from RoadTrip Royale with premium features.".localized
         }
     }
 

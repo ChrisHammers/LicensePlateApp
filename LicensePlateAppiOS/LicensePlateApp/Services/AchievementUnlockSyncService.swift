@@ -166,7 +166,8 @@ final class AchievementUnlockSyncService {
         statuses: [String: AchievementStatus]
     ) async {
         let candidates = statuses.compactMap { id, status -> AchievementUnlockSyncCandidate? in
-            guard status.isUnlocked else { return nil }
+            // The server evaluates again and would refuse one that only a saved record keeps unlocked.
+            guard status.isUnlocked, !status.isUnlockedByRecordOnly else { return nil }
             return AchievementUnlockSyncCandidate(achievementId: id, lastProgress: status.progress)
         }
         await syncUnlocks(user: user, entitlement: entitlement, candidates: candidates)

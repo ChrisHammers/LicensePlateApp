@@ -2,7 +2,8 @@
 //  AchievementProgressPersistence.swift
 //  LicensePlateApp
 //
-//  Merges resolver output with locally persisted unlock rows.
+//  Merges resolver output with saved unlock records (local rows and the server's).
+//  Earned is sticky: a saved record keeps an achievement unlocked whatever the evaluator says today.
 //
 
 import Foundation
@@ -38,7 +39,11 @@ enum AchievementProgressPersistence {
         guard !persisted.isEmpty else { return statuses }
         var merged = statuses
         for (id, var status) in merged {
-            guard status.isUnlocked, let record = persisted[id] else { continue }
+            guard let record = persisted[id] else { continue }
+            if !status.isUnlocked {
+                status.isUnlocked = true
+                status.isUnlockedByRecordOnly = true
+            }
             status.progress = max(status.progress, record.lastProgress)
             if !record.isBackfilled {
                 status.unlockedDate = record.unlockedAt
@@ -46,6 +51,17 @@ enum AchievementProgressPersistence {
             merged[id] = status
         }
         return merged
+    }
+
+    /// The one answer to "which achievements has this player earned": unlocked now, or recorded
+    /// before (a record of an achievement that was switched off since then still counts).
+    static func earnedIds(
+        statuses: [String: AchievementStatus],
+        local: [String: UserAchievementRecord],
+        remote: [String: UserAchievementRecord] = [:]
+    ) -> Set<String> {
+        Set(statuses.filter { $0.value.isUnlocked }.keys)
+            .union(persistedAchievementIds(local: local, remote: remote))
     }
 
     static func persistedAchievementIds(

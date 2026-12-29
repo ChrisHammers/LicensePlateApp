@@ -360,6 +360,8 @@ struct UserProfileView: View {
 
     @StateObject private var lifetimeStatsViewModel: LifetimeStatsProfileViewModel
     @StateObject private var xpProgressViewModel: XpProgressViewModel
+    /// Rank and achievements in one place: says which avatars and license styles are earned.
+    @StateObject private var achievementProgressViewModel: AchievementProgressViewModel
     /// §3.1.1 item 26: owns Sign Out and its unsynced-play warning.
     @StateObject private var signOutViewModel: ProfileSignOutViewModel
     @ObservedObject private var entitlementService = EntitlementService.shared
@@ -493,6 +495,12 @@ struct UserProfileView: View {
         let xpProgressVM = XpProgressViewModel(userId: user.id)
         _lifetimeStatsViewModel = StateObject(wrappedValue: lifetimeStatsVM)
         _xpProgressViewModel = StateObject(wrappedValue: xpProgressVM)
+        // Built inside the autoclosure, so only the first init of this screen creates it.
+        _achievementProgressViewModel = StateObject(wrappedValue: AchievementProgressViewModel(
+            user: user,
+            lifetimeStatsViewModel: lifetimeStatsVM,
+            xpProgressViewModel: xpProgressVM
+        ))
         _signOutViewModel = StateObject(wrappedValue: ProfileSignOutViewModel(authService: authService))
     }
 
@@ -556,7 +564,7 @@ struct UserProfileView: View {
                             },
                             onCustomizeLicense: {
                                 // Re-read ownership: the founder tag may have arrived since the profile opened.
-                                licenseCosmeticStore.configure(user: user, rankLevel: gameLicense.rankLevel)
+                                licenseCosmeticStore.configure(user: user, grants: achievementProgressViewModel.itemGrants)
                                 showLicenseWalletSheet = true
                             }
                         )
@@ -1055,15 +1063,13 @@ struct UserProfileView: View {
                 Text(signOutViewModel.errorMessage ?? "")
             }
             .onAppear {
-                lifetimeStatsViewModel.onAppear()
-                xpProgressViewModel.refresh()
-                licenseCosmeticStore.configure(
-                    user: user,
-                    rankLevel: gameLicense.rankLevel
-                )
+                // Refreshes the shared lifetime stats and XP view models too.
+                achievementProgressViewModel.onAppear()
+                licenseCosmeticStore.configure(user: user, grants: achievementProgressViewModel.itemGrants)
             }
-            .onChange(of: gameLicense.rankLevel) { _, newLevel in
-                licenseCosmeticStore.configure(user: user, rankLevel: newLevel)
+            // A rank-up, an earned achievement, or the server's first answer.
+            .onChange(of: achievementProgressViewModel.itemGrants) { _, grants in
+                licenseCosmeticStore.configure(user: user, grants: grants)
             }
             .onChange(of: user.userName) { oldValue, newValue in
                 currentUserName = newValue
@@ -1089,6 +1095,7 @@ struct UserProfileView: View {
                 ProfileAvatarPickerSheet(
                     user: user,
                     authService: authService,
+                    grants: achievementProgressViewModel.itemGrants,
                     onSave: {
                         try? modelContext.save()
                         syncProfileToFirestoreIfNeeded()
@@ -1104,6 +1111,7 @@ struct UserProfileView: View {
                     user: user,
                     authService: authService,
                     store: licenseCosmeticStore,
+                    grants: achievementProgressViewModel.itemGrants,
                     onSave: {
                         licenseCosmeticStore.applyEquippedIDToBoundUser()
                         try? modelContext.save()
@@ -1243,6 +1251,7 @@ struct UserProfileView: View {
 private struct ProfileAvatarPickerSheet: View {
     @Bindable var user: AppUser
     @ObservedObject var authService: FirebaseAuthService
+    let grants: ProgressionItemGrants
     let onSave: () -> Void
     let onDismiss: () -> Void
 
@@ -1256,7 +1265,7 @@ private struct ProfileAvatarPickerSheet: View {
     private let catalogService = AvatarCatalogService.shared
     
     private var displayItems: [AvatarDisplayItem] {
-        catalogService.displayItems(for: user)
+        catalogService.displayItems(for: user, grants: grants)
     }
 
     var body: some View {
@@ -1267,7 +1276,7 @@ private struct ProfileAvatarPickerSheet: View {
                         items: displayItems,
                         selectedId: $selectedId,
                         onLockedTap: { item, source in
-                            unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName)
+                            unlockSheetPayload = AvatarUnlockSheetPayload(unlockSource: source, avatarName: item.displayName, lockText: item.lockText)
                         }
                     )
                     .padding(16)
@@ -1314,7 +1323,8 @@ private struct ProfileAvatarPickerSheet: View {
                         onCreateAccount: {
                             unlockSheetPayload = nil
                             showCreateAccountSheet = true
-                        }
+                        },
+                        lockText: payload.lockText
                     )
                 }
             }
@@ -1339,6 +1349,7 @@ private struct ProfileLicenseWalletSheet: View {
     let user: AppUser
     @ObservedObject var authService: FirebaseAuthService
     @ObservedObject var store: LicenseCosmeticStore
+    let grants: ProgressionItemGrants
     let onSave: () -> Void
 
     @State private var lockedCosmetic: LicenseCosmetic?
@@ -1353,6 +1364,7 @@ private struct ProfileLicenseWalletSheet: View {
                 DriversLicenseWalletView(
                     license: license,
                     ownedIDs: store.ownedIDs,
+                    lockTexts: store.lockTexts,
                     equippedID: store.equippedIDBinding,
                     onLockedTap: { lockedCosmetic = $0 }
                 ) {
@@ -1374,7 +1386,8 @@ private struct ProfileLicenseWalletSheet: View {
                         onCreateAccount: {
                             lockedCosmetic = nil
                             showCreateAccountSheet = true
-                        }
+                        },
+                        lockText: store.lockTexts[cosmetic.id]
                     )
                 }
             }
@@ -1393,11 +1406,11 @@ private struct ProfileLicenseWalletSheet: View {
             }
             .onChange(of: showPaywallSheet) { _, showing in
                 // A purchase may have unlocked Gold / Royale styles.
-                if !showing { store.configure(user: user, rankLevel: license.rankLevel) }
+                if !showing { store.configure(user: user, grants: grants) }
             }
             .onChange(of: showCreateAccountSheet) { _, showing in
                 // A new account unlocks the sign-up styles.
-                if !showing { store.configure(user: user, rankLevel: license.rankLevel) }
+                if !showing { store.configure(user: user, grants: grants) }
             }
             .navigationTitle("Customize explorers license".localized)
             .navigationBarTitleDisplayMode(.inline)

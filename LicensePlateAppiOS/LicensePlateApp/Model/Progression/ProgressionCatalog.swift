@@ -53,7 +53,7 @@ enum ProgressionCatalogItemKind: String, Codable, CaseIterable, Sendable {
 }
 
 /// The item a rank or an achievement gives. `ProgressionItemRegistry` knows which ids exist.
-struct ProgressionCatalogItemRef: Codable, Equatable, Sendable {
+struct ProgressionCatalogItemRef: Codable, Hashable, Sendable {
     var kind: ProgressionCatalogItemKind
     var id: String
 }

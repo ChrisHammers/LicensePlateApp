@@ -12,11 +12,18 @@ import Testing
 @MainActor
 struct LicenseCosmeticStoreTests {
 
+    /// The shipped catalog's grants at a rank, with nothing earned by achievement.
+    private static func grants(rank: Int, known: Bool = true) -> ProgressionItemGrants {
+        ProgressionItemGrants(
+            catalog: .bundledFile, rankLevel: rank, earnedAchievementIds: [], isProgressionKnown: known
+        )
+    }
+
     @Test func equipWritesEquippedLicenseCosmeticIdOntoAppUser() {
         let userId = "license-cosmetic-equip-\(UUID().uuidString)"
         let user = AppUser(id: userId, userName: "Scout")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1)
+        store.configure(user: user, grants: Self.grants(rank: 1))
 
         store.equip("neon")
 
@@ -33,7 +40,7 @@ struct LicenseCosmeticStoreTests {
         UserDefaults.standard.set("neon", forKey: defaultsKey)
         let user = AppUser(id: userId, userName: "Scout", equippedLicenseCosmeticId: "midnight")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1)
+        store.configure(user: user, grants: Self.grants(rank: 19))
 
         #expect(store.equippedID == "midnight")
         #expect(user.equippedLicenseCosmeticId == "midnight")
@@ -48,7 +55,7 @@ struct LicenseCosmeticStoreTests {
         UserDefaults.standard.set("winter", forKey: defaultsKey)
         let user = AppUser(id: userId, userName: "Scout", equippedLicenseCosmeticId: nil)
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1)
+        store.configure(user: user, grants: Self.grants(rank: 1))
 
         #expect(store.equippedID == "winter")
         #expect(user.equippedLicenseCosmeticId == "winter")
@@ -70,22 +77,97 @@ struct LicenseCosmeticStoreTests {
         ]
         for (id, source) in cases {
             #expect(LicenseCosmetic.first(id).source.membership == source)
-            #expect(LicenseCosmeticStore.computeOwnedIDs(rankLevel: 1, isUnlocked: Self.only(source)).contains(id))
-            #expect(!LicenseCosmeticStore.computeOwnedIDs(rankLevel: 1, isUnlocked: Self.nothingUnlocked).contains(id))
+            #expect(LicenseCosmeticStore.computeOwnedIDs(grants: Self.grants(rank: 1), isUnlocked: Self.only(source)).contains(id))
+            #expect(!LicenseCosmeticStore.computeOwnedIDs(grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked).contains(id))
         }
     }
 
-    @Test func starterRankAndSeasonStylesStayOwnedDuringTheTryout() {
-        let owned = LicenseCosmeticStore.computeOwnedIDs(rankLevel: 1, isUnlocked: Self.nothingUnlocked)
-        let free = LicenseCosmetic.catalog.filter { $0.source.membership == nil }.map(\.id)
-        #expect(!free.isEmpty)
-        #expect(Set(free) == owned)
+    @Test func onlyStarterAndSeasonStylesAreOwnedByEveryone() {
+        let owned = LicenseCosmeticStore.computeOwnedIDs(grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked)
+        #expect(owned == ["standard", "winter", "neon"])
+    }
+
+    // MARK: Styles the progression catalog gives
+
+    @Test func rankStylesAreOwnedFromTheirCatalogRankOn() {
+        func owned(_ rank: Int) -> Set<String> {
+            LicenseCosmeticStore.computeOwnedIDs(grants: Self.grants(rank: rank), isUnlocked: Self.nothingUnlocked)
+        }
+        #expect(!owned(4).contains("carbon"))
+        #expect(owned(5).contains("carbon"))
+        #expect(owned(20).contains("carbon"))
+        #expect(!owned(18).contains("midnight"))
+        #expect(owned(19).contains("midnight"))
+    }
+
+    /// Rank styles no rank or achievement names: nobody can get them. The list is today's truth;
+    /// when it changes, a style was left out of the catalog or added to it.
+    @Test func rankStylesTheCatalogDoesNotName() {
+        let grants = Self.grants(rank: 1)
+        let unnamed = LicenseCosmetic.catalog.filter { cosmetic in
+            guard case .rankUp = cosmetic.source else { return false }
+            return grants.requirement(for: ProgressionCatalogItemRef(kind: .licenseStyle, id: cosmetic.id)) == nil
+        }
+        #expect(unnamed.map(\.id) == [])
+    }
+
+    @Test func aRankStyleNoCatalogEntryNamesIsNotOwned() {
+        let owned = LicenseCosmeticStore.computeOwnedIDs(
+            grants: ProgressionItemGrants(catalog: .bundledDefault, rankLevel: 99, earnedAchievementIds: []),
+            isUnlocked: { _ in true }
+        )
+        #expect(!owned.contains("carbon") && !owned.contains("midnight"))
+    }
+
+    @Test func anAccountStyleIsAlsoOwnedWhenTheCatalogGrantsIt() {
+        var catalog = ProgressionCatalog.bundledFile
+        catalog.achievements[0].item = ProgressionCatalogItemRef(kind: .licenseStyle, id: "gold")
+        let id = catalog.achievements[0].id
+        func owned(_ earned: Set<String>) -> Set<String> {
+            LicenseCosmeticStore.computeOwnedIDs(
+                grants: ProgressionItemGrants(catalog: catalog, rankLevel: 1, earnedAchievementIds: earned),
+                isUnlocked: Self.nothingUnlocked
+            )
+        }
+        #expect(!owned([]).contains("gold"))
+        #expect(owned([id]).contains("gold"))
+    }
+
+    @Test func rankUpUnlocksTheStyleWithoutARelaunch() {
+        let user = AppUser(id: "license-rankup-\(UUID().uuidString)", userName: "Scout")
+        let store = LicenseCosmeticStore.shared
+        store.configure(user: user, grants: Self.grants(rank: 4), isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        store.equip("carbon")
+        #expect(store.equippedID == "standard")
+
+        store.configure(user: user, grants: Self.grants(rank: 5), isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        store.equip("carbon")
+        #expect(store.equippedID == "carbon")
+        #expect(user.equippedLicenseCosmeticId == "carbon")
+    }
+
+    @Test func equippedRankStyleSurvivesUntilProgressionIsKnown() {
+        let user = AppUser(id: "license-xp-unread-\(UUID().uuidString)", userName: "Scout",
+                           equippedLicenseCosmeticId: "carbon")
+        let store = LicenseCosmeticStore.shared
+        store.configure(user: user, grants: Self.grants(rank: 1, known: false),
+                        isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        #expect(store.equippedID == "carbon")
+        #expect(user.equippedLicenseCosmeticId == "carbon")
+        // Only the equipped one is kept.
+        #expect(!store.ownedIDs.contains("midnight"))
+
+        store.configure(user: user, grants: Self.grants(rank: 1),
+                        isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        #expect(store.equippedID == "standard")
+        #expect(user.equippedLicenseCosmeticId == "standard")
+        #expect(!store.ownedIDs.contains("carbon"))
     }
 
     @Test func founderCanEquipTheFounderStyle() {
         let user = AppUser(id: "license-founder-\(UUID().uuidString)", userName: "Scout")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1, isUnlocked: Self.only(.founder), entitlementsKnown: true)
+        store.configure(user: user, grants: Self.grants(rank: 1), isUnlocked: Self.only(.founder), entitlementsKnown: true)
 
         store.equip("founder")
 
@@ -96,7 +178,7 @@ struct LicenseCosmeticStoreTests {
     @Test func nonMemberCannotEquipAnAccountStyle() {
         let user = AppUser(id: "license-nonmember-\(UUID().uuidString)", userName: "Scout")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1, isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        store.configure(user: user, grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
 
         store.equip("founder")
         store.equip("platinum")
@@ -109,7 +191,7 @@ struct LicenseCosmeticStoreTests {
         let user = AppUser(id: "license-unread-\(UUID().uuidString)", userName: "Scout",
                            equippedLicenseCosmeticId: "founder")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1, isUnlocked: Self.nothingUnlocked, entitlementsKnown: false)
+        store.configure(user: user, grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked, entitlementsKnown: false)
 
         #expect(store.equippedID == "founder")
         #expect(user.equippedLicenseCosmeticId == "founder")
@@ -121,7 +203,7 @@ struct LicenseCosmeticStoreTests {
         let user = AppUser(id: "license-revoked-\(UUID().uuidString)", userName: "Scout",
                            equippedLicenseCosmeticId: "founder")
         let store = LicenseCosmeticStore.shared
-        store.configure(user: user, rankLevel: 1, isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
+        store.configure(user: user, grants: Self.grants(rank: 1), isUnlocked: Self.nothingUnlocked, entitlementsKnown: true)
 
         #expect(store.equippedID == "standard")
         #expect(!store.ownedIDs.contains("founder"))

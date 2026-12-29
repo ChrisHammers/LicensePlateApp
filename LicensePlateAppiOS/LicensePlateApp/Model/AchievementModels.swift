@@ -66,6 +66,9 @@ struct AchievementStatus: Equatable {
     var isUnlocked: Bool
     var progress: Int
     var unlockedDate: Date?
+    /// Earned before, but the evaluator says no today (e.g. the Royale one after the plan ended).
+    /// Set only by `AchievementProgressPersistence`; still unlocked for every reader.
+    var isUnlockedByRecordOnly = false
 
     init(isUnlocked: Bool = false, progress: Int = 0, unlockedDate: Date? = nil) {
         self.isUnlocked = isUnlocked; self.progress = progress; self.unlockedDate = unlockedDate

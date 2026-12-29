@@ -55,12 +55,13 @@ enum LicenseRarity: Int, CaseIterable, Comparable {
 
 // MARK: - Unlock source
 
-/// How a license style unlocks. Starter / rank / season styles are all owned during the
-/// tryout (`LicenseCosmeticStore.computeOwnedIDs`); the account sources unlock exactly like
-/// avatars of the same source — same rule, color, icon and label (`membership`).
+/// How a license style unlocks. Starter and season styles are owned by everyone today
+/// (`LicenseCosmeticStore.computeOwnedIDs`); a rank style is owned only once the progression
+/// catalog grants it (the level or achievement lives there, never here); the account sources
+/// unlock exactly like avatars of the same source — same rule, color, icon and label (`membership`).
 enum UnlockSource {
     case starter
-    case rankUp(level: Int)
+    case rankUp
     case seasonPass(String)
     case signedUp
     case gold
@@ -82,10 +83,11 @@ enum UnlockSource {
 
     /// Same words and icons as the avatar groups (Starter = the guest avatars, Season = the
     /// seasonal ones), so the two screens never name one unlock type two ways.
-    var label: String {
+    /// `lockText`: the catalog's words for a rank style ("Rank 5" or an achievement's title).
+    func label(_ lockText: ProgressionItemLockText?) -> String {
         if let membership { return membership.localizedLabel }
         switch self {
-        case .rankUp(let level):     return "Rank %d".localized(level)
+        case .rankUp:                return (lockText ?? .unavailable).label
         case .seasonPass(let name):  return "Season · %@".localized(name.localized)
         default:                     return AvatarUnlockSource.guest.localizedLabel
         }
@@ -147,7 +149,7 @@ extension LicenseCosmetic {
                         rarity: .common, source: .starter),
 
         LicenseCosmetic(id: "carbon", name: "Carbon Edition", style: .carbonEdition,
-                        rarity: .rare, source: .rankUp(level: 10)),
+                        rarity: .rare, source: .rankUp),
         LicenseCosmetic(id: "summer", name: "Summer Road", style: .summerRoad,
                         rarity: .rare, source: .signedUp),
         LicenseCosmetic(id: "emerald", name: "Emerald Trail", style: .emeraldTrail,
@@ -165,7 +167,7 @@ extension LicenseCosmetic {
                                             trim: .glow,
                                             emblem: LicenseEmblem(symbol: "moon.stars.fill"),
                                             animatedShine: true),
-                        rarity: .legendary, source: .rankUp(level: 60)),
+                        rarity: .legendary, source: .rankUp),
         LicenseCosmetic(id: "neon", name: "Neon Nights", style: .neonNights,
                         rarity: .legendary, source: .seasonPass("Neon Nights")),
 
@@ -197,10 +199,15 @@ struct CosmeticTile<Portrait: View>: View {
     let isOwned: Bool
     let isEquipped: Bool
     var cardWidth: CGFloat = 150
+    /// The catalog's words for a rank style; nil for the other sources.
+    var lockText: ProgressionItemLockText? = nil
     @ViewBuilder var portrait: () -> Portrait
     let onTap: () -> Void
 
     private var rarityColor: Color { cosmetic.rarity.color }
+    private var sourceLabel: String { cosmetic.source.label(lockText) }
+    /// VoiceOver: what to do while a rank style is locked, else where the style comes from.
+    private var spokenSource: String { isOwned ? sourceLabel : (lockText?.instruction ?? sourceLabel) }
 
     var body: some View {
         Button(action: onTap) {
@@ -227,7 +234,7 @@ struct CosmeticTile<Portrait: View>: View {
                     CardRarityLine(rarity: cosmetic.rarity, stateText: isEquipped ? "Equipped".localized : nil)
                     // Where the style comes from. On a locked card it is grayed like the license
                     // above it (owner 2026-12-05 chose the gray; the avatar screen matches).
-                    UnlockSourceTag(label: cosmetic.source.label, systemImage: cosmetic.source.icon,
+                    UnlockSourceTag(label: sourceLabel, systemImage: cosmetic.source.icon,
                                     tint: cosmetic.source.badgeTint, glyph: cosmetic.source.badgeGlyph)
                         .saturation(isOwned ? 1 : 0)
                         .opacity(isOwned ? 1 : 0.5)
@@ -242,7 +249,7 @@ struct CosmeticTile<Portrait: View>: View {
             .shadow(color: isEquipped ? rarityColor.opacity(0.45) : .clear, radius: 10)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(cosmetic.localizedName), \(cosmetic.rarity.title), \(cosmetic.source.label)")
+        .accessibilityLabel("\(cosmetic.localizedName), \(cosmetic.rarity.title), \(spokenSource)")
         .accessibilityValue(
             isOwned
                 ? (isEquipped ? "Equipped".localized : "Unlocked".localized)
@@ -257,7 +264,7 @@ struct CosmeticTile<Portrait: View>: View {
                 .fill(.black.opacity(0.28))
             VStack(spacing: 4) {
                 Image(systemName: cosmetic.source.icon).font(.system(size: 16, weight: .bold))
-                Text(cosmetic.source.label).font(.caption2.weight(.semibold))
+                Text(sourceLabel).font(.caption2.weight(.semibold))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white)
@@ -282,6 +289,8 @@ struct DriversLicenseWalletView<Portrait: View>: View {
     let license: UserDriversLicense
     var cosmetics: [LicenseCosmetic] = LicenseCosmetic.catalog
     let ownedIDs: Set<String>
+    /// Per rank style id, how to earn it (`LicenseCosmeticStore.lockTexts`).
+    var lockTexts: [String: ProgressionItemLockText] = [:]
     @Binding var equippedID: String
     /// Tapping a locked style — the host shows `LicenseStyleUnlockPopupView`.
     var onLockedTap: ((LicenseCosmetic) -> Void)? = nil
@@ -357,6 +366,7 @@ struct DriversLicenseWalletView<Portrait: View>: View {
                                          isOwned: ownedIDs.contains(cosmetic.id),
                                          isEquipped: cosmetic.id == equippedID,
                                          cardWidth: tileWidth,
+                                         lockText: lockTexts[cosmetic.id],
                                          portrait: portrait) {
                                 guard ownedIDs.contains(cosmetic.id) else {
                                     onLockedTap?(cosmetic)
@@ -419,11 +429,13 @@ struct LicenseStyleUnlockPopupView: View {
     var onShowPaywall: ((AvatarUnlockSource) -> Void)? = nil
     /// Called by "Create Account" when `offer == .createAccount`.
     var onCreateAccount: (() -> Void)? = nil
+    /// The catalog's words for a rank style.
+    var lockText: ProgressionItemLockText? = nil
 
     private var title: String {
         switch cosmetic.source {
         case .starter:              return "Available to everyone".localized
-        case .rankUp(let level):    return "Reach rank %d to unlock".localized(level)
+        case .rankUp:               return (lockText ?? .unavailable).instruction
         case .seasonPass:           return "Seasonal unlock".localized
         case .signedUp:             return "Sign up to unlock".localized
         case .gold:                 return "Gold member style".localized
@@ -436,7 +448,7 @@ struct LicenseStyleUnlockPopupView: View {
     private var message: String? {
         switch cosmetic.source {
         case .starter:              return nil
-        case .rankUp:               return "Earn XP on your trips to rank up.".localized
+        case .rankUp:               return (lockText ?? .unavailable).message
         case .seasonPass(let name): return "This style comes with the %@ season.".localized(name.localized)
         case .signedUp:             return "Create an account to use this style and keep your progress on every device.".localized
         case .gold:                 return "Upgrade to Gold to unlock this style and more.".localized
@@ -460,7 +472,7 @@ struct LicenseStyleUnlockPopupView: View {
                     .multilineTextAlignment(.center)
                 HStack(spacing: 6) {
                     Image(systemName: cosmetic.source.icon)
-                    Text(cosmetic.source.label)
+                    Text(cosmetic.source.label(lockText))
                 }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(cosmetic.source.badgeGlyph)
@@ -538,9 +550,9 @@ private struct DemoAvatar: View {
 private struct LockerDemo: View {
     @State private var equipped = "neon"
     @State private var locked: LicenseCosmetic?
-    private let owned: Set<String> = ["standard", "carbon", "summer", "winter", "midnight", "neon"]
+    private let owned: Set<String> = ["standard", "summer", "winter", "midnight", "neon"]
     var body: some View {
-        DriversLicenseWalletView(license: .sample, ownedIDs: owned, equippedID: $equipped,
+        DriversLicenseWalletView(license: .sample, ownedIDs: owned, lockTexts: ["carbon": .previewRank], equippedID: $equipped,
                                  onLockedTap: { locked = $0 }) {
             PreviewPortrait()
         }
@@ -551,7 +563,8 @@ private struct LockerDemo: View {
                                                 LockedItemOfferPolicy.offer(source: $0, isAnonymousOrLocalGuest: false,
                                                                             isCredentialed: true, posture: .confirmedNonChild)
                                             } ?? .explainOnly,
-                                            onShowPaywall: { _ in self.locked = nil })
+                                            onShowPaywall: { _ in self.locked = nil },
+                                            lockText: locked.id == "carbon" ? .previewRank : nil)
             }
         }
     }
@@ -591,5 +604,6 @@ private struct LockerDemo: View {
 }
 
 #Preview("Locked style popup — Rank") {
-    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("midnight"), onDismiss: {}, offer: .explainOnly)
+    LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("carbon"), onDismiss: {}, offer: .explainOnly,
+                                lockText: .previewRank)
 }
