@@ -69,6 +69,16 @@ struct UserBadgeTests {
         #expect(!ProgressionItemRegistry.exists(kind: .badge, id: "nope"))
     }
 
+    /// Owner 2026-12-30: the Founder's mark is the flag; the star is Gold's.
+    @Test func theFounderBadgeIsTheFlagNotTheStar() throws {
+        let founder = try badge("founder")
+        #expect(founder.outline == .asset("badge.founder"))
+        #expect(founder.filled == .asset("badge.founder.fill"))
+        #expect(founder.source == .account(.founder))
+        #expect(AvatarUnlockSource.founder.lockIconName == "flag.fill")
+        #expect(AvatarUnlockSource.gold.lockIconName == "star.fill")
+    }
+
     // MARK: - Ownership
 
     @Test func aCatalogBadgeIsOwnedFromItsRankOn() throws {

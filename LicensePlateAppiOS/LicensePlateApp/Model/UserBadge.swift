@@ -48,7 +48,9 @@ struct UserBadgeDefinition: Identifiable, Equatable, Sendable {
 
 enum UserBadgeCatalog {
 
-    static let founder = symbol("founder", .account(.founder), "star")
+    /// The Founder's mark is the flag, as on the Founder license and the unlock tag
+    /// (`AvatarUnlockSource.founder`); the star is Gold's (owner 2026-12-30).
+    static let founder = drawn("founder", source: .account(.founder))
     static let earlyExplorer = symbol("early_explorer", .catalogOnly, "star.circle")
     static let familyMember = symbol("family_member", .account(.family), "house")
     static let familyCaptain = symbol("family_captain", .familyCaptain, "person.2")
@@ -76,10 +78,10 @@ enum UserBadgeCatalog {
     }
 
     /// Drawings `badge.<id with dots>` and `badge.<id with dots>.fill` in Assets.xcassets/Badges.
-    private static func drawn(_ id: String) -> UserBadgeDefinition {
+    private static func drawn(_ id: String, source: UserBadgeSource = .catalogOnly) -> UserBadgeDefinition {
         let name = "badge." + id.replacingOccurrences(of: "_", with: ".")
         return UserBadgeDefinition(
-            id: id, source: .catalogOnly, outline: .asset(name), filled: .asset("\(name).fill")
+            id: id, source: source, outline: .asset(name), filled: .asset("\(name).fill")
         )
     }
 }

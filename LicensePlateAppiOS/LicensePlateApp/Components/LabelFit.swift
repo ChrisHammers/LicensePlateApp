@@ -126,6 +126,30 @@ extension View {
     }
 }
 
+// MARK: - A text that is never cut
+
+extension View {
+    /// For a text that was seen cut off with "…" (owner 2026-12-30: a cut text is always fixed).
+    /// At the regular text sizes it stays on one line and shrinks as far as it needs; at the
+    /// accessibility sizes it wraps at full size, because a text shrunk small is of no use to the
+    /// person who chose a large one.
+    func neverCut() -> some View {
+        modifier(NeverCutModifier())
+    }
+}
+
+private struct NeverCutModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content.fixedSize(horizontal: false, vertical: true)
+        } else {
+            content.lineLimit(1).minimumScaleFactor(LabelFit.minimumScale)
+        }
+    }
+}
+
 // MARK: - One line in a card of a grid
 
 /// One line of text that shrinks as far as it needs to fit its width, and still takes the height
@@ -145,6 +169,16 @@ struct OneLineLabel: View {
 }
 
 // MARK: - Previews
+
+#Preview("Never cut: one line that shrinks; wraps at the largest size") {
+    VStack(alignment: .leading, spacing: 12) {
+        Text("• Acceso anticipado a futuras ediciones limitadas").font(.subheadline).neverCut()
+        Text("• Acceso anticipado a futuras ediciones limitadas").font(.subheadline).neverCut()
+            .dynamicTypeSize(.accessibility3)
+    }
+    .frame(width: 272, alignment: .leading)
+    .padding()
+}
 
 #Preview("One line label: same height, short and long") {
     HStack(alignment: .top, spacing: 8) {

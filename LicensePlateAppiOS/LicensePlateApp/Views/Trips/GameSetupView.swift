@@ -56,6 +56,17 @@ struct GameSetupView: View {
             viewModel.logSetupScreenAppeared()
         }
         .toolbar {
+            // The title as the bar draws it, but it shrinks instead of being cut when the button
+            // beside it grows (Spanish: "Configuración del Ju…" beside "Creando..."; owner
+            // 2026-12-30: a cut text is always fixed).
+            ToolbarItem(placement: .principal) {
+                Text("Game Setup".localized)
+                    .font(.headline)
+                    .foregroundStyle(Color.Theme.primaryBlue)
+                    .lineLimit(1)
+                    .minimumScaleFactor(LabelFit.minimumScale)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !isEmbeddedInFlow {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel".localized) {

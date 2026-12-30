@@ -220,19 +220,11 @@ struct OnboardingAccountCreationView: View {
                                 .multilineTextAlignment(.leading)
                             VStack(alignment: .leading, spacing: 8) {
                                 if remoteConfig.founderProgramEnabled {
-                                    Text("• The exclusive Founders Scout avatar".localized)
-                                        .font(.system(.subheadline, design: .rounded))
-                                        .foregroundStyle(Color.Theme.softBrown)
+                                    GuestPopupBullet(text: "• The exclusive Founders Scout avatar".localized)
                                 }
-                                Text("• Competing with Friends & Family".localized)
-                                    .font(.system(.subheadline, design: .rounded))
-                                    .foregroundStyle(Color.Theme.softBrown)
-                                Text("• Your trips on all your devices".localized)
-                                    .font(.system(.subheadline, design: .rounded))
-                                    .foregroundStyle(Color.Theme.softBrown)
-                                Text("• Early access to future limited releases".localized)
-                                    .font(.system(.subheadline, design: .rounded))
-                                    .foregroundStyle(Color.Theme.softBrown)
+                                GuestPopupBullet(text: "• Competing with Friends & Family".localized)
+                                GuestPopupBullet(text: "• Your trips on all your devices".localized)
+                                GuestPopupBullet(text: "• Early access to future limited releases".localized)
                             }
                             Text("You can always create an account later.".localized)
                                 .font(.system(.body, design: .rounded))
@@ -294,4 +286,38 @@ struct OnboardingAccountCreationView: View {
             }
         }
     }
+}
+
+
+// MARK: - A bullet of the "Play without an account?" popup
+
+/// One line of the popup's list. It is never cut (owner 2026-12-30; in Spanish the last line ended
+/// in "…"): see `neverCut()`.
+private struct GuestPopupBullet: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(.subheadline, design: .rounded))
+            .foregroundStyle(Color.Theme.softBrown)
+            .neverCut()
+    }
+}
+
+#Preview("Popup bullets: a long line shrinks, none is cut") {
+    VStack(alignment: .leading, spacing: 8) {
+        GuestPopupBullet(text: "• Tus viajes en todos tus dispositivos")
+        GuestPopupBullet(text: "• Acceso anticipado a futuras ediciones limitadas")
+    }
+    .frame(width: 272, alignment: .leading)
+    .padding()
+}
+
+#Preview("Popup bullets, largest text: they wrap") {
+    VStack(alignment: .leading, spacing: 8) {
+        GuestPopupBullet(text: "• Acceso anticipado a futuras ediciones limitadas")
+    }
+    .frame(width: 272, alignment: .leading)
+    .padding()
+    .dynamicTypeSize(.accessibility5)
 }

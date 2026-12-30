@@ -321,6 +321,8 @@ struct SettingShareDataToggleRow: View {
             Text(isOn ? "Public: Allows friends to find you" : "Private: Only you can see this") // TODO: should I allow this to be set in init?
               .font(.system(.caption2, design: .rounded))
               .foregroundStyle(Color.Theme.softBrown.opacity(0.7))
+              // Seen cut with "…" in Spanish on a phone (owner 2026-12-30: a cut text is always fixed).
+              .neverCut()
             
              Spacer()
             
@@ -480,6 +482,8 @@ struct SettingShareDataToggleRow2: View {
                 Text(isOn ? "Public: Allows friends to find you" : "Private: Only you can see this") // TODO: should I allow this to be set in init?
                   .font(.system(.caption2, design: .rounded))
                   .foregroundStyle(Color.Theme.softBrown.opacity(0.7))
+                  // Seen cut with "…" in Spanish on a phone (owner 2026-12-30: a cut text is always fixed).
+                  .neverCut()
                 
               }
               
@@ -643,6 +647,8 @@ struct SettingShareDataToggleRow3: View {
                 Text(isOn ? "Public: Allows friends to find you".localized : "Private: Only you can see this".localized) // TODO: should I allow this to be set in init?
                   .font(.system(.caption2, design: .rounded))
                   .foregroundStyle(Color.Theme.softBrown.opacity(0.7))
+                  // Seen cut with "…" in Spanish on a phone (owner 2026-12-30: a cut text is always fixed).
+                  .neverCut()
                 
                 
                 
