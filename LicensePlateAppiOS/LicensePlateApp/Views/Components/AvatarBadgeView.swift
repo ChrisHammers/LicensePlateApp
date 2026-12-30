@@ -2,7 +2,8 @@
 //  AvatarBadgeView.swift
 //  LicensePlateApp
 //
-//  Avatar + optional single equipped badge icon (MVP: one slot).
+//  The avatar with its ring. The worn badge is NOT drawn on the picture for now (owner 2026-12-30:
+//  rings and frames will carry icons of their own); it is the stamp on the license.
 //
 
 import SwiftUI
@@ -15,7 +16,10 @@ struct AvatarBadgeView: View {
     let equippedBadgeId: String?
     let avatarSize: CGFloat
     let badgeSize: CGFloat
-    
+
+    /// Set to true to draw the worn badge at the corner of the picture again.
+    static let drawsWornBadge = false
+
     init(
         avatarId: String? = nil,
         ringId: String? = nil,
@@ -54,7 +58,7 @@ struct AvatarBadgeView: View {
                 showRing: true,
                 legacyFallbackImageName: legacyFallbackImageName
             )
-            if let badgeId = equippedBadgeId, UserBadgeCatalog.definition(byId: badgeId) != nil {
+            if Self.drawsWornBadge, let badgeId = equippedBadgeId, UserBadgeCatalog.definition(byId: badgeId) != nil {
                 UserBadgePillView(badgeId: badgeId, size: badgeSize)
                     .offset(x: 2, y: 2)
             }
@@ -62,7 +66,7 @@ struct AvatarBadgeView: View {
     }
 }
 
-#Preview("With badge") {
+#Preview("With a worn badge (not drawn for now)") {
     AvatarBadgeView(
         avatarId: "navigator_raccoon",
         equippedBadgeId: "compass",

@@ -2081,7 +2081,10 @@
 
 "badge.a11y" = "Badge : %@";
 "badge_picker.title" = "Choisir un badge";
-"badge_picker.entry.hint" = "Choisissez le badge affiché avec votre avatar";
+"badge_picker.stamp_note" = "Votre badge est le tampon au recto de votre permis.";
+"license_picker.part.title" = "Quoi modifier";
+"license_picker.part.style" = "Style";
+"license_picker.part.badge" = "Badge";
 "badge_picker.none" = "Aucun badge";
 "badge_picker.lock.founder" = "Ce badge est réservé à nos membres fondateurs.";
 "badge_picker.lock.family" = "Rejoignez ou créez une famille pour débloquer ce badge.";

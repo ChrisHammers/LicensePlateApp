@@ -126,7 +126,37 @@ extension View {
     }
 }
 
+// MARK: - One line in a card of a grid
+
+/// One line of text that shrinks as far as it needs to fit its width, and still takes the height
+/// of a full-size line. For a card in a grid row: a second line makes that card taller than its
+/// neighbours, and a shrunk text reports its smaller height, which makes it shorter (owner
+/// 2026-12-30, the license style cards in Spanish: shrink to fit, no second line).
+struct OneLineLabel: View {
+    let text: String
+    let font: Font
+
+    var body: some View {
+        ZStack {
+            Text(" ").font(font).hidden().accessibilityHidden(true)
+            Text(text).font(font).lineLimit(1).minimumScaleFactor(LabelFit.minimumScale)
+        }
+    }
+}
+
 // MARK: - Previews
+
+#Preview("One line label: same height, short and long") {
+    HStack(alignment: .top, spacing: 8) {
+        ForEach(["Founder", "Temporada · Escarcha de invierno"], id: \.self) { name in
+            OneLineLabel(text: name, font: .caption2.weight(.semibold))
+                .padding(6)
+                .frame(width: 130)
+                .background(Color.gray.opacity(0.2), in: Capsule())
+        }
+    }
+    .padding()
+}
 
 #Preview("Label fit: narrow tile") {
     HStack(spacing: 8) {

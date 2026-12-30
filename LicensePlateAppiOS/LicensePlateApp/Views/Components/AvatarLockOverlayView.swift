@@ -86,6 +86,9 @@ struct UnlockSourceTag: View {
     let systemImage: String
     let tint: Color
     var glyph: Color = .white
+    /// The name stays on one line and shrinks to fit, so the cards of one grid row keep one height
+    /// (owner 2026-12-30). Leave it off where one card fills the row.
+    var singleLine = false
 
     @ScaledMetric(relativeTo: .caption2) private var discSize: CGFloat = 16
 
@@ -96,11 +99,16 @@ struct UnlockSourceTag: View {
     var body: some View {
         HStack(spacing: 4) {
             UnlockBadge(systemImage: systemImage, tint: tint, glyph: glyph, size: discSize)
-            Text(label)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.primary.opacity(0.8))
-                .lineLimit(2).minimumScaleFactor(0.9)
-                .fixedSize(horizontal: false, vertical: true)
+            if singleLine {
+                OneLineLabel(text: label, font: .caption2.weight(.semibold))
+                    .foregroundStyle(.primary.opacity(0.8))
+            } else {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .lineLimit(2).minimumScaleFactor(0.9)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.leading, 2).padding(.trailing, 8).padding(.vertical, 2)
         .background(tint.opacity(0.16), in: shape)
@@ -115,17 +123,34 @@ struct UnlockSourceTag: View {
 struct CardRarityLine: View {
     let rarity: LicenseRarity
     var stateText: String? = nil
+    /// The state never moves under the rarity: the line shrinks to fit and keeps a full line's
+    /// height, so the cards of one grid row keep one height (owner 2026-12-30).
+    var singleLine = false
+
+    private var font: Font { .caption2.weight(.bold) }
+    private var minimumScale: CGFloat { singleLine ? LabelFit.minimumScale : 0.7 }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                rarityLabel
-                if let stateText { state("· \(stateText)") }
+        if singleLine {
+            ZStack {
+                Text(" ").font(font).hidden().accessibilityHidden(true)
+                oneLine
             }
-            VStack(spacing: 2) {
-                rarityLabel
-                if let stateText { state(stateText) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                oneLine
+                VStack(spacing: 2) {
+                    rarityLabel
+                    if let stateText { state(stateText) }
+                }
             }
+        }
+    }
+
+    private var oneLine: some View {
+        HStack(spacing: 5) {
+            rarityLabel
+            if let stateText { state("· \(stateText)") }
         }
     }
 
@@ -133,23 +158,23 @@ struct CardRarityLine: View {
         HStack(spacing: 5) {
             Circle().fill(rarity.color).frame(width: 7, height: 7)
             Text(rarity.title.uppercased())
-                .font(.caption2.weight(.bold)).foregroundStyle(rarity.color)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .font(font).foregroundStyle(rarity.color)
+                .lineLimit(1).minimumScaleFactor(minimumScale)
         }
     }
 
     private func state(_ text: String) -> some View {
         Text(text)
-            .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-            .lineLimit(1).minimumScaleFactor(0.7)
+            .font(font).foregroundStyle(.secondary)
+            .lineLimit(1).minimumScaleFactor(minimumScale)
     }
 }
 
 extension UnlockSourceTag {
     /// `label` replaces the source's own name, e.g. "Rank 5" for a progression avatar.
-    init(_ source: AvatarUnlockSource, label: String? = nil) {
+    init(_ source: AvatarUnlockSource, label: String? = nil, singleLine: Bool = false) {
         self.init(label: label ?? source.localizedLabel, systemImage: source.lockIconName,
-                  tint: source.tint, glyph: source.badgeGlyph)
+                  tint: source.tint, glyph: source.badgeGlyph, singleLine: singleLine)
     }
 }
 

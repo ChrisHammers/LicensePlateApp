@@ -18,6 +18,14 @@ struct AvatarPickerItemView: View {
     var avatarSize: CGFloat = 112
     let onTap: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// As on the license style card (`CosmeticTile`): at the regular text sizes several cards share
+    /// a row, so every text stays on one line and shrinks to fit, and the cards of a row keep one
+    /// height in every language (owner 2026-12-30). At the accessibility sizes one card fills the
+    /// row and its texts wrap at full size.
+    private var keepsOneLine: Bool { !dynamicTypeSize.isAccessibilitySize }
+
     private var rarityColor: Color { item.rarity.color }
 
     var body: some View {
@@ -35,15 +43,21 @@ struct AvatarPickerItemView: View {
                 }
 
                 VStack(spacing: 4) {
-                    Text(item.displayName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                    CardRarityLine(rarity: item.rarity, stateText: isSelected ? "Selected".localized : nil)
+                    if keepsOneLine {
+                        OneLineLabel(text: item.displayName, font: .subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text(item.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                    CardRarityLine(rarity: item.rarity, stateText: isSelected ? "Selected".localized : nil,
+                                   singleLine: keepsOneLine)
                     // Grayed on a locked card, like the avatar above it and the license screen's tag.
-                    UnlockSourceTag(item.unlockSource, label: item.sourceLabel)
+                    UnlockSourceTag(item.unlockSource, label: item.sourceLabel, singleLine: keepsOneLine)
                         .saturation(item.isUnlocked ? 1 : 0)
                         .opacity(item.isUnlocked ? 1 : 0.5)
                 }

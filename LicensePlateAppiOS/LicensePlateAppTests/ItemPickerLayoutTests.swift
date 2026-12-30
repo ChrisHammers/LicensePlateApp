@@ -76,4 +76,62 @@ struct ItemPickerLayoutTests {
         )
         #expect(abs(grid - (rows * tallest + (rows - 1) * 12)) < 2)
     }
+
+    // MARK: - Cards of the license style grid and the avatar grid (owner 2026-12-30)
+
+    /// A tag as long as the longest translation, far too wide for a card.
+    private static let longTag = "Temporada · Escarcha de invierno en la carretera"
+
+    private func height(_ view: some View, width: CGFloat) -> CGFloat {
+        UIHostingController(rootView: view.dynamicTypeSize(.large).fixedSize(horizontal: false, vertical: true))
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    private func lock(_ label: String) -> ProgressionItemLockText {
+        ProgressionItemLockText(label: label, instruction: label, message: "")
+    }
+
+    /// A text that does not fit shrinks on its line; it never makes its card taller or shorter
+    /// than the card beside it.
+    @Test func aLicenseStyleCardKeepsItsHeightWhateverItsTexts() {
+        let license = UserDriversLicenseBuilder.make(from: ProfileLicenseInputs(user: AppUser(userName: "Scout")))
+        func card(_ tag: String, equipped: Bool = false) -> CGFloat {
+            height(
+                CosmeticTile(cosmetic: LicenseCosmetic.first("carbon"), license: license, isOwned: true,
+                             isEquipped: equipped, lockText: lock(tag), portrait: { Color.clear }, onTap: {}),
+                width: 170
+            )
+        }
+        let short = card("Rango 5")
+        #expect(abs(card(Self.longTag) - short) < 0.5)
+        #expect(abs(card("Rango 5", equipped: true) - short) < 0.5)
+        #expect(abs(card(Self.longTag, equipped: true) - short) < 0.5)
+    }
+
+    @Test func anAvatarCardKeepsItsHeightWhateverItsTexts() {
+        func card(_ tag: String, selected: Bool = false) -> CGFloat {
+            height(
+                AvatarPickerItemView(
+                    item: AvatarDisplayItem(from: AvatarCatalog.guestAvatars[0], isUnlocked: true, lockText: lock(tag)),
+                    isSelected: selected, onTap: {}
+                ),
+                width: 170
+            )
+        }
+        let short = card("Rango 5")
+        #expect(abs(card(Self.longTag) - short) < 0.5)
+        #expect(abs(card("Rango 5", selected: true) - short) < 0.5)
+        #expect(abs(card(Self.longTag, selected: true) - short) < 0.5)
+    }
+
+    /// The same tag on two lines IS taller: the two tests above measure a real difference.
+    @Test func theOneLineTagIsLowerThanTheTwoLineTag() {
+        func tag(singleLine: Bool) -> CGFloat {
+            height(
+                UnlockSourceTag(label: Self.longTag, systemImage: "leaf.fill", tint: .blue, singleLine: singleLine),
+                width: 150
+            )
+        }
+        #expect(tag(singleLine: false) > tag(singleLine: true) + 5)
+    }
 }

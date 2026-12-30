@@ -125,11 +125,24 @@ struct LicenseEmblem {
     init(symbol: String = "map.fill") { self.symbol = symbol }
 }
 
-/// An optional stamped seal (great for rank-up / season markers).
+/// A stamped seal on the front of the card. A style can carry one; the player's worn badge is one.
 struct LicenseStamp {
     var text: String
-    var symbol: String
+    var drawing: UserBadgeDrawing
     var color: Color?     // nil -> use the card's accent
+    /// The worn badge's name, for VoiceOver. Nil for a style's own stamp.
+    var badgeName: String?
+
+    init(text: String, symbol: String, color: Color?) {
+        self.init(text: text, drawing: .symbol(symbol), color: color)
+    }
+
+    init(text: String, drawing: UserBadgeDrawing, color: Color?, badgeName: String? = nil) {
+        self.text = text
+        self.drawing = drawing
+        self.color = color
+        self.badgeName = badgeName
+    }
 }
 
 /// The full cosmetic package granted to a player.
@@ -244,7 +257,11 @@ struct UserDriversLicense {
 
     var isRoyale: Bool
     var isFamilyMember: Bool
+    /// Icons on the back. Nothing fills them today: the worn badge is the stamp on the front, and
+    /// achievement icons come after MVP (owner 2026-12-30, SRS L141).
     var badges: [LicenseBadge]
+    /// The worn badge, as the stamp on the front. Nil draws the style's own stamp, if it has one.
+    var stamp: LicenseStamp?
     /// The ring around the photo; nil draws the style's own border.
     var photoRing: AvatarRing?
 
@@ -266,6 +283,7 @@ struct UserDriversLicense {
          isRoyale: Bool = false,
          isFamilyMember: Bool = false,
          badges: [LicenseBadge] = [],
+         stamp: LicenseStamp? = nil,
          photoRing: AvatarRing? = nil,
          licenseNumber: String? = nil) {
         self.holderName = holderName
@@ -284,12 +302,18 @@ struct UserDriversLicense {
         self.isRoyale = isRoyale
         self.isFamilyMember = isFamilyMember
         self.badges = badges
+        self.stamp = stamp
         self.photoRing = photoRing
         self.licenseNumber = licenseNumber
     }
 }
 
 extension UserDriversLicense {
+
+    /// The one stamp on the front: the worn badge, or else the style's own.
+    func frontStamp(for style: LicenseStyle) -> LicenseStamp? {
+        stamp ?? style.stamp
+    }
 
     var completion: Double {
         guard totalStatesProvinces > 0 else { return 0 }
@@ -485,9 +509,11 @@ struct UserDriversLicenseCard<Portrait: View>: View {
         .accessibilityLabel(spokenLabel)
     }
 
-    /// The badges are on the back, where nothing else says them.
+    /// The worn badge is said here: its stamp is drawn behind the text and is no element of its own.
+    /// So are the icons on the back, where nothing else says them.
     private var spokenLabel: String {
         (["\(license.holderName), @\(license.userName)"]
+            + [license.stamp?.badgeName].compactMap { $0 }.map { "badge.a11y".localized($0) }
             + license.badges.map { "badge.a11y".localized($0.label) }
             + ["RoadTrip Royale explorers license. Double tap to flip.".localized])
             .joined(separator: ", ")
@@ -548,7 +574,7 @@ struct UserDriversLicenseCard<Portrait: View>: View {
         ZStack(alignment: .bottomTrailing) {
             // Behind content, top right under the class badge — the bottom right sat on the
             // states & provinces count (owner 2026-12-03).
-            if let stamp = style.stamp {
+            if let stamp = license.frontStamp(for: style) {
                 stampView(stamp)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .allowsHitTesting(false)
@@ -906,8 +932,14 @@ struct UserDriversLicenseCard<Portrait: View>: View {
     private func stampView(_ stamp: LicenseStamp) -> some View {
         let c = stamp.color ?? accent
         return VStack(spacing: 1 * s) {
-            Image(systemName: stamp.symbol).font(.system(size: 15 * s, weight: .black))
+            stampMark(stamp.drawing)
+            // A badge's name can be two words: its own width up to the limit, then a second line.
             Text(stamp.text).font(.system(size: 9 * s, weight: .black, design: .rounded)).kerning(1 * s)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: 92 * s)
+                .fixedSize()
         }
         .foregroundStyle(c)
         .padding(.horizontal, 10 * s).padding(.vertical, 7 * s)
@@ -918,6 +950,16 @@ struct UserDriversLicenseCard<Portrait: View>: View {
         .opacity(0.6)
         .padding(.trailing, 16 * s)
         .padding(.top, 58 * s)
+    }
+
+    @ViewBuilder
+    private func stampMark(_ drawing: UserBadgeDrawing) -> some View {
+        switch drawing {
+        case .symbol(let name):
+            Image(systemName: name).font(.system(size: 15 * s, weight: .black))
+        case .asset:
+            drawing.image.resizable().scaledToFit().frame(width: 18 * s, height: 18 * s)
+        }
     }
 
     private var hairline: Color {

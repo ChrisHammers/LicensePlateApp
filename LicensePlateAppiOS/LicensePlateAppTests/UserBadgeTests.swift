@@ -114,14 +114,43 @@ struct UserBadgeTests {
 
     // MARK: - License card and profile record
 
-    @Test func theLicenseDrawsTheBadgesOwnDrawing() throws {
+    @Test func theWornBadgeIsTheStampOnTheFrontOfTheLicense() throws {
         let user = AppUser(userName: "Scout", equippedBadgeId: "compass")
+        let name = "user_badge.compass.name".localized
         // Another player: as their profile gives it.
-        #expect(UserDriversLicenseBuilder.licenseBadges(for: user).map(\.drawing) == [.asset("badge.compass.fill")])
-        #expect(UserDriversLicenseBuilder.licenseBadges(for: user, ownership: Self.ownership(rank: 4)).count == 1)
-        #expect(UserDriversLicenseBuilder.licenseBadges(for: user, ownership: Self.ownership(rank: 3)).isEmpty)
+        let stamp = try #require(UserDriversLicenseBuilder.licenseStamp(for: user))
+        #expect(stamp.drawing == .asset("badge.compass.fill"))
+        #expect(stamp.text == name.uppercased())
+        #expect(stamp.badgeName == name)
+        // The card's own accent color, so the stamp reads on every license style.
+        #expect(stamp.color == nil)
+        #expect(UserDriversLicenseBuilder.licenseStamp(for: user, ownership: Self.ownership(rank: 4)) != nil)
+        #expect(UserDriversLicenseBuilder.licenseStamp(for: user, ownership: Self.ownership(rank: 3)) == nil)
         user.equippedBadgeId = "no_such_badge"
-        #expect(UserDriversLicenseBuilder.licenseBadges(for: user).isEmpty)
+        #expect(UserDriversLicenseBuilder.licenseStamp(for: user) == nil)
+    }
+
+    /// Owner 2026-12-30: the back of the license is for achievement icons later, not the worn badge.
+    @Test func theBackOfTheLicenseShowsNoWornBadge() {
+        let user = AppUser(userName: "Scout", equippedBadgeId: "compass")
+        let license = UserDriversLicenseBuilder.make(from: ProfileLicenseInputs(user: user))
+        #expect(license.badges.isEmpty)
+        #expect(license.stamp?.badgeName == "user_badge.compass.name".localized)
+        #expect(UserDriversLicenseBuilder.make(from: ProfileLicenseInputs(user: AppUser(userName: "Scout"))).stamp == nil)
+    }
+
+    @Test func theFrontHasOneStamp_theWornBadgeBeforeTheStylesOwn() throws {
+        var license = UserDriversLicenseBuilder.make(from: ProfileLicenseInputs(user: AppUser(userName: "Scout")))
+        #expect(license.frontStamp(for: .standard) == nil)
+        #expect(license.frontStamp(for: .founder)?.text == "license_card.stamp.founder".localized)
+        license.stamp = UserDriversLicenseBuilder.stamp(for: try badge("compass"))
+        #expect(license.frontStamp(for: .standard)?.badgeName == "user_badge.compass.name".localized)
+        #expect(license.frontStamp(for: .founder)?.badgeName == "user_badge.compass.name".localized)
+    }
+
+    /// Owner 2026-12-30: not on the profile picture for now; rings and frames will carry icons.
+    @Test func theWornBadgeIsNotDrawnOnTheProfilePicture() {
+        #expect(!AvatarBadgeView.drawsWornBadge)
     }
 
     @Test func noBadgeIsSentAsARemoval() {

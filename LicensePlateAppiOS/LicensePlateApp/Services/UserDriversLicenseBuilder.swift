@@ -54,22 +54,25 @@ enum UserDriversLicenseBuilder {
             score: Int((stats?.totalWeightedScore ?? 0).rounded()),
             isRoyale: inputs.isRoyale,
             isFamilyMember: isFamily,
-            badges: licenseBadges(for: inputs.user, ownership: inputs.badgeOwnership),
+            stamp: licenseStamp(for: inputs.user, ownership: inputs.badgeOwnership),
             photoRing: AvatarRingCatalog.drawn(id: inputs.user.equippedRingId)
         )
     }
 
-    static func licenseBadges(for user: AppUser, ownership: UserBadgeOwnership? = nil) -> [LicenseBadge] {
+    /// The worn badge as the stamp on the front of the card (owner 2026-12-30). With `ownership`
+    /// (this phone's own player) a badge that is not theirs gives none.
+    static func licenseStamp(for user: AppUser, ownership: UserBadgeOwnership? = nil) -> LicenseStamp? {
         let shownId = ownership.map { $0.shownBadgeId(equippedId: user.equippedBadgeId) } ?? user.equippedBadgeId
-        guard let badge = shownId.flatMap({ UserBadgeCatalog.definition(byId: $0) }) else { return [] }
-        return [LicenseBadge(drawing: badge.filled, label: badge.localizedName, color: stampColor(for: badge))]
+        return shownId.flatMap { UserBadgeCatalog.definition(byId: $0) }.map(stamp(for:))
     }
 
-    private static func stampColor(for badge: UserBadgeDefinition) -> Color {
-        switch badge.source {
-        case .account(.founder): return Color(red: 0.96, green: 0.77, blue: 0.26)
-        case .account, .familyCaptain: return .blue
-        case .catalogOnly: return EarnedPalette.blue
-        }
+    /// In the card's own accent color, so it reads on every license style.
+    static func stamp(for badge: UserBadgeDefinition) -> LicenseStamp {
+        LicenseStamp(
+            text: badge.localizedName.uppercased(),
+            drawing: badge.filled,
+            color: nil,
+            badgeName: badge.localizedName
+        )
     }
 }

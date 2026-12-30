@@ -349,7 +349,6 @@ struct UserProfileView: View {
     @State private var linkingPlatform: LinkedPlatform.PlatformType? = nil
     @State private var showAvatarPickerSheet = false
     @State private var showLicenseWalletSheet = false
-    @State private var showBadgePickerSheet = false
     @State private var showDeleteAccountSheet = false
     /// Guest delete (owner 2026-12-05): the same Delete Account screen on the guest route.
     @State private var showGuestDeleteAccountSheet = false
@@ -568,8 +567,7 @@ struct UserProfileView: View {
                                 // Re-read ownership: the founder tag may have arrived since the profile opened.
                                 licenseCosmeticStore.configure(user: user, grants: achievementProgressViewModel.itemGrants)
                                 showLicenseWalletSheet = true
-                            },
-                            onEditBadge: { showBadgePickerSheet = true }
+                            }
                         )
                     }
                     .listRowBackground(Color.clear)
@@ -1108,17 +1106,6 @@ struct UserProfileView: View {
                     onDismiss: { showAvatarPickerSheet = false }
                 )
             }
-            .sheet(isPresented: $showBadgePickerSheet) {
-                BadgePickerSheet(
-                    user: user,
-                    grants: achievementProgressViewModel.itemGrants,
-                    onSave: {
-                        try? modelContext.save()
-                        syncProfileToFirestoreIfNeeded()
-                    },
-                    onDismiss: { showBadgePickerSheet = false }
-                )
-            }
             .sheet(isPresented: $showLicenseWalletSheet) {
                 ProfileLicenseWalletSheet(
                     license: gameLicense,
@@ -1408,20 +1395,51 @@ private struct ProfileLicenseWalletSheet: View {
     @State private var showCreateAccountSheet = false
     @State private var paywallUnlockSource: AvatarUnlockSource?
     @StateObject private var paywallViewModel = PaywallViewModel()
+    /// The badge worn as the stamp: picked here, written to the profile on Done.
+    @StateObject private var badges: BadgePickerViewModel
+
+    init(
+        license: UserDriversLicense,
+        user: AppUser,
+        authService: FirebaseAuthService,
+        store: LicenseCosmeticStore,
+        grants: ProgressionItemGrants,
+        onSave: @escaping () -> Void
+    ) {
+        self.license = license
+        self.user = user
+        self.authService = authService
+        self.store = store
+        self.grants = grants
+        self.onSave = onSave
+        _badges = StateObject(wrappedValue: BadgePickerViewModel(user: user, grants: grants))
+    }
+
+    /// The card as it will look: the picked badge is its stamp before it is saved.
+    private var shownLicense: UserDriversLicense {
+        var shown = license
+        shown.stamp = badges.pickedId
+            .flatMap(UserBadgeCatalog.definition(byId:))
+            .map(UserDriversLicenseBuilder.stamp(for:))
+        return shown
+    }
 
     var body: some View {
         NavigationStack {
             AppBackgroundView {
                 DriversLicenseWalletView(
-                    license: license,
+                    license: shownLicense,
                     ownedIDs: store.ownedIDs,
                     lockTexts: store.lockTexts,
                     equippedID: store.equippedIDBinding,
-                    onLockedTap: { lockedCosmetic = $0 }
+                    onLockedTap: { lockedCosmetic = $0 },
+                    badges: badges
                 ) {
                     ProfileDriversLicensePortraitView(user: user)
                 }
             }
+            .lockedItemExplanation($badges.explained)
+            .onChange(of: grants) { _, grants in badges.refresh(grants: grants) }
             .overlay {
                 if let cosmetic = lockedCosmetic {
                     LicenseStyleUnlockPopupView(
@@ -1469,6 +1487,7 @@ private struct ProfileLicenseWalletSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done".localized) {
                         FeedbackService.shared.buttonTap()
+                        _ = badges.apply()
                         onSave()
                     }
                     .fontWeight(.semibold)

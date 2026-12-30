@@ -2096,7 +2096,10 @@
 
 "badge.a11y" = "Badge: %@";
 "badge_picker.title" = "Choose a badge";
-"badge_picker.entry.hint" = "Choose the badge shown with your avatar";
+"badge_picker.stamp_note" = "Your badge is the stamp on the front of your license.";
+"license_picker.part.title" = "What to change";
+"license_picker.part.style" = "Style";
+"license_picker.part.badge" = "Badge";
 "badge_picker.none" = "No badge";
 "badge_picker.lock.founder" = "This badge is for our founding members.";
 "badge_picker.lock.family" = "Join or create a family to unlock this badge.";

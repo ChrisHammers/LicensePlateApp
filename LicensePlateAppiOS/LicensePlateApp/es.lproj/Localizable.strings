@@ -2080,7 +2080,10 @@
 
 "badge.a11y" = "Insignia: %@";
 "badge_picker.title" = "Elegir insignia";
-"badge_picker.entry.hint" = "Elige la insignia que aparece con tu avatar";
+"badge_picker.stamp_note" = "Tu insignia es el sello al frente de tu licencia.";
+"license_picker.part.title" = "Qué cambiar";
+"license_picker.part.style" = "Estilo";
+"license_picker.part.badge" = "Insignia";
 "badge_picker.none" = "Sin insignia";
 "badge_picker.lock.founder" = "Esta insignia es para nuestros miembros fundadores.";
 "badge_picker.lock.family" = "Únete a una familia o crea una para desbloquear esta insignia.";

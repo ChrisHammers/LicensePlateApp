@@ -204,6 +204,13 @@ struct CosmeticTile<Portrait: View>: View {
     @ViewBuilder var portrait: () -> Portrait
     let onTap: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// At the regular text sizes several cards share a row: every text stays on one line and
+    /// shrinks to fit, so the cards of a row keep one height in every language (owner 2026-12-30).
+    /// At the accessibility sizes one card fills the row and its texts wrap at full size.
+    private var keepsOneLine: Bool { !dynamicTypeSize.isAccessibilitySize }
+
     private var rarityColor: Color { cosmetic.rarity.color }
     private var sourceLabel: String { cosmetic.source.label(lockText) }
     /// VoiceOver: what to do while a rank style is locked, else where the style comes from.
@@ -226,16 +233,23 @@ struct CosmeticTile<Portrait: View>: View {
                 }
 
                 VStack(spacing: 4) {
-                    Text(cosmetic.localizedName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2).minimumScaleFactor(0.8)
-                    CardRarityLine(rarity: cosmetic.rarity, stateText: isEquipped ? "Equipped".localized : nil)
+                    if keepsOneLine {
+                        OneLineLabel(text: cosmetic.localizedName, font: .subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text(cosmetic.localizedName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    CardRarityLine(rarity: cosmetic.rarity, stateText: isEquipped ? "Equipped".localized : nil,
+                                   singleLine: keepsOneLine)
                     // Where the style comes from. On a locked card it is grayed like the license
                     // above it (owner 2026-12-05 chose the gray; the avatar screen matches).
                     UnlockSourceTag(label: sourceLabel, systemImage: cosmetic.source.icon,
-                                    tint: cosmetic.source.badgeTint, glyph: cosmetic.source.badgeGlyph)
+                                    tint: cosmetic.source.badgeTint, glyph: cosmetic.source.badgeGlyph,
+                                    singleLine: keepsOneLine)
                         .saturation(isOwned ? 1 : 0)
                         .opacity(isOwned ? 1 : 0.5)
                 }
@@ -294,7 +308,21 @@ struct DriversLicenseWalletView<Portrait: View>: View {
     @Binding var equippedID: String
     /// Tapping a locked style — the host shows `LicenseStyleUnlockPopupView`.
     var onLockedTap: ((LicenseCosmetic) -> Void)? = nil
+    /// The badge worn as the stamp on the front. With it the screen shows one part at a time, the
+    /// styles or the badges; nil shows the styles only. The host shows a locked badge's explanation
+    /// (`lockedItemExplanation`) and puts the picked badge on `license`.
+    var badges: BadgePickerViewModel? = nil
     @ViewBuilder var portrait: () -> Portrait
+
+    @State var part: Part = .style
+
+    enum Part: String, CaseIterable, Identifiable {
+        case style, badge
+        var id: String { rawValue }
+
+        /// Short, for the segment.
+        var segmentTitle: String { "license_picker.part.\(rawValue)".localized }
+    }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, unlocked, locked
@@ -353,33 +381,57 @@ struct DriversLicenseWalletView<Portrait: View>: View {
                     }
                     .padding(.top, 4)
 
-                    header
-                    Picker("Filter".localized, selection: $filter) {
-                        ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    if badges != nil { partPicker }
 
-                    LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(visible) { cosmetic in
-                            CosmeticTile(cosmetic: cosmetic,
-                                         license: license,
-                                         isOwned: ownedIDs.contains(cosmetic.id),
-                                         isEquipped: cosmetic.id == equippedID,
-                                         cardWidth: tileWidth,
-                                         lockText: lockTexts[cosmetic.id],
-                                         portrait: portrait) {
-                                guard ownedIDs.contains(cosmetic.id) else {
-                                    onLockedTap?(cosmetic)
-                                    return
-                                }
-                                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                                    equippedID = cosmetic.id
-                                }
-                            }
-                        }
+                    if part == .badge, let badges {
+                        BadgePickerGrid(viewModel: badges)
+                    } else {
+                        styleGrid(tileWidth: tileWidth)
                     }
                 }
                 .padding(16)
+            }
+        }
+    }
+
+    @ViewBuilder private var partPicker: some View {
+        let picker = Picker("license_picker.part.title".localized, selection: $part) {
+            ForEach(Part.allCases) { Text($0.segmentTitle).tag($0) }
+        }
+        // A segment cannot wrap or grow with the text: a menu at accessibility text sizes.
+        if dynamicTypeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+                .tint(Color.Theme.primaryBlue)
+                .frame(minHeight: 44)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    @ViewBuilder private func styleGrid(tileWidth: CGFloat) -> some View {
+        header
+        Picker("Filter".localized, selection: $filter) {
+            ForEach(Filter.allCases) { Text($0.localizedTitle).tag($0) }
+        }
+        .pickerStyle(.segmented)
+
+        LazyVGrid(columns: columns, spacing: 16) {
+            ForEach(visible) { cosmetic in
+                CosmeticTile(cosmetic: cosmetic,
+                             license: license,
+                             isOwned: ownedIDs.contains(cosmetic.id),
+                             isEquipped: cosmetic.id == equippedID,
+                             cardWidth: tileWidth,
+                             lockText: lockTexts[cosmetic.id],
+                             portrait: portrait) {
+                    guard ownedIDs.contains(cosmetic.id) else {
+                        onLockedTap?(cosmetic)
+                        return
+                    }
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                        equippedID = cosmetic.id
+                    }
+                }
             }
         }
     }
@@ -548,14 +600,28 @@ private struct DemoAvatar: View {
 }
 
 private struct LockerDemo: View {
+    var part: DriversLicenseWalletView<PreviewPortrait>.Part = .style
     @State private var equipped = "neon"
     @State private var locked: LicenseCosmetic?
+    @StateObject private var badges = BadgePickerViewModel(
+        user: AppUser(userName: "scout", avatarId: "raccoon", equippedBadgeId: "compass"),
+        grants: ProgressionItemGrants(
+            catalog: ProgressionCatalogProvider.shared.current, rankLevel: 4, earnedAchievementIds: []
+        )
+    )
     private let owned: Set<String> = ["standard", "summer", "winter", "midnight", "neon"]
+
+    /// As the host does it: the picked badge is the card's stamp before it is saved.
+    private var license: UserDriversLicense {
+        var shown = UserDriversLicense.sample
+        shown.stamp = badges.pickedId.flatMap(UserBadgeCatalog.definition(byId:)).map(UserDriversLicenseBuilder.stamp(for:))
+        return shown
+    }
+
     var body: some View {
-        DriversLicenseWalletView(license: .sample, ownedIDs: owned, lockTexts: ["carbon": .previewRank], equippedID: $equipped,
-                                 onLockedTap: { locked = $0 }) {
-            PreviewPortrait()
-        }
+        DriversLicenseWalletView(license: license, ownedIDs: owned, lockTexts: ["carbon": .previewRank], equippedID: $equipped,
+                                 onLockedTap: { locked = $0 }, badges: badges, portrait: { PreviewPortrait() }, part: part)
+        .lockedItemExplanation($badges.explained)
         .overlay {
             if let locked {
                 LicenseStyleUnlockPopupView(cosmetic: locked, onDismiss: { self.locked = nil },
@@ -573,6 +639,12 @@ private struct LockerDemo: View {
 #Preview("Locker — Light") { LockerDemo() }
 
 #Preview("Locker — Dark") { LockerDemo().preferredColorScheme(.dark) }
+
+#Preview("Locker, badge part") { LockerDemo(part: .badge) }
+
+#Preview("Locker, badge part, dark") { LockerDemo(part: .badge).preferredColorScheme(.dark) }
+
+#Preview("Locker, badge part, largest text") { LockerDemo(part: .badge).dynamicTypeSize(.accessibility5) }
 
 #Preview("Locked style popup — Founder") {
     LicenseStyleUnlockPopupView(cosmetic: LicenseCosmetic.first("founder"), onDismiss: {}, offer: .explainOnly)
