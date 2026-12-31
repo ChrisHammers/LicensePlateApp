@@ -130,9 +130,14 @@ struct SettingEditableTextRow: View {
     let onSave: () -> Void
     let onCancel: () -> Void
     var isDisabled: Bool = false
+    /// The field stops at this many characters (SRS L147). Nil, the default: no limit.
+    let maxLength: Int?
+    /// The sentence shown in red under the field once it has refused a character.
+    let limitMessage: String?
     
     @State private var isEditing = false
     @State private var editingValue: String = ""
+    @State private var showsLimitNotice = false
     @FocusState private var isTextFieldFocused: Bool
     
     init(
@@ -140,6 +145,8 @@ struct SettingEditableTextRow: View {
         value: Binding<String>,
         placeholder: String = "Enter value".localized,
         detail: String? = nil,
+        maxLength: Int? = nil,
+        limitMessage: String? = nil,
         isDisabled: Bool = false,
         onSave: @escaping () -> Void,
         onCancel: @escaping () -> Void
@@ -148,6 +155,8 @@ struct SettingEditableTextRow: View {
         self._value = value
         self.placeholder = placeholder
         self.detail = detail
+        self.maxLength = maxLength
+        self.limitMessage = limitMessage
         self.isDisabled = isDisabled
         self.onSave = onSave
         self.onCancel = onCancel
@@ -164,6 +173,7 @@ struct SettingEditableTextRow: View {
                 HStack(spacing: 12) {
                     TextField(placeholder, text: $editingValue)
                         .textFieldStyle(.roundedBorder)
+                        .stopsAtLength(maxLength, text: $editingValue, showsNotice: $showsLimitNotice)
                         .font(.system(.body, design: .rounded))
                         .focused($isTextFieldFocused)
                         .disabled(isDisabled)
@@ -174,6 +184,7 @@ struct SettingEditableTextRow: View {
                     Button("Save".localized) {
                         value = editingValue
                         isEditing = false
+                        showsLimitNotice = false
                         onSave()
                     }
                     .font(.system(.body, design: .rounded))
@@ -192,6 +203,7 @@ struct SettingEditableTextRow: View {
                     Button("Cancel".localized) {
                         editingValue = value
                         isEditing = false
+                        showsLimitNotice = false
                         onCancel()
                     }
                     .font(.system(.body, design: .rounded))
@@ -240,6 +252,10 @@ struct SettingEditableTextRow: View {
                 }
             }
             
+            if isEditing, showsLimitNotice, let limitMessage {
+                TextLimitNotice(message: limitMessage)
+            }
+
             if let detail = detail {
                 Text(detail)
                     .font(.system(.caption, design: .rounded))
@@ -265,6 +281,67 @@ struct SettingEditableTextRow: View {
         .onAppear {
             editingValue = value
         }
+    }
+}
+
+// MARK: - A text field that stops at a length (SRS L147)
+
+/// The red line under a field that has refused a character: a warning sign and the sentence, so
+/// the state is not shown by color alone. VoiceOver reads the sentence when the line appears.
+/// One line that shrinks at the regular text sizes and wraps at the accessibility sizes
+/// (`neverCut()`).
+struct TextLimitNotice: View {
+    let message: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .accessibilityHidden(true)
+            Text(message)
+                .neverCut()
+        }
+        .font(.system(.caption, design: .rounded))
+        .foregroundStyle(Color.red)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
+        .announceToAccessibility(message)
+    }
+}
+
+private struct StopsAtLengthModifier: ViewModifier {
+    let maxLength: Int?
+    @Binding var text: String
+    @Binding var showsNotice: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Color.red, lineWidth: 1.5)
+                    .opacity(showsNotice ? 1 : 0)
+                    .allowsHitTesting(false)
+            )
+            .onChange(of: text) { _, newValue in
+                guard let maxLength else { return }
+                let limit = UsernameFieldLimit.apply(
+                    to: newValue,
+                    noticeShown: showsNotice,
+                    maxLength: maxLength
+                )
+                if limit.text != newValue { text = limit.text }
+                if limit.showsNotice != showsNotice { showsNotice = limit.showsNotice }
+            }
+    }
+}
+
+extension View {
+    /// For a rounded-border text field bound to `text`: it takes no character past `maxLength`
+    /// (typed or pasted), and `showsNotice` is true from a refused character until the text is
+    /// shorter than `maxLength` (`UsernameFieldLimit`). While it is true the field has a red
+    /// border; the caller shows `TextLimitNotice` under the field. Nil `maxLength`: no limit.
+    func stopsAtLength(_ maxLength: Int?, text: Binding<String>, showsNotice: Binding<Bool>) -> some View {
+        modifier(StopsAtLengthModifier(maxLength: maxLength, text: text, showsNotice: showsNotice))
     }
 }
 
@@ -976,6 +1053,46 @@ struct SettingNavigationRow: View {
         }
     }
     return PreviewWrapper()
+}
+
+// SRS L147: tap the pencil and type or paste past 24 characters: the field stops, the red line
+// and the red border show; delete one character and both go away.
+#Preview("Editable Row — stops at 24") {
+    struct PreviewWrapper: View {
+        @State private var username = "RoadTripRoyaleExplorer24"
+
+        var body: some View {
+            List {
+                SettingEditableTextRow(
+                    title: "Username",
+                    value: $username,
+                    placeholder: "Enter username",
+                    detail: "Pick a nickname — not your real name.".localized,
+                    maxLength: UsernameValidation.maxLength,
+                    limitMessage: UsernameValidation.tooLongMessage,
+                    onSave: {},
+                    onCancel: {}
+                )
+            }
+            .listStyle(.insetGrouped)
+            .background(Color.Theme.background)
+        }
+    }
+    return PreviewWrapper()
+}
+
+#Preview("Limit notice — light and dark") {
+    VStack(spacing: 16) {
+        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+            .padding()
+            .background(Color.Theme.cardBackground)
+        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+            .padding()
+            .background(Color.Theme.cardBackground)
+            .environment(\.colorScheme, .dark)
+    }
+    .padding()
+    .background(Color.Theme.background)
 }
 
 // FR-80 (F-36): the username-selection guidance caption, as `UserProfileView` renders

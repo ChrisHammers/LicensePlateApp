@@ -50,6 +50,8 @@ struct SignInView: View {
     @State private var password = ""
     @State private var confirmPassword = ""
     @State private var userName = ""
+    /// SRS L147: true from a refused character past 24 until the name is shorter than 24.
+    @State private var userNameHitLimit = false
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var isLoading = false
@@ -216,6 +218,13 @@ struct SignInView: View {
                                         .textContentType(.nickname)
                                         .autocorrectionDisabled()
                                         .textFieldStyle(.roundedBorder)
+                                        // SRS L147: the field stops at 24 characters; the red
+                                        // border and the red line below show why.
+                                        .stopsAtLength(
+                                            UsernameValidation.maxLength,
+                                            text: $userName,
+                                            showsNotice: $userNameHitLimit
+                                        )
                                         .font(.system(.body, design: .rounded))
                                         .autocapitalization(.none)
                                         // FR-80 (F-36): the guidance caption below is folded
@@ -226,6 +235,10 @@ struct SignInView: View {
                                             hint: "Pick a nickname — not your real name.".localized,
                                             value: userName
                                         )
+
+                                    if userNameHitLimit {
+                                        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+                                    }
 
                                     // FR-80 (F-36): username-selection guidance copy, ×3
                                     // locales. Shown unconditionally rather than gated on

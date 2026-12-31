@@ -81,3 +81,57 @@ struct UsernameValidationFormatTests {
         #expect(UsernameValidation.failure(for: "fucker99") == .profanity)
     }
 }
+
+/// SRS L147 (owner 2026-12-31, his choice B): a name field stops at 24 characters; its red
+/// notice shows from a refused character until the name is shorter than 24.
+struct UsernameFieldLimitTests {
+
+    private let full = String(repeating: "a", count: UsernameValidation.maxLength)
+
+    @Test func shortTextIsKeptWithoutNotice() {
+        let limit = UsernameFieldLimit.apply(to: "RoadTripper", noticeShown: false)
+        #expect(limit == UsernameFieldLimit(text: "RoadTripper", showsNotice: false))
+    }
+
+    @Test func nameTypedToExactlyTheLimitShowsNoNotice() {
+        let limit = UsernameFieldLimit.apply(to: full, noticeShown: false)
+        #expect(limit == UsernameFieldLimit(text: full, showsNotice: false))
+    }
+
+    @Test func characterPastTheLimitIsRefusedAndStartsTheNotice() {
+        let limit = UsernameFieldLimit.apply(to: full + "b", noticeShown: false)
+        #expect(limit == UsernameFieldLimit(text: full, showsNotice: true))
+    }
+
+    @Test func noticeStaysWhileTheFieldIsFull() {
+        // The field writes the cut text back; that change must not end the notice.
+        let limit = UsernameFieldLimit.apply(to: full, noticeShown: true)
+        #expect(limit == UsernameFieldLimit(text: full, showsNotice: true))
+    }
+
+    @Test func noticeEndsWhenTheNameIsShorter() {
+        let shorter = String(full.dropLast())
+        let limit = UsernameFieldLimit.apply(to: shorter, noticeShown: true)
+        #expect(limit == UsernameFieldLimit(text: shorter, showsNotice: false))
+        #expect(UsernameFieldLimit.apply(to: "", noticeShown: true).showsNotice == false)
+    }
+
+    @Test func pastedLongTextKeepsItsFirstCharacters() {
+        let pasted = "HighwayVulture93291_and_a_lot_more_text"
+        let limit = UsernameFieldLimit.apply(to: pasted, noticeShown: false)
+        #expect(limit.text == "HighwayVulture93291_and_")
+        #expect(limit.text.count == UsernameValidation.maxLength)
+        #expect(limit.showsNotice)
+    }
+
+    @Test func whatTheFieldKeepsIsNeverTooLongForTheCheck() {
+        let kept = UsernameFieldLimit.apply(to: full + full, noticeShown: false).text
+        #expect(UsernameValidation.failure(for: kept) == nil)
+        #expect(UsernameValidation.failure(for: kept + "a") == .tooLong)
+    }
+
+    @Test func anotherLengthCanBeGiven() {
+        let limit = UsernameFieldLimit.apply(to: "abcdef", noticeShown: false, maxLength: 4)
+        #expect(limit == UsernameFieldLimit(text: "abcd", showsNotice: true))
+    }
+}

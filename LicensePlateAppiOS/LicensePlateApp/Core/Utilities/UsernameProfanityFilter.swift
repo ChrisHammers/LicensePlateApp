@@ -84,6 +84,17 @@ enum UsernameValidation {
     /// both (and `UsernameValidationTests` pins the parity fixtures). Owner-found
     /// 2026-09-07: without this mirror, a spaced username passed the client, the
     /// local-first UI kept it, and the server denied the mirror write silently.
+    /// The longest user name, in characters: one number for the check below and for the name
+    /// fields, which stop at it (`UsernameFieldLimit`). The Firestore rule says `{3,24}`, and
+    /// the sentence `tooLongMessage` names the number in three languages.
+    static let maxLength = 24
+
+    /// The sentence a name field shows when it has refused a character past `maxLength`. The
+    /// same sentence the submit check gives (`AuthError.usernameValidationFailure(.tooLong)`).
+    static var tooLongMessage: String {
+        "Usernames can have at most 24 characters.".localized
+    }
+
     private static let allowedFormat = "^[A-Za-z0-9_.-]+$"
     private static let bareDigitRun = "^[0-9]{7,24}$"
     private static let phoneShape = "^[0-9]{3}[.-]?[0-9]{3}[.-]?[0-9]{4}$"
@@ -96,7 +107,7 @@ enum UsernameValidation {
         let trimmed = trimmed(raw)
         if trimmed.isEmpty { return .empty }
         if trimmed.count < 3 { return .tooShort }
-        if trimmed.count > 24 { return .tooLong }
+        if trimmed.count > maxLength { return .tooLong }
         if trimmed.range(of: allowedFormat, options: .regularExpression) == nil {
             return .invalidCharacters
         }
@@ -106,5 +117,29 @@ enum UsernameValidation {
         }
         if UsernameProfanityFilter.containsProfanity(trimmed) { return .profanity }
         return nil
+    }
+}
+
+/// What a name field keeps of the text it is given, and whether it shows its red notice
+/// (SRS L147, owner 2026-12-31: "stop it at 24 and do a little red helper label that goes away
+/// when less"; his choice B: the red shows only after a character was refused).
+///
+/// The field never holds more than `maxLength` characters. The notice starts when a typed or
+/// pasted text was cut, stays while the field is full, and ends as soon as the text is shorter
+/// than `maxLength`. A name typed to exactly `maxLength` and left there shows no notice: it is a
+/// valid name. Characters are counted as `UsernameValidation.failure(for:)` counts them.
+struct UsernameFieldLimit: Equatable {
+    let text: String
+    let showsNotice: Bool
+
+    static func apply(
+        to raw: String,
+        noticeShown: Bool,
+        maxLength: Int = UsernameValidation.maxLength
+    ) -> UsernameFieldLimit {
+        if raw.count > maxLength {
+            return UsernameFieldLimit(text: String(raw.prefix(maxLength)), showsNotice: true)
+        }
+        return UsernameFieldLimit(text: raw, showsNotice: noticeShown && raw.count == maxLength)
     }
 }
