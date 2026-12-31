@@ -1801,4 +1801,53 @@ struct XpGainToastServiceTests {
         #expect(XpServerScopeKey.regionId(fromBaseDiscoveryScope: "activity|find-pin|u1|\(serverKey)") == "us-ca")
         #expect(XpServerScopeKey.regionId(fromBaseDiscoveryScope: "lifetime_unique_region|v1|u1|us-ca") == nil)
     }
+
+    // MARK: - A milestone's reward XP (SRS L145)
+
+    /// The phone unlocks a milestone and writes its reward row: the XP is announced at once, and the
+    /// server's payment of the same milestone, when it arrives, is not announced a second time.
+    @Test func milestoneRewardRowToastsOnceAndItsPaymentStaysSilent() async throws {
+        let ledger = MockXpLedgerRepository()
+        let remote = MockXpGainToastRemoteReader()
+        let service = sealedService(ledger: ledger, remote: remote)
+        #expect(service.presentation == nil)
+
+        let row = try #require(MilestoneRewardXp.row(userId: "u1", achievementId: "first_collab", xpReward: 100))
+        try ledger.append(row)
+        service.performImmediateRefresh()
+        #expect(service.presentation?.totalXp == 100)
+        #expect(service.presentation?.lines.count == 1)
+        #expect(service.presentation?.lines.first?.id == "achievement")
+
+        remote.grants = [
+            scopedGrant(
+                grantId: "achievement_xp|v1|u1|first_collab",
+                amount: 100,
+                reason: .achievementUnlock,
+                sourceId: "first_collab",
+                idempotencyKey: MilestoneRewardXp.serverScopeKey(userId: "u1", achievementId: "first_collab")
+            )
+        ]
+        service.performImmediateRefresh()
+        #expect(service.presentation?.totalXp == 100)
+        #expect(service.presentation?.lines.count == 1)
+    }
+
+    /// The server's record already carries the payment (the milestone was paid from another phone of
+    /// the account): a row for it would announce XP the shown number never adds.
+    @Test func milestoneRewardRowForAPaidMilestoneDoesNotToast() async throws {
+        let ledger = MockXpLedgerRepository()
+        let remote = MockXpGainToastRemoteReader()
+        let service = sealedService(
+            ledger: ledger,
+            remote: remote,
+            appliedScopes: [MilestoneRewardXp.serverScopeKey(userId: "u1", achievementId: "first_collab")]
+        )
+
+        let row = try #require(MilestoneRewardXp.row(userId: "u1", achievementId: "first_collab", xpReward: 100))
+        try ledger.append(row)
+        service.performImmediateRefresh()
+
+        #expect(service.presentation == nil)
+    }
 }

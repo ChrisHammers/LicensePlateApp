@@ -139,10 +139,20 @@ enum XpServerScopeKey {
         case .recapShared:
             return nil
 
-        // ---- Dead cases. `trip_completion` is legacy and unused as a reason code; `milestone_unlock`
-        //      as a REASON has no writer (ReturnStreakService writes the `.milestoneUnlock` grant KIND
-        //      under `.returnStreakDaily`), and achievement XP is server-only.
-        case .tripCompletion, .milestoneUnlock:
+        // ---- A milestone's reward XP (SRS L145, owner 2026-12-31). The row is written when this
+        //      phone unlocks the milestone (`MilestoneRewardXp`), and the server pays it once under
+        //      `achievement_xp|v1|<uid>|<milestone>` (`achievementUnlockScopeKey`,
+        //      `functions/src/progressionCore.ts`; also the payment document's `idempotencyKey`,
+        //      `functions/src/syncUserAchievementUnlocks.ts`). So the row stops counting in the same
+        //      record update in which the server's total grows, and the payment is not announced a
+        //      second time. The streak's daily XP and the shared-recap mark use the same grant KIND
+        //      under their own reasons and are not this case.
+        case .milestoneUnlock:
+            guard row.grantKind == .milestoneUnlock, !row.itemId.isEmpty else { return nil }
+            return MilestoneRewardXp.serverScopeKey(userId: row.userId, achievementId: row.itemId)
+
+        // ---- Dead case. `trip_completion` is legacy and unused as a reason code.
+        case .tripCompletion:
             return nil
         }
     }

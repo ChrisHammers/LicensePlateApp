@@ -298,6 +298,13 @@ final class AchievementUnlockCelebrationService: ObservableObject {
                     lastProgress: status.progress
                 )
             }
+            recordRewardXpRows(
+                snapshot: snapshot,
+                unlockedNowIds: Set(unlockedIds),
+                achievementsById: achievementsById,
+                ledgerEvents: ledgerEvents,
+                userId: userId
+            )
         }
 
         // Every refresh, not only when something was just earned: what a closed app or an identity
@@ -311,6 +318,49 @@ final class AchievementUnlockCelebrationService: ObservableObject {
         )
 
         recheckServerRejectedUnlocks(user: user, userId: userId)
+    }
+
+    // MARK: - Reward XP (SRS L145)
+
+    /// A milestone's reward XP counts on this phone at once, as XP the server has not recorded yet,
+    /// the way a find's XP does (OD-16; owner 2026-12-31). One row in the XP list per milestone
+    /// that is unlocked here, has reward XP and has no payment mark from the server
+    /// (`MilestoneRewardXp`). The row stops counting when the server's record carries that mark;
+    /// a milestone the server does not confirm keeps its XP here as not synced.
+    ///
+    /// The server's record counts as arrived only when it is this player's and came from the
+    /// server: a cached copy, or none, must not make a milestone paid long ago look unpaid.
+    private func recordRewardXpRows(
+        snapshot: AchievementProgressSnapshot,
+        unlockedNowIds: Set<String>,
+        achievementsById: [String: Achievement],
+        ledgerEvents: [XpLedgerEvent],
+        userId: String
+    ) {
+        let owed = MilestoneRewardXp.idsOwedARow(
+            unlockedIds: Set(snapshot.statuses.lazy.filter { $0.value.isUnlocked }.map(\.key)),
+            unlockedNowIds: unlockedNowIds,
+            xpRewardById: achievementsById.mapValues(\.xpReward),
+            userId: userId,
+            serverScopeKeys: serverScopeKeys(userId: userId),
+            serverRecordArrived: userProgressionRepository.boundUserId == userId
+                && userProgressionRepository.hasReceivedServerSnapshot,
+            rows: ledgerEvents
+        )
+        for id in owed {
+            guard let row = MilestoneRewardXp.row(
+                userId: userId,
+                achievementId: id,
+                xpReward: achievementsById[id]?.xpReward ?? 0
+            ) else { continue }
+            do {
+                _ = try xpLedger.appendIfAbsent(row)
+            } catch {
+                AnalyticsService.shared.log(
+                    .persistenceSaveFailed(context: "milestone_reward_xp", error: error.localizedDescription)
+                )
+            }
+        }
     }
 
     // MARK: - Remote history (§3.1.1 item 15)

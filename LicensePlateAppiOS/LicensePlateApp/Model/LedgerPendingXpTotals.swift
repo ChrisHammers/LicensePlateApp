@@ -22,7 +22,8 @@ struct LedgerPendingXpTotals: Equatable, Sendable {
 
     /// XP that should still inflate the displayed total above the server snapshot.
     /// Includes open provisional rows, final discovery mirrors not yet listed in applied events,
-    /// and return-streak daily finals not yet listed in applied progression scopes.
+    /// and return-streak daily finals and milestone reward rows (SRS L145) not yet listed in
+    /// applied progression scopes.
     static func openProvisionalSum(
         from events: [XpLedgerEvent],
         appliedProgressionEventIds: Set<String>,
@@ -48,6 +49,9 @@ struct LedgerPendingXpTotals: Equatable, Sendable {
             case .final
                 where row.grantKind == .milestoneUnlock
                 && row.reasonCode == .returnStreakDaily:
+                return partial + row.xpDelta
+            case .final where MilestoneRewardXp.isRewardRow(row):
+                // SRS L145: a milestone's reward XP, until the server's record carries its payment.
                 return partial + row.xpDelta
             case .final, .voided:
                 return partial
@@ -102,6 +106,8 @@ struct LedgerPendingXpTotals: Equatable, Sendable {
     ///    It covers the COMPLETION awards too (`game_ended`, `game_full_clear`, `trip_ended`): those
     ///    rows are provisional, and their scope being applied means another event — a peer's, or this
     ///    account's other device — already paid that award.
+    ///    And a milestone's reward row (SRS L145, `MilestoneRewardXp`): its scope is the server's
+    ///    `achievement_xp` mark, written with the payment.
     ///
     /// 4. **The base discovery award's server scope** (`XpServerScopeKey.baseDiscoveryTotalOnlyScope(for:)`,
     ///    §3.1.1 item 29a). The same id-independent reasoning as join 3, for the one award join 3
