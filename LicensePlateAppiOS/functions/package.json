@@ -3,6 +3,7 @@
   "scripts": {
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rtr-rules \"vitest run --config vitest.rules.config.ts\"",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-rtr-emulator \"vitest run --config vitest.emulator.config.ts\"",
     "build": "tsc && cp src/progressionCatalog.v1.json lib/",
     "check:catalog-parity": "vitest run src/progressionCatalogParity.test.ts",
     "backfill:user-search": "npx tsx scripts/backfillUserSearchIndexes.ts",

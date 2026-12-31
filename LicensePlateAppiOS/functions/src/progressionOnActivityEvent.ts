@@ -2,6 +2,9 @@
  * Firestore trigger: merge per-user progression into `user_progression/{uid}` when canonical
  * activity events that award XP are created. Idempotent via `appliedProgressionEvents` +
  * per-component `appliedProgressionScopes`.
+ *
+ * SRS L140 (2026-12-30): old per-find marks leave the record after a payment, and are then
+ * answered from the payment documents (`progressRecordThinning.ts`).
  */
 
 import * as functions from "firebase-functions/v1";
@@ -21,6 +24,12 @@ import {
   stageXpGrantsIfAbsent,
   type XpGrantWriteInput,
 } from "./xpGrantLedgerCore";
+import {
+  askPaymentDocumentsOrNothing,
+  scopesWithPaidMarks,
+  thinFindMarksAfterPayment,
+  warnIfRecordIsLarge,
+} from "./progressRecordThinning";
 
 const db = admin.firestore();
 
@@ -133,8 +142,15 @@ export const onActivityEventUpdateUserProgression = functions.firestore
     }
 
     await Promise.all(
-      uids.map((uid) =>
-        db.runTransaction(async (tx) => {
+      uids.map(async (uid) => {
+        const planned = componentsByUser[uid] || [];
+        const plannedKeys = planned.map((c) => c.scopeKey);
+        // SRS L140: on a thinned record an old per-find mark is only in its payment document.
+        // Asked here, BEFORE the transaction and outside it (see `progressRecordThinning.ts`).
+        const answers = await askPaymentDocumentsOrNothing(db, uid, plannedKeys);
+        let recordSeen: Record<string, unknown> | undefined;
+
+        await db.runTransaction(async (tx) => {
           const ref = db.collection("user_progression").doc(uid);
           const doc = await tx.get(ref);
           const docData = doc.data() || {};
@@ -142,9 +158,14 @@ export const onActivityEventUpdateUserProgression = functions.firestore
           if (applied && applied[eventId] != null) {
             return;
           }
-          const scopesMap = getMergedStringKeyMap(docData as Record<string, unknown>, "appliedProgressionScopes") || {};
+          const scopesMap = scopesWithPaidMarks(
+            docData as Record<string, unknown>,
+            getMergedStringKeyMap(docData as Record<string, unknown>, "appliedProgressionScopes") || {},
+            plannedKeys,
+            answers
+          );
+          recordSeen = docData as Record<string, unknown>;
 
-          const planned = componentsByUser[uid] || [];
           const fresh = planned.filter((c) => scopesMap[c.scopeKey] == null);
 
           const update: Record<string, unknown> = {
@@ -162,6 +183,7 @@ export const onActivityEventUpdateUserProgression = functions.firestore
           if (facts) update.achievementFacts = facts;
 
           if (fresh.length === 0) {
+            warnIfRecordIsLarge(uid, docData as Record<string, unknown>, [eventId]);
             tx.set(ref, update, { merge: true });
             return;
           }
@@ -209,8 +231,13 @@ export const onActivityEventUpdateUserProgression = functions.firestore
             update.everCompetitiveFirstPlace = true;
           }
 
+          warnIfRecordIsLarge(uid, docData as Record<string, unknown>, [eventId, ...Object.keys(newScopes)]);
           tx.set(ref, update, { merge: true });
-        })
-      )
+        });
+
+        // After the payment, never part of it: old per-find marks leave the record when a
+        // clean-up is due. A failure here is logged and leaves the marks for the next find.
+        await thinFindMarksAfterPayment(db, uid, recordSeen, eventId);
+      })
     );
   });

@@ -15,6 +15,18 @@
 //  UserProgressionService / ProgressionXpDriftAfterSyncReporter; `hasReceivedServerSnapshot` is the
 //  stricter signal the rank / achievement celebration seals its remote history on.
 //
+//  SRS L140, stage 1 (2026-12-30): the server takes old per-find marks off the record and leaves
+//  the field `fastMarksPrunedBefore` on it. For such a record this repository completes
+//  `appliedProgressionScopeKeys` from the payment documents (`PaidFindMarks`), so every reader of
+//  `snapshot` gets the same list as before. A thinned record that arrives before its payment
+//  documents waits for them, the two flags with it: a reader woken by a flag must never see a
+//  list that is still short. The wait has no time limit: a short list could count a row that the
+//  complete one retires, and the shown number would drop afterwards (OD-17). What is on screen
+//  meanwhile stays (the record shown before, or the phone's own rows when nothing came yet). It
+//  ends when the payment documents arrive, or when they will not come (`unavailable`): then the
+//  record goes out with the marks known so far. A record that was never thinned is published
+//  exactly as before.
+//
 
 import Combine
 import Foundation
@@ -67,6 +79,27 @@ final class UserProgressionRepository: ObservableObject {
     /// survives the outage intact.
     @Published private(set) var hasReceivedServerSnapshot = false
 
+    // MARK: SRS L140 — a thinned record and its payment documents
+
+    /// On the record once the server has taken a per-find mark off it.
+    nonisolated static let thinnedField = "fastMarksPrunedBefore"
+    private struct ReceivedRecord {
+        var record: UserProgressionSnapshot?
+        var isThinned: Bool
+        var isFromServer: Bool
+    }
+
+    private let payments: PaymentDocumentsSource?
+    /// The record as the listener last delivered it; published at once, or after the wait.
+    private var received: ReceivedRecord?
+    /// Every per-find mark this identity has shown the phone so far: on a record it delivered, or
+    /// in a payment document not newer than a record. It only grows, because a paid find is never
+    /// taken back. So neither a payment listen that fails in mid-session nor a record that is
+    /// thinned for the first time while that listen is down can shorten the list.
+    private var knownFindMarks: Set<String> = []
+    /// True while the record last received is held back for its payment documents.
+    private(set) var isWaitingForPaymentDocuments = false
+
     private convenience init() {
         // `includeMetadataChanges: true` is required, not cosmetic: without it a warm-cache relaunch
         // whose document is unchanged never delivers a server-confirmed callback, the celebration's
@@ -78,13 +111,22 @@ final class UserProgressionRepository: ObservableObject {
                     .document(userId)
                     .addSnapshotListener(ifAllowedBy: .live, .own, key: userId, place: "user_progression", includeMetadataChanges: true, listener: onEvent)
             },
-            rebindScheduler: ListenerRebindScheduler()
+            rebindScheduler: ListenerRebindScheduler(),
+            payments: XpGrantRemoteRepository.shared
         )
     }
 
-    init(attach: @escaping Attach, rebindScheduler: ListenerRebindScheduler) {
+    /// `payments: nil` (the listen-lifecycle tests): a thinned record is published at once with
+    /// the marks it holds itself.
+    init(
+        attach: @escaping Attach,
+        rebindScheduler: ListenerRebindScheduler,
+        payments: PaymentDocumentsSource? = nil
+    ) {
         self.attach = attach
         self.rebindScheduler = rebindScheduler
+        self.payments = payments
+        payments?.onPaymentDocumentsChanged = { [weak self] in self?.paymentDocumentsChanged() }
     }
 
     func startListening(userId: String) {
@@ -121,29 +163,93 @@ final class UserProgressionRepository: ObservableObject {
                     return
                 }
                 guard let docSnap else { return }
-                let decoded: UserProgressionSnapshot? = docSnap.exists
-                    ? docSnap.data().map { Self.decodeSnapshot(data: $0) }
-                    : nil
-                // Publish order is load-bearing: the data before either flag, or an observer woken
-                // by a flag would act on a watermark certifying a snapshot it cannot yet read. The
-                // `!=` check keeps the extra metadata callbacks from churning every subscriber.
-                if decoded != self.snapshot {
-                    self.snapshot = decoded
-                }
-                if !docSnap.metadata.isFromCache {
-                    if !self.hasReceivedServerSnapshot {
-                        self.hasReceivedServerSnapshot = true
-                    }
-                    self.rebindScheduler.noteServerConfirmedSnapshot()
-                }
-                if !self.hasReceivedInitialSnapshot {
-                    self.hasReceivedInitialSnapshot = true
-                }
+                let isFromCache = docSnap.metadata.isFromCache
+                let published = self.receive(
+                    recordData: docSnap.exists ? docSnap.data() : nil,
+                    isFromCache: isFromCache
+                )
                 CelebrationDiagnostics.log(
-                    "prog.snap gen=\(generation) fromCache=\(docSnap.metadata.isFromCache ? 1 : 0) exists=\(docSnap.exists ? 1 : 0) totalXp=\(decoded?.totalXp ?? 0) serverSealed=\(self.hasReceivedServerSnapshot ? 1 : 0)"
+                    "prog.snap gen=\(generation) fromCache=\(isFromCache ? 1 : 0) exists=\(docSnap.exists ? 1 : 0) totalXp=\(self.received?.record?.totalXp ?? 0) serverSealed=\(self.hasReceivedServerSnapshot ? 1 : 0) waitsForPayments=\(published ? 0 : 1)"
                 )
             }
         }
+    }
+
+    /// One record as the listener delivered it (`nil`: no document). Returns false while it is
+    /// held back for its payment documents. Not private only for the tests: a Firestore
+    /// `DocumentSnapshot` cannot be made by hand.
+    @discardableResult
+    func receive(recordData: [String: Any]?, isFromCache: Bool) -> Bool {
+        let record = recordData.map { Self.decodeSnapshot(data: $0) }
+        received = ReceivedRecord(
+            record: record,
+            isThinned: recordData?[Self.thinnedField] != nil,
+            isFromServer: !isFromCache
+        )
+        // A mark the record itself holds is known from now on, whatever happens to the record
+        // or to the payment listen later.
+        if let record {
+            for key in record.appliedProgressionScopeKeys where PaidFindMarks.isPerFindMark(key) {
+                knownFindMarks.insert(key)
+            }
+        }
+        // About the listen itself, not about what is shown: never held back.
+        if !isFromCache { rebindScheduler.noteServerConfirmedSnapshot() }
+        return publishOrWait()
+    }
+
+    /// Publishes the record last received, completed from the payment documents when it is a
+    /// thinned one, or holds it back until they are there (`PaidFindMarks.mustWait`).
+    @discardableResult
+    private func publishOrWait() -> Bool {
+        guard let received, let userId = boundUserId else { return false }
+        var record = received.record
+        if received.isThinned, var thinned = record {
+            let documents = payments?.paymentDocuments(for: userId) ?? .unavailable
+            if PaidFindMarks.mustWait(
+                recordIsThinned: true,
+                recordIsFromServer: received.isFromServer,
+                payments: documents.state
+            ) {
+                if !isWaitingForPaymentDocuments {
+                    isWaitingForPaymentDocuments = true
+                    CelebrationDiagnostics.log("prog.wait payments=\(documents.state) (thinned record held)")
+                }
+                return false
+            }
+            let onRecord = thinned.appliedProgressionScopeKeys.count
+            knownFindMarks.formUnion(
+                PaidFindMarks.marks(in: documents.grants, notNewerThan: thinned.lastUpdatedAt)
+            )
+            thinned.appliedProgressionScopeKeys.formUnion(knownFindMarks)
+            if thinned != snapshot {
+                CelebrationDiagnostics.log(
+                    "prog.marks thinned=1 payments=\(documents.state) onRecord=\(onRecord) completed=\(thinned.appliedProgressionScopeKeys.count)"
+                )
+            }
+            record = thinned
+        }
+        isWaitingForPaymentDocuments = false
+        // Publish order is load-bearing: the data before either flag, or an observer woken by a
+        // flag would act on a watermark certifying a snapshot it cannot yet read. The `!=` check
+        // keeps the extra metadata callbacks from churning every subscriber.
+        if record != snapshot {
+            snapshot = record
+        }
+        if received.isFromServer, !hasReceivedServerSnapshot {
+            hasReceivedServerSnapshot = true
+        }
+        if !hasReceivedInitialSnapshot {
+            hasReceivedInitialSnapshot = true
+        }
+        return true
+    }
+
+    /// The payment documents changed: a record that waited for them can go out, and a thinned
+    /// record already shown gets the marks of the payments that are new.
+    private func paymentDocumentsChanged() {
+        guard let received, received.isThinned else { return }
+        publishOrWait()
     }
 
     /// The listen is dead (see `ListenerRebindScheduler`). Release the registration so the same-uid
@@ -184,6 +290,9 @@ final class UserProgressionRepository: ObservableObject {
         snapshot = nil
         hasReceivedInitialSnapshot = false
         hasReceivedServerSnapshot = false
+        received = nil
+        knownFindMarks = []
+        isWaitingForPaymentDocuments = false
     }
 
     private static func decodeSnapshot(data: [String: Any]) -> UserProgressionSnapshot {

@@ -52,11 +52,12 @@ function readPath(data: Data, path: string): unknown {
   );
 }
 
-export type FakeFilterOp = "==" | ">=" | ">" | "<=" | "<";
+export type FakeFilterOp = "==" | ">=" | ">" | "<=" | "<" | "in";
 
 /** Range operators never match a missing field, matching Firestore's index semantics. */
 function matchesFilter(actual: unknown, op: FakeFilterOp, value: unknown): boolean {
   if (op === "==") return actual === value;
+  if (op === "in") return Array.isArray(value) && value.includes(actual);
   if (actual === undefined || actual === null) return false;
   const left = actual as never;
   const right = value as never;
@@ -253,6 +254,10 @@ export class FakeDocumentSnapshot {
   data(): Data | undefined {
     return this._data;
   }
+
+  get(field: string): unknown {
+    return this._data === undefined ? undefined : readPath(this._data, field);
+  }
 }
 
 export class FakeCollectionRef {
@@ -344,6 +349,11 @@ export class FakeQuery {
 
   /** Only documentId ordering is used by the pipeline; results are already id-sorted. */
   orderBy(_field: unknown): FakeQuery {
+    return this.clone();
+  }
+
+  /** A projection changes what is sent, not which documents match: the fake returns them whole. */
+  select(..._fields: string[]): FakeQuery {
     return this.clone();
   }
 

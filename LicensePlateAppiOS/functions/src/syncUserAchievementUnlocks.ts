@@ -14,6 +14,12 @@ import {
   planAchievementSyncTransaction,
 } from "./syncUserAchievementUnlocksCore";
 import { writeXpGrantIfAbsent } from "./xpGrantLedgerCore";
+import {
+  EVALUATORS_READING_FIND_MARKS,
+  evaluateAchievement,
+  type AchievementEvaluationContext,
+} from "./achievementProgressCore";
+import { loadPaidFindMarks, recordIsThinned } from "./progressRecordThinning";
 
 const db = admin.firestore();
 const MAX_CANDIDATES = 20;
@@ -28,13 +34,18 @@ async function loadEvaluationContext(
     db.collection("users").doc(userId).get(),
   ]);
 
-  return buildEvaluationContextFromFirestore(
-    progressionSnap.data() ?? {},
-    lifetimeSnap.exists,
-    lifetimeSnap.data(),
-    userSnap.data() ?? {},
-    entitlementHints
-  );
+  const progressionData = progressionSnap.data() ?? {};
+  return {
+    context: buildEvaluationContextFromFirestore(
+      progressionData,
+      lifetimeSnap.exists,
+      lifetimeSnap.data(),
+      userSnap.data() ?? {},
+      entitlementHints
+    ),
+    // SRS L140: old per-find marks of this record are only in the payment documents.
+    isThinned: recordIsThinned(progressionData),
+  };
 }
 
 export const syncUserAchievementUnlocks = enforcedCallable(async (data, context) => {
@@ -60,12 +71,46 @@ export const syncUserAchievementUnlocks = enforcedCallable(async (data, context)
     return { recordedIds: [], alreadySyncedIds: [], rejectedIds: [] };
   }
 
-  const evaluationContext = await loadEvaluationContext(userId, entitlementHints);
+  const { context: recordContext, isThinned } = await loadEvaluationContext(userId, entitlementHints);
+  /** The record's marks plus every per-find mark of the payment documents; loaded at most once. */
+  let completeContext: AchievementEvaluationContext | null = null;
   const recordedIds: string[] = [];
   const alreadySyncedIds: string[] = [];
   const rejectedIds: string[] = [];
 
   for (const [achievementId, lastProgress] of parsed.deduped.entries()) {
+    const achievementRef = db
+      .collection("user_achievements")
+      .doc(userId)
+      .collection("achievements")
+      .doc(achievementId);
+
+    // SRS L140, S3. A milestone that counts per-find marks may read too low from a thinned
+    // record. The marks only ever grow, so when the record alone reaches the goal nothing more
+    // is read (a milestone earned in a current trip: its marks are young and all still there).
+    // Below the goal: one that is already recorded stays recorded, is answered at once and costs
+    // one read (the phone sends every unlocked milestone at each start); only one that is not
+    // recorded yet loads the marks from the payment documents, once per call.
+    let evaluationContext = recordContext;
+    const findCounting = achievementCatalogEntry(achievementId);
+    if (
+      isThinned &&
+      findCounting &&
+      EVALUATORS_READING_FIND_MARKS.has(findCounting.evaluator) &&
+      !evaluateAchievement(findCounting, recordContext).unlocked
+    ) {
+      if (!completeContext && (await achievementRef.get()).exists) {
+        alreadySyncedIds.push(achievementId);
+        continue;
+      }
+      completeContext ??= {
+        ...recordContext,
+        // A set: a mark still on the record is in its payment document as well.
+        scopeKeys: [...new Set([...recordContext.scopeKeys, ...(await loadPaidFindMarks(db, userId))])],
+      };
+      evaluationContext = completeContext;
+    }
+
     const candidate = evaluateCandidateForSync(
       achievementId,
       lastProgress,
@@ -78,11 +123,6 @@ export const syncUserAchievementUnlocks = enforcedCallable(async (data, context)
     }
 
     const { entry, progressToStore } = candidate;
-    const achievementRef = db
-      .collection("user_achievements")
-      .doc(userId)
-      .collection("achievements")
-      .doc(achievementId);
     const progressionRef = db.collection("user_progression").doc(userId);
 
     const outcome = await db.runTransaction(async (tx) => {

@@ -16,6 +16,10 @@
 //  repository releases the dead registration and rebinds itself on a bounded backoff
 //  (`ListenerRebindScheduler`). `bindingGeneration` is what makes that rebind safe.
 //
+//  SRS L140 (2026-12-30): the payment documents also complete the marks of a thinned progress
+//  record (`PaidFindMarks`). This repository hands them to `UserProgressionRepository` as a
+//  `PaymentDocumentsSource` and says after each change that they changed.
+//
 
 import Combine
 import Foundation
@@ -52,6 +56,14 @@ final class XpGrantRemoteRepository: ObservableObject {
     /// toast watermark and swallow a grant earned during the flap. An errored listen never sets
     /// it: a denied or failed listen is not evidence about the server's grant set.
     @Published private(set) var hasReceivedServerSnapshot = false
+
+    /// SRS L140: called after every change of `paymentDocuments(for:)`.
+    var onPaymentDocumentsChanged: (@MainActor () -> Void)?
+    /// True from a listen error until the rebind it scheduled (or a stop): the documents are
+    /// about to be asked for again, so they still count as loading. False when no rebind will
+    /// help: the budget is spent, or the phone itself refused the listen because nobody is
+    /// signed in (`NoSignInRequestSkipped`).
+    private var rebindIsPending = false
 
     private convenience init() {
         // `includeMetadataChanges: true` is required, not cosmetic. Without it a warm-cache relaunch
@@ -95,6 +107,7 @@ final class XpGrantRemoteRepository: ObservableObject {
         hasReceivedInitialSnapshot = false
         hasReceivedServerSnapshot = false
         grants = []
+        rebindIsPending = false
 
         let generation = bindingGeneration
         #if DEBUG
@@ -121,39 +134,52 @@ final class XpGrantRemoteRepository: ObservableObject {
                     XpToastDiagnostics.log(
                         "snap.error gen=\(generation) dtMs=\(dtMs) domain=\(ns.domain) code=\(ns.code) desc=\(error.localizedDescription)"
                     )
-                    self.listenFailed(userId: userId, generation: generation)
+                    self.listenFailed(
+                        userId: userId,
+                        generation: generation,
+                        aRebindCanHelp: !(error is NoSignInRequestSkipped)
+                    )
                     return
                 }
                 guard let snapshot else { return }
                 let decoded = snapshot.documents
                     .compactMap { Self.decodeGrant(documentId: $0.documentID, data: $0.data()) }
-                    .sorted { lhs, rhs in
-                        let l = lhs.grantedAt ?? .distantPast
-                        let r = rhs.grantedAt ?? .distantPast
-                        if l != r { return l < r }
-                        return lhs.grantId < rhs.grantId
-                    }
-                // Publish order is load-bearing: `grants` must be published before either flag, or
-                // an observer woken by the flag could act on a watermark certifying a snapshot it
-                // cannot yet read. The `!=` check keeps the extra metadata callbacks from churning
-                // every objectWillChange subscriber.
-                if decoded != self.grants {
-                    self.grants = decoded
-                }
-                if !snapshot.metadata.isFromCache, !self.hasReceivedServerSnapshot {
-                    self.hasReceivedServerSnapshot = true
-                }
-                if !self.hasReceivedInitialSnapshot {
-                    self.hasReceivedInitialSnapshot = true
-                }
-                if !snapshot.metadata.isFromCache {
-                    self.rebindScheduler.noteServerConfirmedSnapshot()
-                }
+                self.receive(grants: decoded, isFromCache: snapshot.metadata.isFromCache)
                 XpToastDiagnostics.log(
                     "snap gen=\(generation) fromCache=\(snapshot.metadata.isFromCache ? 1 : 0) docs=\(snapshot.documents.count) decoded=\(decoded.count) serverSealed=\(self.hasReceivedServerSnapshot ? 1 : 0) dtMs=\(dtMs)"
                 )
             }
         }
+        // SRS L140: the listen is attached, so the documents are "loading" from here on.
+        onPaymentDocumentsChanged?()
+    }
+
+    /// One delivered set of payment documents. Not private only for the tests: a Firestore
+    /// `QuerySnapshot` cannot be made by hand.
+    func receive(grants delivered: [UserXpGrant], isFromCache: Bool) {
+        let decoded = delivered.sorted { lhs, rhs in
+            let l = lhs.grantedAt ?? .distantPast
+            let r = rhs.grantedAt ?? .distantPast
+            if l != r { return l < r }
+            return lhs.grantId < rhs.grantId
+        }
+        // Publish order is load-bearing: `grants` must be published before either flag, or an
+        // observer woken by the flag could act on a watermark certifying a snapshot it cannot yet
+        // read. The `!=` check keeps the extra metadata callbacks from churning every
+        // objectWillChange subscriber.
+        if decoded != grants {
+            grants = decoded
+        }
+        if !isFromCache, !hasReceivedServerSnapshot {
+            hasReceivedServerSnapshot = true
+        }
+        if !hasReceivedInitialSnapshot {
+            hasReceivedInitialSnapshot = true
+        }
+        if !isFromCache {
+            rebindScheduler.noteServerConfirmedSnapshot()
+        }
+        onPaymentDocumentsChanged?()
     }
 
     /// The listen is dead (see `ListenerRebindScheduler`). Release the registration so the same-uid
@@ -163,7 +189,7 @@ final class XpGrantRemoteRepository: ObservableObject {
     /// and the XP toast fails closed on a uid mismatch. The rebind is a full `bind`, so the toast
     /// re-earns its seal on the new generation: a grant that lands during the outage is absorbed,
     /// never replayed (OD-15's accepted-loss class).
-    private func listenFailed(userId: String, generation: Int) {
+    private func listenFailed(userId: String, generation: Int, aRebindCanHelp: Bool) {
         listener?.remove()
         listener = nil
         if hasReceivedInitialSnapshot { hasReceivedInitialSnapshot = false }
@@ -174,6 +200,8 @@ final class XpGrantRemoteRepository: ObservableObject {
             guard let self, self.bindingGeneration == generation else { return }
             self.bind(userId: userId)
         }
+        rebindIsPending = delay != nil && aRebindCanHelp
+        onPaymentDocumentsChanged?()
         XpToastDiagnostics.log("snap.error gen=\(generation) \(ListenerRebindScheduler.describe(delay))")
     }
 
@@ -194,6 +222,8 @@ final class XpGrantRemoteRepository: ObservableObject {
         grants = []
         hasReceivedInitialSnapshot = false
         hasReceivedServerSnapshot = false
+        rebindIsPending = false
+        onPaymentDocumentsChanged?()
     }
 
     private static func decodeGrant(documentId: String, data: [String: Any]) -> UserXpGrant? {
@@ -229,5 +259,24 @@ final class XpGrantRemoteRepository: ObservableObject {
         guard any != nil else { return nil }
         let value = intValue(any)
         return value
+    }
+}
+
+// MARK: - SRS L140: the payment documents, for the progress record
+
+extension XpGrantRemoteRepository: PaymentDocumentsSource {
+
+    /// `loading` from the moment the listen is attached, and again from a listen error until the
+    /// rebind it scheduled: a record that arrives in that time waits for the documents instead
+    /// of going out short. `unavailable` only when they will not come: nobody asked for this
+    /// player, the rebind budget is spent, or the phone refused the listen itself (no sign-in).
+    func paymentDocuments(for userId: String) -> PaymentDocuments {
+        guard !userId.isEmpty, boundUserId == userId else { return .unavailable }
+        guard listener != nil else {
+            return rebindIsPending ? PaymentDocuments(state: .loading, grants: []) : .unavailable
+        }
+        if hasReceivedServerSnapshot { return PaymentDocuments(state: .confirmed, grants: grants) }
+        if hasReceivedInitialSnapshot { return PaymentDocuments(state: .fromCache, grants: grants) }
+        return PaymentDocuments(state: .loading, grants: [])
     }
 }

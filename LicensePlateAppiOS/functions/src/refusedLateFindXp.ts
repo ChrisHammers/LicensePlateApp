@@ -48,6 +48,7 @@ import {
   stageXpGrantsIfAbsent,
   type XpGrantWriteInput,
 } from "./xpGrantLedgerCore";
+import { askPaymentDocuments, scopesWithPaidMarks, warnIfRecordIsLarge } from "./progressRecordThinning";
 
 /** The two permanent "too late" verdicts of `evaluateReplayAdmission` (cases 1 and 2). */
 export function isTooLateFindRefusal(error: unknown): boolean {
@@ -132,6 +133,11 @@ async function payShownXpForRefusedLateFind(
     return; // never shown on the device: nothing to honour
   }
 
+  // SRS L140: on a thinned record an old per-find mark is only in its payment document. Asked
+  // here, BEFORE the transaction and outside it (see `progressRecordThinning.ts`).
+  const plannedKeys = planned.map((c) => c.scopeKey);
+  const answers = await askPaymentDocuments(db, input.userId, plannedKeys);
+
   await db.runTransaction(async (tx) => {
     const ref = db.collection("user_progression").doc(input.userId);
     const doc = await tx.get(ref);
@@ -140,7 +146,12 @@ async function payShownXpForRefusedLateFind(
     if (applied && applied[input.eventId] != null) {
       return; // this refused find was already reconciled (a retry)
     }
-    const scopesMap = getMergedStringKeyMap(docData, "appliedProgressionScopes") || {};
+    const scopesMap = scopesWithPaidMarks(
+      docData,
+      getMergedStringKeyMap(docData, "appliedProgressionScopes") || {},
+      plannedKeys,
+      answers
+    );
     const fresh = planned.filter((c) => scopesMap[c.scopeKey] == null);
 
     const update: Record<string, unknown> = {
@@ -184,6 +195,7 @@ async function payShownXpForRefusedLateFind(
       if (facts) update.achievementFacts = facts;
     }
 
+    warnIfRecordIsLarge(input.userId, docData, [input.eventId, ...fresh.map((c) => c.scopeKey)]);
     tx.set(ref, update, { merge: true });
   });
 }

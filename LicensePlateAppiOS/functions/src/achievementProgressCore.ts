@@ -42,6 +42,18 @@ export type AchievementEvaluationResult = {
   unlocked: boolean;
 };
 
+/**
+ * The evaluators that count the per-find marks (`findScopes`, `regionsByTrip`). SRS L140: on a
+ * thinned record those marks are completed from the payment documents before one of these runs
+ * (`syncUserAchievementUnlocks`). Pinned against the catalog by `progressRecordThinning.test.ts`.
+ */
+export const EVALUATORS_READING_FIND_MARKS: ReadonlySet<string> = new Set([
+  "first_finder_count",
+  "trip_region_haul",
+  "trip_country_count",
+  "trip_region_groups",
+]);
+
 /** Most of `measure` over the player's trips; 0 without a trip. */
 function bestTrip(ctx: AchievementEvaluationContext, measure: (regions: Set<string>) => number): number {
   return Math.max(0, ...regionsByTrip(ctx.scopeKeys).map(measure));
