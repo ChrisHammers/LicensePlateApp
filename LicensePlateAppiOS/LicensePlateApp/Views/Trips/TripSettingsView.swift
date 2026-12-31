@@ -143,6 +143,8 @@ struct TripSettingsView: View {
                     set: { viewModel.updateTripName($0) }
                 ),
                 placeholder: "Enter trip name".localized,
+                // SRS L147: the field stops at the longest trip name.
+                maxLength: NameLengthLimit.tripName,
                 isDisabled: !viewModel.isTripCreator,
                 onSave: {
                     viewModel.saveSession()

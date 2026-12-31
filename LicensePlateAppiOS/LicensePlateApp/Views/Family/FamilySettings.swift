@@ -44,6 +44,8 @@ struct FamilySettings: View {
                                     value: $viewModel.familyName,
                                     placeholder: "Enter family name".localized,
                                     detail: nil,
+                                    // SRS L147: the field stops at the longest family name.
+                                    maxLength: NameLengthLimit.familyName,
                                     isDisabled: viewModel.isSavingName || !authService.isOnline,
                                     onSave: {
                                         viewModel.saveFamilyName()

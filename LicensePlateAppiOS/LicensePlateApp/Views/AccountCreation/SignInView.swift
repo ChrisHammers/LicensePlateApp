@@ -221,7 +221,7 @@ struct SignInView: View {
                                         // SRS L147: the field stops at 24 characters; the red
                                         // border and the red line below show why.
                                         .stopsAtLength(
-                                            UsernameValidation.maxLength,
+                                            NameLengthLimit.userName,
                                             text: $userName,
                                             showsNotice: $userNameHitLimit
                                         )
@@ -237,7 +237,7 @@ struct SignInView: View {
                                         )
 
                                     if userNameHitLimit {
-                                        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+                                        TextLimitNotice(maxLength: NameLengthLimit.userName)
                                     }
 
                                     // FR-80 (F-36): username-selection guidance copy, ×3

@@ -588,8 +588,7 @@ struct UserProfileView: View {
                                     ? "Pick a nickname — not your real name.".localized
                                     : nil,
                                 // SRS L147: the field stops at 24 characters and says so.
-                                maxLength: UsernameValidation.maxLength,
-                                limitMessage: UsernameValidation.tooLongMessage,
+                                maxLength: NameLengthLimit.userName,
                                 isDisabled: isCheckingUsername,
                                 onSave: {
                                     saveUserName()

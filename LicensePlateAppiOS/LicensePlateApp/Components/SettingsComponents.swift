@@ -130,10 +130,9 @@ struct SettingEditableTextRow: View {
     let onSave: () -> Void
     let onCancel: () -> Void
     var isDisabled: Bool = false
-    /// The field stops at this many characters (SRS L147). Nil, the default: no limit.
+    /// The field stops at this many characters and says so in red (SRS L147). Nil, the
+    /// default: no limit.
     let maxLength: Int?
-    /// The sentence shown in red under the field once it has refused a character.
-    let limitMessage: String?
     
     @State private var isEditing = false
     @State private var editingValue: String = ""
@@ -146,7 +145,6 @@ struct SettingEditableTextRow: View {
         placeholder: String = "Enter value".localized,
         detail: String? = nil,
         maxLength: Int? = nil,
-        limitMessage: String? = nil,
         isDisabled: Bool = false,
         onSave: @escaping () -> Void,
         onCancel: @escaping () -> Void
@@ -156,10 +154,18 @@ struct SettingEditableTextRow: View {
         self.placeholder = placeholder
         self.detail = detail
         self.maxLength = maxLength
-        self.limitMessage = limitMessage
         self.isDisabled = isDisabled
         self.onSave = onSave
         self.onCancel = onCancel
+    }
+
+    /// A stored text older than the limit is longer than the field allows until it is shortened.
+    private var isOverLimit: Bool {
+        !FieldLengthLimit.allowsSave(editingValue, maxLength: maxLength)
+    }
+
+    private var canSave: Bool {
+        !isDisabled && !isOverLimit
     }
     
     var body: some View {
@@ -181,35 +187,31 @@ struct SettingEditableTextRow: View {
                         .accessibilityHint(detail.map { "Enter %@".localized(title.lowercased()) + ". \($0)" } ?? "Enter %@".localized(title.lowercased()))
                         .accessibilityValue(editingValue)
                     
-                    Button("Save".localized) {
+                    // One button, a check mark where the pencil was (owner 2026-12-31): more
+                    // room for the field than the words Save and Cancel gave. Cancel is gone for
+                    // now: Save and Cancel were two default-style buttons in one List row, so a
+                    // tap on either ran both and Cancel saved (seen 2026-12-31). The borderless
+                    // style keeps the tap on the button itself: a tap elsewhere in the row does
+                    // not save. An unchanged text saves nothing, so the check mark also ends an
+                    // edit that was not meant. `onCancel` is kept for the day Cancel comes back.
+                    Button {
+                        // Checked here as well as by `.disabled` below, to be safe.
+                        guard FieldLengthLimit.allowsSave(editingValue, maxLength: maxLength) else { return }
                         value = editingValue
                         isEditing = false
                         showsLimitNotice = false
                         onSave()
+                    } label: {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(.title, design: .rounded))
+                            .foregroundStyle(canSave ? Color.Theme.primaryBlue : Color.Theme.softBrown.opacity(0.4))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(.body, design: .rounded))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(Color.Theme.primaryBlue)
-                    )
-                    .disabled(isDisabled)
+                    .buttonStyle(.borderless)
+                    .disabled(!canSave)
                     .accessibilityLabel("Save %@".localized(title))
                     .accessibilityHint("Saves the %@".localized(title.lowercased()))
-                    
-                    Button("Cancel".localized) {
-                        editingValue = value
-                        isEditing = false
-                        showsLimitNotice = false
-                        onCancel()
-                    }
-                    .font(.system(.body, design: .rounded))
-                    .foregroundStyle(Color.Theme.softBrown)
-                    .accessibilityLabel("Cancel editing %@".localized(title))
-                    .accessibilityHint("Cancels editing and discards changes".localized)
                 }
             } else {
               HStack(spacing: 8) {
@@ -252,8 +254,8 @@ struct SettingEditableTextRow: View {
                 }
             }
             
-            if isEditing, showsLimitNotice, let limitMessage {
-                TextLimitNotice(message: limitMessage)
+            if isEditing, let maxLength, showsLimitNotice || isOverLimit {
+                TextLimitNotice(maxLength: maxLength)
             }
 
             if let detail = detail {
@@ -286,12 +288,16 @@ struct SettingEditableTextRow: View {
 
 // MARK: - A text field that stops at a length (SRS L147)
 
-/// The red line under a field that has refused a character: a warning sign and the sentence, so
-/// the state is not shown by color alone. VoiceOver reads the sentence when the line appears.
-/// One line that shrinks at the regular text sizes and wraps at the accessibility sizes
-/// (`neverCut()`).
+/// The red line under a field that has refused a character: a warning sign and the sentence
+/// "At most N characters.", so the state is not shown by color alone. VoiceOver reads the
+/// sentence when the line appears. One line that shrinks at the regular text sizes and wraps at
+/// the accessibility sizes (`neverCut()`).
 struct TextLimitNotice: View {
-    let message: String
+    let maxLength: Int
+
+    private var message: String {
+        "At most %d characters.".localized(maxLength)
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -313,18 +319,21 @@ private struct StopsAtLengthModifier: ViewModifier {
     let maxLength: Int?
     @Binding var text: String
     @Binding var showsNotice: Bool
+    let cornerRadius: CGFloat
+    let outset: CGFloat
 
     func body(content: Content) -> some View {
         content
             .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(Color.red, lineWidth: 1.5)
+                    .padding(-outset)
                     .opacity(showsNotice ? 1 : 0)
                     .allowsHitTesting(false)
             )
             .onChange(of: text) { _, newValue in
                 guard let maxLength else { return }
-                let limit = UsernameFieldLimit.apply(
+                let limit = FieldLengthLimit.apply(
                     to: newValue,
                     noticeShown: showsNotice,
                     maxLength: maxLength
@@ -336,12 +345,27 @@ private struct StopsAtLengthModifier: ViewModifier {
 }
 
 extension View {
-    /// For a rounded-border text field bound to `text`: it takes no character past `maxLength`
-    /// (typed or pasted), and `showsNotice` is true from a refused character until the text is
-    /// shorter than `maxLength` (`UsernameFieldLimit`). While it is true the field has a red
-    /// border; the caller shows `TextLimitNotice` under the field. Nil `maxLength`: no limit.
-    func stopsAtLength(_ maxLength: Int?, text: Binding<String>, showsNotice: Binding<Bool>) -> some View {
-        modifier(StopsAtLengthModifier(maxLength: maxLength, text: text, showsNotice: showsNotice))
+    /// For a text field bound to `text`: it takes no character past `maxLength` (typed or
+    /// pasted), and `showsNotice` is true from a refused character until the text is shorter
+    /// than `maxLength` (`FieldLengthLimit`). While it is true the field has a red border; the
+    /// caller shows `TextLimitNotice` under the field. Nil `maxLength`: no limit.
+    ///
+    /// The border follows a rounded-border field as it is. A field without a box of its own (a
+    /// row of a Form) gives `outset`, the room between its text and the border.
+    func stopsAtLength(
+        _ maxLength: Int?,
+        text: Binding<String>,
+        showsNotice: Binding<Bool>,
+        cornerRadius: CGFloat = 6,
+        outset: CGFloat = 0
+    ) -> some View {
+        modifier(StopsAtLengthModifier(
+            maxLength: maxLength,
+            text: text,
+            showsNotice: showsNotice,
+            cornerRadius: cornerRadius,
+            outset: outset
+        ))
     }
 }
 
@@ -1056,7 +1080,7 @@ struct SettingNavigationRow: View {
 }
 
 // SRS L147: tap the pencil and type or paste past 24 characters: the field stops, the red line
-// and the red border show; delete one character and both go away.
+// and the red border show; delete one character and both go away. The check mark saves.
 #Preview("Editable Row — stops at 24") {
     struct PreviewWrapper: View {
         @State private var username = "RoadTripRoyaleExplorer24"
@@ -1068,8 +1092,7 @@ struct SettingNavigationRow: View {
                     value: $username,
                     placeholder: "Enter username",
                     detail: "Pick a nickname — not your real name.".localized,
-                    maxLength: UsernameValidation.maxLength,
-                    limitMessage: UsernameValidation.tooLongMessage,
+                    maxLength: NameLengthLimit.userName,
                     onSave: {},
                     onCancel: {}
                 )
@@ -1083,10 +1106,10 @@ struct SettingNavigationRow: View {
 
 #Preview("Limit notice — light and dark") {
     VStack(spacing: 16) {
-        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+        TextLimitNotice(maxLength: NameLengthLimit.userName)
             .padding()
             .background(Color.Theme.cardBackground)
-        TextLimitNotice(message: UsernameValidation.tooLongMessage)
+        TextLimitNotice(maxLength: NameLengthLimit.familyName)
             .padding()
             .background(Color.Theme.cardBackground)
             .environment(\.colorScheme, .dark)

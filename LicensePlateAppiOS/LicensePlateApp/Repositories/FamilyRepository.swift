@@ -1738,7 +1738,7 @@ class FamilyRepository: ObservableObject, FamilyChildStatusManaging {
                 userInfo: [NSLocalizedDescriptionKey: "Enter family name".localized]
             )
         }
-        guard trimmed.count <= 80 else {
+        guard trimmed.count <= NameLengthLimit.familyName else {
             throw NSError(
                 domain: "FamilyRepository",
                 code: 400,

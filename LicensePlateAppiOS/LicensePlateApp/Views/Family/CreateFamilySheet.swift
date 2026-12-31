@@ -13,6 +13,8 @@ struct CreateFamilySheet: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject var authService: FirebaseAuthService
     @StateObject private var viewModel = CreateFamilyViewModel()
+    /// SRS L147: true from a refused character past the longest family name until it is shorter.
+    @State private var nameHitLimit = false
 
     var body: some View {
         NavigationStack {
@@ -22,11 +24,24 @@ struct CreateFamilySheet: View {
                         TextField("Family Name".localized, text: $viewModel.familyName)
                             .textInputAutocapitalization(.words)
                             .disabled(viewModel.isCreating)
+                            // SRS L147: the field stops at the longest family name; the red
+                            // border and the red line below show why. A Form row has no box of
+                            // its own, so the border stands a little off the text.
+                            .stopsAtLength(
+                                NameLengthLimit.familyName,
+                                text: $viewModel.familyName,
+                                showsNotice: $nameHitLimit,
+                                cornerRadius: 8,
+                                outset: 6
+                            )
                             .accessibleTextField(
                                 label: "Family Name".localized,
                                 hint: "Choose a name for your family group".localized,
                                 value: viewModel.familyName
                             )
+                        if nameHitLimit {
+                            TextLimitNotice(maxLength: NameLengthLimit.familyName)
+                        }
                     } header: {
                         Text("Family Name".localized)
                             .font(.system(.headline, design: .rounded))

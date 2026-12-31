@@ -23,6 +23,8 @@ struct OnboardingCreateFamilyView: View {
     private let familyRepository = FamilyRepository.shared
     
     @State private var familyName = ""
+    /// SRS L147: true from a refused character past the longest family name until it is shorter.
+    @State private var familyNameHitLimit = false
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var showError = false
@@ -68,9 +70,19 @@ struct OnboardingCreateFamilyView: View {
                         
                         TextField("Enter family name".localized, text: $familyName)
                             .textFieldStyle(.roundedBorder)
+                            // SRS L147: the field stops at the longest family name.
+                            .stopsAtLength(
+                                NameLengthLimit.familyName,
+                                text: $familyName,
+                                showsNotice: $familyNameHitLimit
+                            )
                             .textInputAutocapitalization(.words)
                             .disabled(isCreating)
                             .accessibleTextField(label: "Family Name".localized, hint: "Enter family name".localized, value: familyName)
+
+                        if familyNameHitLimit {
+                            TextLimitNotice(maxLength: NameLengthLimit.familyName)
+                        }
                     }
                     .padding()
                     .background(Color.Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16))

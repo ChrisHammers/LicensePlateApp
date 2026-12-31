@@ -15,6 +15,8 @@ struct TripSetupView: View {
     var onCancel: () -> Void
 
     @State private var isShowingPassengerSelector = false
+    /// SRS L147: true from a refused character past the longest trip name until it is shorter.
+    @State private var tripNameHitLimit = false
     @EnvironmentObject private var authService: FirebaseAuthService
 
     @AppStorage("appPlaySoundEffects") private var appPlaySoundEffects = true
@@ -99,9 +101,21 @@ struct TripSetupView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(Color.Theme.background)
                     )
+                    // SRS L147: the field stops at the longest trip name; the red border
+                    // follows the box above, the red line below says why.
+                    .stopsAtLength(
+                        NameLengthLimit.tripName,
+                        text: $viewModel.tripName,
+                        showsNotice: $tripNameHitLimit,
+                        cornerRadius: 12
+                    )
                     .accessibilityLabel("Trip Name".localized)
                     .accessibilityHint("Enter a name for your trip, or leave blank to use date and time".localized)
                     .accessibilityValue(viewModel.tripName.isEmpty ? "Will use date and time".localized : viewModel.tripName)
+
+                if tripNameHitLimit {
+                    TextLimitNotice(maxLength: NameLengthLimit.tripName)
+                }
 
                 // FR-100(e) (v4 F-60): trip names survive onto the exported share
                 // card, so child sessions get the FR-80-style shareability hint.
